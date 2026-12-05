@@ -1,0 +1,12 @@
+.DS_Store
+__pycache__/
+*.pyc
+venv/
+.env
+api_keys.json
+cookies.txt
+data/
+exports/
+uploads/
+assets/stock_cache/
+*.log

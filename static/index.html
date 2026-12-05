@@ -1,0 +1,3309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BrandPilot AI — Video &amp; Motion Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --surface: #13161f;
+      --surface-2: #181c27;
+      --surface-3: #1f2433;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.14);
+      --lime: #c5f849;
+      --lime-dim: rgba(197, 248, 73, 0.12);
+      --lime-glow: rgba(197, 248, 73, 0.28);
+      --indigo: #818cf8;
+      --indigo-dim: rgba(129, 140, 248, 0.14);
+      --purple: #c084fc;
+      --text: #f1f5f9;
+      --muted: #8b95a7;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #f43f5e;
+      --radius: 14px;
+      --radius-sm: 10px;
+      --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      --sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { max-width: 100%; overflow-x: hidden; }
+
+    body {
+      font-family: var(--sans);
+      background: radial-gradient(circle at 18% 0%, rgba(129, 140, 248, 0.06), transparent 42%),
+                  radial-gradient(circle at 86% 8%, rgba(197, 248, 73, 0.05), transparent 36%),
+                  var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Top Bar */
+    header {
+      background: rgba(11, 13, 18, 0.86);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .brand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .brand-mark {
+      width: 28px; height: 28px; border-radius: 8px;
+      background: linear-gradient(135deg, var(--lime), #84cc16);
+      color: #090b0f; font-weight: 900; font-size: 13px;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 0 18px var(--lime-glow);
+    }
+    .brand-title { font-size: 15px; font-weight: 800; letter-spacing: -0.02em; }
+    .brand-sub {
+      font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+      color: var(--lime); background: var(--lime-dim);
+      border: 1px solid rgba(197, 248, 73, 0.25);
+      padding: 3px 9px; border-radius: 999px;
+    }
+
+    .header-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .pill-note {
+      font-family: var(--mono); font-size: 11px; color: var(--muted);
+      background: var(--surface); padding: 5px 11px; border-radius: 999px;
+      border: 1px solid var(--border);
+    }
+    .status-badge {
+      display: flex; align-items: center; gap: 7px; font-size: 11.5px; font-weight: 600;
+      background: var(--surface); padding: 5px 12px; border-radius: 999px;
+      border: 1px solid var(--border); color: #cbd5e1;
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 8px var(--lime); }
+    .dot.offline { background: var(--amber); box-shadow: 0 0 8px rgba(245, 158, 11, 0.5); }
+
+    /* Compact Pipeline Stepper */
+    .stepper-bar {
+      background: rgba(19, 22, 31, 0.55);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 24px;
+      overflow-x: auto;
+    }
+    .stepper-track {
+      max-width: 1560px; margin: 0 auto;
+      display: flex; align-items: center; gap: 6px;
+      min-width: max-content;
+    }
+    .step-chip {
+      display: flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 999px;
+      font-size: 11px; font-weight: 600; font-family: var(--mono);
+      color: var(--muted); border: 1px solid transparent;
+      transition: all 0.2s;
+    }
+    .step-chip.active {
+      background: var(--lime-dim); border-color: rgba(197, 248, 73, 0.35); color: var(--lime);
+    }
+    .step-chip.done {
+      background: rgba(34, 197, 94, 0.12); border-color: rgba(34, 197, 94, 0.35); color: #86efac;
+    }
+    .step-num {
+      width: 16px; height: 16px; border-radius: 50%;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 10px; background: rgba(255,255,255,0.08);
+    }
+    .step-chip.active .step-num { background: var(--lime); color: #000; font-weight: 800; }
+    .step-chip.done .step-num { background: var(--green); color: #000; font-weight: 800; }
+
+    /* Main Workspace Grid */
+    main {
+      max-width: 1560px;
+      margin: 0 auto;
+      padding: 20px 24px 40px;
+      width: 100%;
+      display: grid;
+      grid-template-columns: minmax(340px, 410px) minmax(0, 1fr);
+      gap: 20px;
+      flex: 1;
+      align-items: start;
+    }
+    @media (max-width: 1080px) {
+      main { grid-template-columns: minmax(0, 1fr); padding: 14px; }
+    }
+
+    .panel-shell {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.32);
+    }
+
+    .sidebar-content {
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* 3-Mode Segmented Pill Switch */
+    .mode-switch {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 4px;
+      border-radius: 11px;
+    }
+    .mode-btn {
+      padding: 8px 6px;
+      border-radius: 8px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-family: var(--sans);
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+    .mode-btn:hover { color: var(--text); }
+    .mode-btn.active {
+      background: var(--lime);
+      color: #090b0f;
+      box-shadow: 0 2px 10px var(--lime-glow);
+    }
+
+    .section-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 11.5px; font-weight: 700; color: #cbd5e1;
+      letter-spacing: 0.01em;
+    }
+    .section-kicker {
+      font-family: var(--mono); font-size: 10px; color: var(--muted); font-weight: 600;
+    }
+
+    .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    .field label {
+      font-size: 11px; font-weight: 600; color: var(--muted);
+      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+    }
+    .form-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+    input[type="text"], input[type="number"], select, textarea {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 9px 11px;
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 12.5px;
+      font-weight: 500;
+      outline: none;
+      transition: border-color 0.16s, box-shadow 0.16s;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color: rgba(197, 248, 73, 0.7);
+      box-shadow: 0 0 0 2px rgba(197, 248, 73, 0.15);
+    }
+    textarea.prompt-box {
+      min-height: 82px;
+      resize: vertical;
+      line-height: 1.5;
+    }
+
+    .preset-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .preset-pill {
+      font-size: 11px; font-weight: 600;
+      background: var(--surface-2); color: #cbd5e1;
+      padding: 4px 10px; border-radius: 999px;
+      border: 1px solid var(--border);
+      cursor: pointer; transition: all 0.15s;
+    }
+    .preset-pill:hover { border-color: rgba(197, 248, 73, 0.55); color: var(--lime); }
+
+    /* Lapoz + Awesome GitHub Skill Preset Strip */
+    .skill-filter-pills {
+      display: inline-flex; align-items: center; gap: 3px;
+      background: var(--bg); border: 1px solid var(--border);
+      padding: 2px; border-radius: 999px;
+    }
+    .skill-filter-btn {
+      background: transparent; border: none; color: var(--muted);
+      font-family: var(--mono); font-size: 9.5px; font-weight: 700;
+      padding: 2px 7px; border-radius: 999px; cursor: pointer;
+      transition: all 0.14s;
+    }
+    .skill-filter-btn.active {
+      background: var(--surface-3); color: var(--lime);
+    }
+    .skills-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .skill-pill {
+      display: flex; align-items: center; gap: 6px;
+      padding: 7px 8px;
+      border-radius: 9px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: #cbd5e1;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      text-align: left;
+      min-width: 0;
+    }
+    .skill-pill:hover { border-color: var(--border-strong); background: var(--surface-2); }
+    .skill-pill.active {
+      background: rgba(255, 255, 255, 0.05);
+      border-color: var(--skill-accent, var(--lime));
+      color: #ffffff;
+      box-shadow: 0 0 0 1px var(--skill-accent, var(--lime));
+    }
+    .skill-dot {
+      width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+      background: var(--skill-accent, var(--lime));
+      box-shadow: 0 0 8px var(--skill-accent, var(--lime));
+    }
+    .skill-name {
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .skill-active-desc {
+      font-size: 11px; color: var(--muted); line-height: 1.4;
+      padding: 6px 9px; border-radius: 8px;
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid var(--border);
+      display: none;
+    }
+    .skill-active-desc.visible { display: block; }
+
+    /* Collapsible Drawers */
+    .drawer {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      overflow: hidden;
+    }
+    .drawer-trigger {
+      width: 100%;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      padding: 11px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+      font-family: var(--sans);
+      font-size: 12px;
+      font-weight: 700;
+      text-align: left;
+    }
+    .drawer-trigger:hover { background: rgba(255, 255, 255, 0.02); }
+    .drawer-meta {
+      display: flex; align-items: center; gap: 6px;
+      font-family: var(--mono); font-size: 10px; color: var(--muted);
+    }
+    .drawer-badge {
+      padding: 2px 7px; border-radius: 999px;
+      background: rgba(168, 85, 247, 0.16);
+      border: 1px solid rgba(192, 132, 252, 0.4);
+      color: #e9d5ff; font-weight: 700;
+      display: none;
+    }
+    .drawer-badge.visible { display: inline-flex; }
+    .drawer-chevron {
+      font-size: 11px; color: var(--muted);
+      transition: transform 0.18s ease;
+    }
+    .drawer.open .drawer-chevron { transform: rotate(180deg); }
+    .drawer-body {
+      display: none;
+      padding: 0 12px 12px;
+      border-top: 1px solid var(--border);
+      flex-direction: column;
+      gap: 10px;
+      padding-top: 11px;
+    }
+    .drawer.open .drawer-body { display: flex; }
+
+    /* Media Dropzones */
+    .dropzone {
+      border: 1.5px dashed rgba(255, 255, 255, 0.16);
+      background: var(--bg);
+      border-radius: 10px;
+      padding: 14px 12px;
+      text-align: center;
+      cursor: pointer;
+      position: relative;
+      transition: all 0.2s;
+    }
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--lime);
+      background: rgba(197, 248, 73, 0.04);
+    }
+    .dropzone input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+
+    .raw-chip {
+      display: none;
+      align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 10px;
+      background: rgba(34, 197, 94, 0.1);
+      border: 1px solid rgba(34, 197, 94, 0.35);
+      border-radius: 9px; font-size: 11.5px;
+    }
+    .raw-chip.visible { display: flex; }
+
+    .ref-drop-mini {
+      border: 1px dashed rgba(255, 255, 255, 0.18);
+      border-radius: 8px; padding: 8px 10px; text-align: center;
+      cursor: pointer; position: relative; font-size: 11px; color: var(--muted);
+      transition: all 0.2s; background: var(--bg);
+    }
+    .ref-drop-mini:hover, .ref-drop-mini.dragover {
+      border-color: var(--lime); color: var(--lime);
+    }
+    .ref-drop-mini input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+
+    .ref-toggles-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+    .mini-check {
+      display: flex; align-items: center; gap: 6px;
+      font-size: 11px; color: #cbd5e1; font-weight: 600; cursor: pointer;
+    }
+    .mini-check input[type="checkbox"] {
+      width: 14px; height: 14px; accent-color: var(--lime); flex-shrink: 0; cursor: pointer;
+    }
+
+    .ref-result-box {
+      display: none; flex-direction: column; gap: 7px; padding: 9px;
+      background: rgba(34, 197, 94, 0.08);
+      border: 1px solid rgba(34, 197, 94, 0.35);
+      border-radius: 9px;
+    }
+    .ref-result-box.visible { display: flex; }
+    .ref-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+    .ref-chip {
+      font-family: var(--mono); font-size: 10px; font-weight: 700;
+      padding: 2px 7px; border-radius: 999px;
+      background: var(--bg); border: 1px solid var(--border); color: var(--lime);
+    }
+    .ref-style-summary {
+      display: none; flex-direction: column; gap: 5px; padding: 8px 9px;
+      background: rgba(168, 85, 247, 0.11);
+      border: 1px solid rgba(192, 132, 252, 0.42);
+      border-radius: 8px; font-size: 11px;
+    }
+    .ref-style-summary.visible { display: flex; }
+    .ref-style-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; }
+    .ref-style-item {
+      display: flex; flex-direction: column; gap: 1px;
+      background: rgba(11, 13, 18, 0.72);
+      border: 1px solid var(--border); border-radius: 6px; padding: 4px 7px;
+    }
+    .ref-style-key { font-family: var(--mono); font-size: 9.5px; color: #c4b5fd; text-transform: uppercase; }
+    .ref-style-val { font-size: 11px; font-weight: 700; color: #f8fafc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cloned-highlight {
+      border-color: #c084fc !important;
+      box-shadow: 0 0 0 2px rgba(192, 132, 252, 0.35) !important;
+      background: rgba(168, 85, 247, 0.12) !important;
+    }
+
+    .voice-row { display: flex; gap: 6px; align-items: stretch; min-width: 0; }
+    .voice-row select { flex: 1; min-width: 0; }
+    .voice-preview-box {
+      display: none; flex-direction: column; gap: 6px; padding: 8px 10px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+    }
+    .voice-preview-box.visible { display: flex; }
+    .voice-preview-box audio, .ref-result-box audio { width: 100%; max-width: 100%; height: 32px; }
+
+    .broll-panel {
+      display: flex; flex-direction: column; gap: 8px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px;
+    }
+    .broll-list { display: flex; flex-direction: column; gap: 6px; }
+    .broll-item {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 8px; padding: 6px 9px; font-size: 11.5px;
+    }
+    .suggest-card {
+      background: var(--bg); border: 1px solid rgba(197, 248, 73, 0.25);
+      border-radius: 8px; padding: 8px 10px; font-size: 11.5px; line-height: 1.45;
+    }
+    .suggest-slot { font-family: var(--mono); font-size: 10px; color: var(--lime); font-weight: 700; }
+
+    /* Buttons */
+    .btn {
+      border: none; border-radius: 9px; padding: 10px 14px;
+      font-family: var(--sans); font-size: 12.5px; font-weight: 700;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+      gap: 7px; transition: all 0.16s; text-decoration: none;
+    }
+    .btn-primary {
+      width: 100%; background: var(--lime); color: #090b0f; font-weight: 800;
+      letter-spacing: 0.01em; box-shadow: 0 4px 18px var(--lime-glow);
+    }
+    .btn-primary:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 24px rgba(197, 248, 73, 0.42); }
+    .btn-secondary { background: var(--surface-3); color: var(--text); border: 1px solid var(--border); }
+    .btn-secondary:hover:not(:disabled) { border-color: rgba(197, 248, 73, 0.55); color: var(--lime); }
+    .btn-indigo {
+      background: linear-gradient(135deg, #6366f1, #818cf8); color: #ffffff;
+      box-shadow: 0 4px 14px rgba(99, 102, 241, 0.3);
+    }
+    .btn-green { background: var(--green); color: #041208; font-weight: 800; }
+    .btn-sm { padding: 6px 10px; font-size: 11px; border-radius: 7px; }
+    .btn-danger-ghost { background: rgba(244, 63, 94, 0.12); color: #fda4af; border: 1px solid rgba(244, 63, 94, 0.28); }
+    .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+
+    /* Toggles */
+    .toggle-group {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 4px 0;
+    }
+    .control-label { font-size: 11px; font-weight: 600; color: #e2e8f0; }
+    .switch { position: relative; width: 34px; height: 19px; flex-shrink: 0; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute; inset: 0; background-color: #272d3d;
+      transition: .2s; border-radius: 20px; cursor: pointer;
+    }
+    .slider:before {
+      position: absolute; content: ""; height: 13px; width: 13px;
+      left: 3px; bottom: 3px; background-color: white; transition: .2s; border-radius: 50%;
+    }
+    input:checked + .slider { background-color: var(--lime); }
+    input:checked + .slider:before { transform: translateX(15px); background-color: #090b0f; }
+    input[type="range"] { width: 100%; accent-color: var(--lime); cursor: pointer; }
+
+    /* Right Workspace */
+    .workspace { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+    .banner {
+      padding: 10px 14px; border-radius: 10px; font-size: 12px;
+      display: none; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .banner.visible { display: flex; }
+    .banner.error { background: rgba(244, 63, 94, 0.12); border: 1px solid rgba(244, 63, 94, 0.4); color: #fecdd3; }
+    .banner.info { background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.35); color: #bae6fd; }
+    .banner.success { background: rgba(34, 197, 94, 0.12); border: 1px solid rgba(34, 197, 94, 0.4); color: #bbf7d0; }
+
+    .tabs-bar {
+      display: flex; gap: 4px; border-bottom: 1px solid var(--border);
+      padding: 0 16px; background: rgba(11, 13, 18, 0.55); overflow-x: auto;
+    }
+    .tab-btn {
+      padding: 12px 14px; font-size: 12px; font-weight: 700;
+      color: var(--muted); background: none; border: none; cursor: pointer;
+      border-bottom: 2px solid transparent; white-space: nowrap;
+      display: flex; align-items: center; gap: 6px; transition: color 0.15s;
+    }
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn.active { color: var(--lime); border-bottom-color: var(--lime); }
+    .tab-panel { padding: 18px; display: none; flex-direction: column; gap: 14px; }
+    .tab-panel.active { display: flex; }
+
+    .empty-state {
+      padding: 46px 24px; text-align: center; color: var(--muted);
+      border: 1px dashed var(--border-strong); border-radius: 12px;
+      background: rgba(11, 13, 18, 0.55); font-size: 13px; line-height: 1.65;
+    }
+
+    /* OrionEdits AI Copilot Bar */
+    .copilot-bar {
+      display: flex; flex-direction: column; gap: 8px;
+      padding: 12px;
+      background: linear-gradient(135deg, rgba(99, 102, 241, 0.09), rgba(197, 248, 73, 0.05));
+      border: 1px solid rgba(129, 140, 248, 0.3);
+      border-radius: 12px;
+    }
+    .copilot-row { display: flex; gap: 8px; align-items: center; }
+    .copilot-row input { flex: 1; background: rgba(11, 13, 18, 0.85); }
+    .copilot-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .copilot-chip {
+      font-size: 10.5px; font-weight: 600; color: #c7d2fe;
+      background: rgba(99, 102, 241, 0.14); border: 1px solid rgba(129, 140, 248, 0.28);
+      padding: 3px 9px; border-radius: 999px; cursor: pointer; transition: all 0.15s;
+    }
+    .copilot-chip:hover { border-color: var(--lime); color: var(--lime); }
+    .copilot-feedback {
+      display: none; font-size: 11.5px; color: #c7d2fe;
+      padding: 7px 10px; border-radius: 8px;
+      background: rgba(11, 13, 18, 0.65); border: 1px solid rgba(129, 140, 248, 0.25);
+    }
+    .copilot-feedback.visible { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+
+    /* Storyboard Metrics & Mix */
+    .metrics-strip {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+      padding: 10px 14px; background: var(--bg);
+      border: 1px solid var(--border); border-radius: 11px;
+    }
+    .metric-items { display: flex; flex-wrap: wrap; gap: 14px; font-family: var(--mono); font-size: 11.5px; }
+    .metric-items span b { color: var(--lime); }
+    .storyboard-actions { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+
+    .mix-settings-bar {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+      gap: 10px; padding: 12px; background: var(--surface-2);
+      border: 1px solid var(--border); border-radius: 11px;
+    }
+
+    /* Scene Cards */
+    .scenes-list { display: flex; flex-direction: column; gap: 10px; }
+    .scene-card {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 11px; padding: 12px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .scene-card:hover { border-color: var(--border-strong); }
+    .scene-head {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--border);
+    }
+    .scene-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+    .scene-idx {
+      font-family: var(--mono); font-size: 11px; font-weight: 700;
+      background: var(--bg); border: 1px solid var(--border);
+      padding: 3px 8px; border-radius: 6px; color: var(--lime);
+    }
+    .role-pill {
+      font-family: var(--mono); font-size: 10px; font-weight: 700; text-transform: uppercase;
+      padding: 3px 8px; border-radius: 999px;
+    }
+    .role-hook { background: rgba(197, 248, 73, 0.16); color: var(--lime); border: 1px solid rgba(197, 248, 73, 0.4); }
+    .role-value { background: rgba(56, 189, 248, 0.14); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.35); }
+    .role-proof { background: rgba(245, 158, 11, 0.14); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.35); }
+    .role-cta { background: rgba(34, 197, 94, 0.16); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.4); }
+    .license-badge {
+      font-family: var(--mono); font-size: 10px; color: var(--muted);
+      background: var(--bg); border: 1px solid var(--border);
+      padding: 3px 8px; border-radius: 6px; max-width: 280px;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .scene-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+    .scene-text-grid { display: grid; grid-template-columns: 1.4fr 1fr 0.8fr; gap: 8px; }
+    @media (max-width: 900px) {
+      .scene-grid { grid-template-columns: 1fr 1fr; }
+      .scene-text-grid { grid-template-columns: 1fr; }
+    }
+
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+    table.sb-table { width: 100%; border-collapse: collapse; font-size: 12px; background: var(--surface-2); }
+    table.sb-table th {
+      text-align: left; padding: 9px 10px; background: var(--bg);
+      font-family: var(--mono); font-size: 10.5px; color: var(--muted);
+      border-bottom: 1px solid var(--border); white-space: nowrap;
+    }
+    table.sb-table td { padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+
+    /* Clipper Cards */
+    .clipper-header-bar {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 12px 14px; background: var(--bg); border: 1px solid var(--border); border-radius: 11px;
+    }
+    .clip-cards-grid { display: flex; flex-direction: column; gap: 10px; }
+    .clip-card {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 9px;
+    }
+    .clip-card-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+    .score-pill {
+      font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+      padding: 3px 9px; border-radius: 999px;
+    }
+    .score-hook { background: rgba(197, 248, 73, 0.16); color: var(--lime); border: 1px solid rgba(197, 248, 73, 0.4); }
+    .score-share { background: rgba(129, 140, 248, 0.16); color: #c7d2fe; border: 1px solid rgba(129, 140, 248, 0.4); }
+
+    /* Captik Word-Level Editor */
+    .captik-toolbar {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px; padding: 12px; background: var(--surface-2);
+      border: 1px solid var(--border); border-radius: 11px; align-items: end;
+    }
+    .word-groups { display: flex; flex-direction: column; gap: 10px; }
+    .word-scene-group {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 11px; padding: 12px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .word-chips-wrap { display: flex; flex-wrap: wrap; gap: 7px; }
+    .word-chip {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 5px 8px; border-radius: 8px;
+      background: var(--bg); border: 1px solid var(--border);
+      font-size: 12.5px; font-weight: 600; transition: all 0.15s;
+    }
+    .word-chip.is-highlight {
+      border-color: var(--lime); background: var(--lime-dim); color: var(--lime);
+    }
+    .word-chip-input {
+      background: transparent !important; border: none !important; box-shadow: none !important;
+      padding: 0 !important; color: inherit !important; font-size: 12.5px !important; font-weight: 700 !important;
+      width: auto; min-width: 28px;
+    }
+    .word-chip-ts { font-family: var(--mono); font-size: 9.5px; color: var(--muted); }
+    .word-star-btn {
+      background: transparent; border: none; cursor: pointer; font-size: 12px;
+      color: var(--muted); padding: 0 2px;
+    }
+    .word-chip.is-highlight .word-star-btn { color: var(--lime); }
+
+    /* Render Progress + Output Stage */
+    .render-progress-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px; display: none; flex-direction: column; gap: 10px;
+    }
+    .render-progress-card.visible { display: flex; }
+    .progress-track { height: 8px; background: var(--bg); border-radius: 999px; overflow: hidden; border: 1px solid var(--border); }
+    .progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #84cc16, var(--lime)); transition: width 0.3s ease; }
+    .job-stages { display: grid; grid-template-columns: repeat(5, 1fr); gap: 7px; }
+    @media (max-width: 900px) { .job-stages { grid-template-columns: 1fr 1fr; } }
+    .job-stage-pill {
+      padding: 6px 8px; border-radius: 8px; background: var(--bg); border: 1px solid var(--border);
+      font-size: 10.5px; font-weight: 700; color: var(--muted);
+    }
+    .job-stage-pill.active { border-color: var(--lime); color: var(--lime); background: var(--lime-dim); }
+    .job-stage-pill.done { border-color: rgba(34, 197, 94, 0.4); color: #86efac; background: rgba(34, 197, 94, 0.12); }
+    .job-stage-pill.error { border-color: rgba(244, 63, 94, 0.5); color: #fda4af; background: rgba(244, 63, 94, 0.12); }
+
+    .output-grid { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 16px; }
+    @media (max-width: 980px) { .output-grid { grid-template-columns: 1fr; } }
+
+    .player-shell {
+      background: #06070a; border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
+    }
+    .player-head {
+      padding: 9px 12px; background: var(--bg); border-bottom: 1px solid var(--border);
+      font-family: var(--mono); font-size: 10.5px; font-weight: 700; color: var(--lime);
+    }
+    .video-stage {
+      width: 100%; max-height: 540px; aspect-ratio: 9 / 16;
+      background: #050608; display: flex; align-items: center; justify-content: center; margin: 0 auto;
+    }
+    .video-stage.landscape { aspect-ratio: 16 / 9; max-height: 360px; }
+    .video-stage video { width: 100%; height: 100%; object-fit: contain; }
+
+    .qa-panel {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .qa-header {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding-bottom: 8px; border-bottom: 1px solid var(--border);
+    }
+    .qa-score-pill { font-family: var(--mono); font-size: 11px; font-weight: 800; padding: 4px 10px; border-radius: 999px; }
+    .qa-score-pill.pass { background: rgba(34, 197, 94, 0.16); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.45); }
+    .qa-score-pill.fail { background: rgba(244, 63, 94, 0.16); color: #fda4af; border: 1px solid rgba(244, 63, 94, 0.45); }
+    .qa-list { display: flex; flex-direction: column; gap: 6px; }
+    .qa-item {
+      display: flex; align-items: flex-start; gap: 9px; padding: 8px 10px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px; font-size: 11.5px;
+    }
+    .qa-icon {
+      width: 19px; height: 19px; border-radius: 50%; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center; font-size: 10.5px; font-weight: 900;
+    }
+    .qa-icon.ok { background: rgba(34, 197, 94, 0.2); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.45); }
+    .qa-icon.bad { background: rgba(244, 63, 94, 0.2); color: #fda4af; border: 1px solid rgba(244, 63, 94, 0.45); }
+
+    .motion-sheet-img { width: 100%; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); }
+    .json-viewer {
+      background: #07090d; border: 1px solid var(--border); border-radius: 10px;
+      padding: 14px; font-family: var(--mono); font-size: 11.5px; line-height: 1.5;
+      color: #d1fae5; max-height: 620px; overflow: auto; white-space: pre;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <a href="/" id="backToKalaosBtn" style="display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;color:var(--text);text-decoration:none;background:var(--surface-2);border:1px solid var(--border-strong);padding:5px 10px;border-radius:8px;">← BrandPilot AI</a>
+      <div class="brand-mark">BP</div>
+      <div class="brand-title">BrandPilot AI · Video &amp; Motion Studio</div>
+      <span class="brand-sub">Creator Editing OS · Motion · Captions</span>
+    </div>
+    <div class="header-right">
+      <span class="pill-note" id="stackSummaryPill">FFmpeg · Whisper · PySceneDetect</span>
+      <div class="status-badge">
+        <span class="dot" id="llmDot"></span>
+        <span id="llmStatusText">Connecting...</span>
+      </div>
+      <span class="pill-note" id="formatHintBadge">1080×1920 · 30fps</span>
+    </div>
+  </header>
+
+  <div class="stepper-bar">
+    <div class="stepper-track" id="stepperTrack">
+      <div class="step-chip active" data-step="1"><span class="step-num">1</span>Brief &amp; Skill</div>
+      <div class="step-chip" data-step="2"><span class="step-num">2</span>Script</div>
+      <div class="step-chip" data-step="3"><span class="step-num">3</span>Storyboard</div>
+      <div class="step-chip" data-step="4"><span class="step-num">4</span>Assets</div>
+      <div class="step-chip" data-step="5"><span class="step-num">5</span>xfade Edit</div>
+      <div class="step-chip" data-step="6"><span class="step-num">6</span>Motion Graphics</div>
+      <div class="step-chip" data-step="7"><span class="step-num">7</span>Audio &amp; Captions</div>
+      <div class="step-chip" data-step="8"><span class="step-num">8</span>MP4 + QA</div>
+    </div>
+  </div>
+
+  <main>
+    <!-- CALM PROGRESSIVE SIDEBAR -->
+    <aside class="panel-shell">
+      <div class="sidebar-content">
+        <!-- 3-Mode Selector -->
+        <div class="mode-switch">
+          <button type="button" class="mode-btn active" id="modeBriefBtn" data-wf="brief_ai">✨ AI Brief</button>
+          <button type="button" class="mode-btn" id="modeRawBtn" data-wf="raw_broll">🎬 Raw Studio</button>
+          <button type="button" class="mode-btn" id="modeClipperBtn" data-wf="clipper">✂️ AI Clipper</button>
+        </div>
+
+        <!-- Prompt + Concise Preset Pills -->
+        <div class="field">
+          <div class="section-head">
+            <span>Video Brief / Topic</span>
+            <span class="section-kicker" id="modeHintLabel">Brief → AI Video</span>
+          </div>
+          <textarea id="topicInput" class="prompt-box" placeholder="Describe your video idea or edit goal... e.g. 3 AI tools that save solo creators 5 hours/week (Hinglish, punchy <3s hook)."></textarea>
+          <div class="preset-pills">
+            <span class="preset-pill" data-preset="hinglish_teach">🔥 Hinglish AI</span>
+            <span class="preset-pill" data-preset="hindi_teach">🇮🇳 Hindi</span>
+            <span class="preset-pill" data-preset="english_sell">🚀 SaaS Sell</span>
+            <span class="preset-pill" data-preset="funny_entertain">😂 Creator Story</span>
+            <span class="preset-pill" data-preset="youtube_16_9">🎬 YT 16:9</span>
+          </div>
+        </div>
+
+        <!-- Media Upload Box (Visible ONLY in Raw Studio or AI Clipper) -->
+        <div id="mediaUploadSection" style="display: none; flex-direction: column; gap: 10px;">
+          <div class="section-head">
+            <span id="mediaUploadTitle">Raw Creator Video (A-Roll)</span>
+            <span class="section-kicker">Whisper + SceneDetect</span>
+          </div>
+          <div class="dropzone" id="dropzone">
+            <input type="file" id="videoFileInput" accept="video/mp4,video/quicktime,video/mov,video/webm,.mov,.mp4,.m4v">
+            <div style="font-size: 18px; margin-bottom: 3px;">🎬</div>
+            <div style="font-size: 12px; font-weight: 700;" id="dropzoneTitle">Drop talking-head video or click to upload</div>
+            <div style="font-size: 11px; color: var(--muted); margin-top: 2px;">MP4 / iPhone .MOV · Auto Whisper ASR + Jump Cuts</div>
+          </div>
+          <div class="raw-chip" id="rawChip">
+            <div style="min-width: 0;">
+              <div id="rawFilenameLabel" style="font-weight: 700; color: #86efac; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></div>
+              <div id="rawMetaLabel" style="font-family: var(--mono); font-size: 10.5px; color: var(--muted);"></div>
+            </div>
+            <button type="button" id="clearRawBtn" class="btn btn-sm btn-danger-ghost">Clear</button>
+          </div>
+
+          <div class="broll-panel" id="brollPanel">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+              <span style="font-size:11.5px; font-weight:700;">🎞️ B-Roll Clips &amp; AI Planner</span>
+              <button type="button" id="suggestBrollBtn" class="btn btn-sm btn-secondary">✨ Suggest B-Rolls</button>
+            </div>
+            <div class="ref-drop-mini" id="brollDropzone">
+              <input type="file" id="brollFileInput" multiple accept="video/mp4,video/quicktime,video/webm,.mov,.mp4,.m4v">
+              <span id="brollDropLabel">+ Add B-roll clips (or AI auto-fills missing shots)</span>
+            </div>
+            <div class="broll-list" id="brollListWrap"></div>
+            <div class="broll-list" id="brollSuggestWrap" style="display:none;"></div>
+          </div>
+        </div>
+
+        <!-- Lapoz + Awesome GitHub Skill Preset Strip -->
+        <div class="field">
+          <div class="section-head">
+            <span>1-Tap Signature Look</span>
+            <div class="skill-filter-pills" id="skillFilterPills">
+              <button type="button" class="skill-filter-btn active" data-skill-filter="all">All</button>
+              <button type="button" class="skill-filter-btn" data-skill-filter="core">Core</button>
+              <button type="button" class="skill-filter-btn" data-skill-filter="github">GitHub</button>
+              <button type="button" class="skill-filter-btn" data-skill-filter="chatcut">ChatCut</button>
+            </div>
+          </div>
+          <div class="skills-grid" id="skillsGrid"></div>
+          <div class="skill-active-desc" id="skillActiveDesc"></div>
+        </div>
+
+        <!-- Drawer 1: Clone Style & Music (Collapsed by Default) -->
+        <div class="drawer" id="styleCloneDrawer">
+          <button type="button" class="drawer-trigger" data-drawer="styleCloneDrawer">
+            <span>🎨 Clone Style &amp; Music (IG · YT · File)</span>
+            <span class="drawer-meta">
+              <span class="drawer-badge" id="refDrawerBadge">Cloned ✓</span>
+              <span class="drawer-chevron">▾</span>
+            </span>
+          </button>
+          <div class="drawer-body">
+            <input type="text" id="refUrlInput" placeholder="Paste Instagram Reel, YouTube, Short or TikTok URL...">
+            <div class="ref-drop-mini" id="refDropzone">
+              <input type="file" id="refFileInput" accept="video/*,audio/*,.mp4,.mov,.mp3,.wav,.m4a,.aac">
+              <span id="refFileLabel">Or drop/select a reference MP4 / MOV / MP3 / WAV file</span>
+            </div>
+            <div class="ref-toggles-grid">
+              <label class="mini-check" title="Automatically pick the peak energy viral drop window">
+                <input type="checkbox" id="refViralDropToggle" checked>
+                <span>Auto Viral Drop</span>
+              </label>
+              <div style="display:flex; align-items:center; gap:5px;">
+                <span style="font-size:10.5px; color:var(--muted); white-space:nowrap;">Start (s):</span>
+                <input type="number" id="refStartOffsetInput" step="0.5" min="0" placeholder="Auto" style="padding:4px 6px; font-size:11px;">
+              </div>
+              <label class="mini-check" title="Attenuate center vocals so reference music sits under new voiceover">
+                <input type="checkbox" id="refReduceVocalsToggle">
+                <span>Reduce Vocals</span>
+              </label>
+              <label class="mini-check" title="Snap scene cuts to detected music BPM/beats">
+                <input type="checkbox" id="refBeatSyncToggle" checked>
+                <span>Beat-Sync Cuts</span>
+              </label>
+            </div>
+            <label class="mini-check" id="refMatchPacingWrap">
+              <input type="checkbox" id="refMatchPacingToggle">
+              <span>Match Reference Cut Pacing</span>
+            </label>
+            <label class="mini-check">
+              <input type="checkbox" id="refCloneStyleToggle" checked>
+              <span>Clone Theme, Captions, Transition &amp; Color Grade</span>
+            </label>
+            <label class="mini-check" title="Clone the exact shot structure and durations from the reference video (ReelMimic)">
+              <input type="checkbox" id="refMimicBlueprintToggle">
+              <span>🧬 Mimic Shot Skeleton (ReelMimic Blueprint)</span>
+            </label>
+            <div style="display:flex; gap:6px;">
+              <button type="button" id="extractRefBtn" class="btn btn-sm btn-secondary" style="flex:1; border-color: rgba(192,132,252,0.45); color:#e9d5ff;">🎨 Copy Style &amp; Extract Reference</button>
+              <button type="button" id="clearRefBtn" class="btn btn-sm btn-danger-ghost" style="display:none;">Clear</button>
+            </div>
+            <div class="ref-result-box" id="refResultBox">
+              <div id="refTitleLabel" style="font-size:11.5px; font-weight:700; color:#86efac; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></div>
+              <div class="ref-chips" id="refChipsWrap"></div>
+              <div class="ref-style-summary" id="refClonedStyleBox"></div>
+              <audio id="refAudioPlayer" controls preload="metadata"></audio>
+            </div>
+          </div>
+        </div>
+
+        <!-- Drawer 2: Voice, Language, Captions & Pro Controls (Collapsed by Default) -->
+        <div class="drawer" id="proControlsDrawer">
+          <button type="button" class="drawer-trigger" data-drawer="proControlsDrawer">
+            <span>🎛️ Voice, Language, Captions &amp; Pro Controls</span>
+            <span class="drawer-meta">
+              <span id="proDrawerSummary">30s · 9:16</span>
+              <span class="drawer-chevron">▾</span>
+            </span>
+          </button>
+          <div class="drawer-body">
+            <div class="form-grid-2">
+              <div class="field">
+                <label for="goalSelect">Goal</label>
+                <select id="goalSelect">
+                  <option value="Teach" selected>Teach</option>
+                  <option value="Sell">Sell</option>
+                  <option value="Entertain">Entertain</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="vibeSelect">Vibe</label>
+                <select id="vibeSelect">
+                  <option value="Energetic" selected>Energetic</option>
+                  <option value="Premium">Premium</option>
+                  <option value="Funny">Funny</option>
+                  <option value="Calm">Calm</option>
+                  <option value="Educational">Educational</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="audienceInput">Target Audience</label>
+              <input type="text" id="audienceInput" value="Indian creators, solopreneurs &amp; indie builders" placeholder="Who is watching?">
+            </div>
+
+            <div class="form-grid-2">
+              <div class="field">
+                <label for="lengthSelect">Target Length</label>
+                <select id="lengthSelect">
+                  <option value="15">15s (Punchy)</option>
+                  <option value="30" selected>30s (Reels)</option>
+                  <option value="45">45s (Story)</option>
+                  <option value="60">60s (Deep Dive)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="platformSelect">Platform &amp; Ratio</label>
+                <select id="platformSelect">
+                  <option value="instagram_reels" selected>IG Reels (9:16)</option>
+                  <option value="youtube_shorts">YT Shorts (9:16)</option>
+                  <option value="youtube_16_9">YouTube (16:9)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="languageSelect">Native Language</label>
+              <select id="languageSelect">
+                <option value="hinglish" selected>Hinglish (Hindi + English)</option>
+                <option value="hindi">Hindi (हिन्दी)</option>
+                <option value="english-in">English (India)</option>
+                <option value="english-us">English (US)</option>
+                <option value="english-uk">English (UK)</option>
+                <option value="tamil">Tamil (தமிழ்)</option>
+                <option value="telugu">Telugu (తెలుగు)</option>
+                <option value="marathi">Marathi (मराठी)</option>
+                <option value="gujarati">Gujarati (ગુજરાતી)</option>
+                <option value="bengali">Bengali (বাংলা)</option>
+                <option value="punjabi">Punjabi (ਪੰਜਾਬੀ)</option>
+                <option value="spanish">Spanish (Español)</option>
+                <option value="french">French (Français)</option>
+                <option value="arabic">Arabic (العربية)</option>
+                <option value="japanese">Japanese (日本語)</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="voiceSelect">
+                <span>AI Voiceover</span>
+                <span id="ttsEngineBadge" style="font-family:var(--mono); font-size:10px; color:var(--lime);">Neural TTS</span>
+              </label>
+              <div class="voice-row">
+                <select id="voiceSelect"><option value="">Auto (Best Native Voice)</option></select>
+                <button type="button" id="previewVoiceBtn" class="btn btn-sm btn-secondary">🔊 Preview</button>
+              </div>
+              <div class="voice-preview-box" id="voicePreviewBox">
+                <div id="voicePreviewMeta" style="font-family:var(--mono); font-size:10px; color:#86efac;"></div>
+                <audio id="voicePreviewAudio" controls preload="metadata"></audio>
+              </div>
+            </div>
+
+            <div class="form-grid-2">
+              <div class="field">
+                <label for="themeSelect">Brand Theme</label>
+                <select id="themeSelect">
+                  <option value="creator-lime" selected>Creator Lime</option>
+                  <option value="hormozi-gold">Hormozi Gold</option>
+                  <option value="luxury-noir">Luxury Noir</option>
+                  <option value="cyber-neon">Cyber Neon</option>
+                  <option value="editorial-cream">Editorial Cream</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="briefCaptionStyleSelect">Caption Style</label>
+                <select id="briefCaptionStyleSelect">
+                  <option value="stack">Stack (Creator OS)</option>
+                  <option value="duo">Duo (Sans + Italic Serif)</option>
+                  <option value="marker">Marker (Highlighter)</option>
+                  <option value="live-word">Live Word (Karaoke)</option>
+                  <option value="kinetic">Kinetic (Dynamic)</option>
+                  <option value="ae-pop-bounce" selected>AE Pop Bounce</option>
+                  <option value="ae-typewriter-glow">AE Typewriter Glow</option>
+                  <option value="ae-slide-box">AE Slide Box</option>
+                  <option value="word-karaoke">Word Karaoke</option>
+                  <option value="hormozi-pop">Hormozi Pop</option>
+                  <option value="two-tier-lime">Two-Tier Lime</option>
+                  <option value="slide-up">Slide Up</option>
+                  <option value="behind-subject">Behind Subject</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="briefTransitionModeSelect">Transition Mode</label>
+              <select id="briefTransitionModeSelect">
+                <option value="dynamic" selected>Auto Dynamic Mix</option>
+                <option value="wipe">Smooth Wipe / Slide</option>
+                <option value="circle">Circle / Radial Zoom</option>
+                <option value="fade">Clean Fade / Dissolve</option>
+                <option value="cut">Hard Cut</option>
+              </select>
+            </div>
+
+            <div class="ref-toggles-grid" style="padding-top:4px;">
+              <label class="mini-check">
+                <input type="checkbox" id="enhanceVoiceToggle" checked>
+                <span>Voice Studio EQ</span>
+              </label>
+              <label class="mini-check">
+                <input type="checkbox" id="languagePolishToggle" checked>
+                <span>Grammar Polish</span>
+              </label>
+              <label class="mini-check">
+                <input type="checkbox" id="trimSilencesToggle" checked>
+                <span>Auto Trim Silences</span>
+              </label>
+              <label class="mini-check">
+                <input type="checkbox" id="removeFillersToggle" checked>
+                <span>Strip Fillers (um/uh)</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Single Primary CTA -->
+        <button type="button" id="generateStoryboardBtn" class="btn btn-primary">
+          <span>⚡ Generate Storyboard</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- RIGHT WORKSPACE -->
+    <section class="workspace">
+      <div class="banner" id="globalBanner">
+        <span id="globalBannerMsg"></span>
+        <button type="button" class="btn btn-sm btn-secondary" onclick="hideBanner()">Dismiss</button>
+      </div>
+
+      <!-- Live Render Progress Card -->
+      <div class="render-progress-card" id="renderProgressCard">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <div style="font-family:var(--mono); font-size:12px; font-weight:800; color:var(--lime);" id="jobTitleText">RENDER JOB RUNNING...</div>
+          <div style="font-family:var(--mono); font-size:12px; font-weight:800;" id="jobPctText">0%</div>
+        </div>
+        <div class="progress-track"><div class="progress-fill" id="jobProgressFill"></div></div>
+        <div class="job-stages" id="jobStagesList">
+          <div class="job-stage-pill" data-stage="assets">1. Assets</div>
+          <div class="job-stage-pill" data-stage="audio">2. Audio Mix</div>
+          <div class="job-stage-pill" data-stage="graphics">3. Motion &amp; Captions</div>
+          <div class="job-stage-pill" data-stage="export">4. H.264 Export</div>
+          <div class="job-stage-pill" data-stage="qa">5. 8-Point QA</div>
+        </div>
+        <div style="font-family:var(--mono); font-size:11px; color:var(--muted);" id="jobDetailMsg">Queued...</div>
+      </div>
+
+      <div class="panel-shell">
+        <div class="tabs-bar">
+          <button type="button" class="tab-btn active" data-tab="storyboard">Storyboard &amp; Copilot</button>
+          <button type="button" class="tab-btn" data-tab="clipper">AI Clipper</button>
+          <button type="button" class="tab-btn" data-tab="captions">Captik Captions</button>
+          <button type="button" class="tab-btn" data-tab="preview">Export &amp; QA</button>
+          <button type="button" class="tab-btn" data-tab="json">JSON</button>
+        </div>
+
+        <!-- TAB 1: STORYBOARD & ORION COPILOT -->
+        <div class="tab-panel active" id="tab-storyboard">
+          <!-- OrionEdits AI Copilot Bar -->
+          <div class="copilot-bar" id="copilotBar">
+            <div class="copilot-row">
+              <span style="font-size:14px;">✨</span>
+              <input type="text" id="copilotInput" placeholder="Ask AI Copilot or type /ugc, /app-promo, /remove-fillers...">
+              <button type="button" id="copilotApplyBtn" class="btn btn-sm btn-indigo">Apply Edit</button>
+            </div>
+            <div class="copilot-chips">
+              <span style="font-size:10.5px; color:var(--muted); font-weight:600;">Quick commands:</span>
+              <span class="copilot-chip" data-cmd="/remove-fillers">🧹 /remove-fillers</span>
+              <span class="copilot-chip" data-cmd="/ugc">🛍️ /ugc</span>
+              <span class="copilot-chip" data-cmd="/app-promo">🚀 /app-promo</span>
+              <span class="copilot-chip" data-cmd="tighten pauses and speed up pacing">Tighten pauses</span>
+              <span class="copilot-chip" data-cmd="switch captions to ae-slide-box">Captions: AE Slide Box</span>
+            </div>
+            <div class="copilot-feedback" id="copilotFeedback"></div>
+          </div>
+
+          <div id="storyboardEmpty" class="empty-state">
+            <div style="font-size: 24px; margin-bottom: 6px;">🎬</div>
+            <b>Ready when you are</b><br>
+            Pick a <b>1-Tap Signature Look</b> on the left and click <b>Generate Storyboard</b> — or switch to <b>AI Clipper</b> to carve viral shorts from a long video.
+          </div>
+
+          <div id="storyboardEditor" style="display: none; flex-direction: column; gap: 12px;">
+            <div class="metrics-strip">
+              <div class="metric-items">
+                <span>Scenes: <b id="sbSceneCount">0</b></span>
+                <span>Total: <b id="sbTotalDur">0.0s</b></span>
+                <span>Hook: <b id="sbHookDur">0.0s</b></span>
+                <span>Format: <b id="sbFormat">1080×1920</b></span>
+                <span>Mode: <b id="sbMode">Brief-Only</b></span>
+              </div>
+              <div class="storyboard-actions">
+                <button type="button" class="btn btn-sm btn-secondary" id="toggleViewBtn">Table View</button>
+                <button type="button" class="btn btn-sm btn-secondary" id="addSceneBtn">+ Scene</button>
+                <button type="button" class="btn btn-sm btn-secondary" id="beatSyncBtn" style="display: none;">🥁 Beat-Sync</button>
+                <button type="button" class="btn btn-sm btn-secondary" id="syncStoryboardBtn">Validate</button>
+                <button type="button" class="btn btn-sm btn-primary" style="width: auto;" id="approveRenderBtn">🎬 Approve &amp; Render MP4</button>
+              </div>
+            </div>
+
+            <div class="mix-settings-bar">
+              <div class="field">
+                <label for="musicChoice">Background Music</label>
+                <select id="musicChoice">
+                  <option value="lofi">☕ Lo-Fi Chill</option>
+                  <option value="phonk">⚡ 808 Phonk</option>
+                  <option value="custom">🎵 Reference / Custom</option>
+                  <option value="none">🔇 None</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="musicVolume">Music Vol <span id="musicVolumePct">18%</span></label>
+                <input type="range" id="musicVolume" min="10" max="25" step="1" value="18">
+              </div>
+              <div class="field">
+                <label for="sbThemeSelect">Brand Theme</label>
+                <select id="sbThemeSelect">
+                  <option value="creator-lime">Creator Lime</option>
+                  <option value="hormozi-gold">Hormozi Gold</option>
+                  <option value="luxury-noir">Luxury Noir</option>
+                  <option value="cyber-neon">Cyber Neon</option>
+                  <option value="editorial-cream">Editorial Cream</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="captionStyle">Caption Anim</label>
+                <select id="captionStyle">
+                  <option value="stack">Stack (Creator OS)</option>
+                  <option value="duo">Duo (Sans + Italic Serif)</option>
+                  <option value="marker">Marker (Highlighter)</option>
+                  <option value="live-word">Live Word (Karaoke)</option>
+                  <option value="kinetic">Kinetic (Dynamic)</option>
+                  <option value="ae-pop-bounce">AE Pop Bounce</option>
+                  <option value="ae-typewriter-glow">AE Typewriter Glow</option>
+                  <option value="ae-slide-box">AE Slide Box</option>
+                  <option value="word-karaoke">Word Karaoke</option>
+                  <option value="two-tier-lime">Two-Tier Lime</option>
+                  <option value="hormozi-pop">Hormozi Pop</option>
+                  <option value="slide-up">Slide Up</option>
+                  <option value="behind-subject">Behind Subject</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="sbTransitionMode">Transitions</label>
+                <select id="sbTransitionMode">
+                  <option value="dynamic">Auto Dynamic Mix</option>
+                  <option value="wipe">Smooth Wipe / Slide</option>
+                  <option value="circle">Circle / Radial</option>
+                  <option value="fade">Clean Fade</option>
+                  <option value="cut">Hard Cut</option>
+                </select>
+              </div>
+              <div style="display:flex; flex-direction:column; justify-content:center; gap:3px;">
+                <div class="toggle-group">
+                  <span class="control-label">Burn Captions</span>
+                  <label class="switch"><input type="checkbox" id="optCaptions" checked><span class="slider"></span></label>
+                </div>
+                <div class="toggle-group">
+                  <span class="control-label">Progress Bar</span>
+                  <label class="switch"><input type="checkbox" id="optProgressBar" checked><span class="slider"></span></label>
+                </div>
+                <div class="toggle-group">
+                  <span class="control-label">Viewfinder &amp; -14 LUFS</span>
+                  <label class="switch"><input type="checkbox" id="optViewfinder" checked><span class="slider"></span></label>
+                </div>
+              </div>
+            </div>
+
+            <div id="scenesCardsWrap" class="scenes-list"></div>
+            <div id="scenesTableWrap" class="table-wrap" style="display: none;">
+              <table class="sb-table">
+                <thead>
+                  <tr>
+                    <th>#</th><th>Beat</th><th>Dur</th><th>Asset</th><th>Card</th>
+                    <th>Voiceover</th><th>On-Screen / Keyword</th><th>Motion / Trans / SFX</th><th>License</th>
+                  </tr>
+                </thead>
+                <tbody id="scenesTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: CAPTIK LONG-VIDEO -> VIRAL SHORTS AI CLIPPER -->
+        <div class="tab-panel" id="tab-clipper">
+          <div id="clipperEmpty" class="empty-state">
+            <div style="font-size: 24px; margin-bottom: 6px;">✂️</div>
+            <b>AI Viral Clipper</b><br>
+            Select <b>✂️ AI Clipper</b> in the left sidebar, drop any long talking-head video, and click <b>Find Viral Clips</b> to rank the highest-retention short hooks automatically.
+          </div>
+          <div id="clipperResults" style="display: none; flex-direction: column; gap: 12px;">
+            <div class="clipper-header-bar">
+              <div class="metric-items" id="clipperMetaStats"></div>
+              <span class="pill-note" id="clipperCountBadge">0 clips</span>
+            </div>
+            <div class="clip-cards-grid" id="clipCardsGrid"></div>
+          </div>
+        </div>
+
+        <!-- TAB 3: CAPTIK WORD-LEVEL CAPTION EDITOR -->
+        <div class="tab-panel" id="tab-captions">
+          <div id="captikEmpty" class="empty-state">
+            <div style="font-size: 24px; margin-bottom: 6px;">💬</div>
+            <b>Captik Word-Level Caption Studio</b><br>
+            Generate a storyboard first to inspect and fine-tune individual Hinglish/English word timings, highlight keywords, and export <b>.SRT</b> / <b>.ASS</b> subtitles.
+          </div>
+          <div id="captikEditor" style="display: none; flex-direction: column; gap: 12px;">
+            <div class="captik-toolbar">
+              <div class="field">
+                <label for="captikStyleSelect">Caption Animation</label>
+                <select id="captikStyleSelect">
+                  <option value="stack">Stack (Creator OS)</option>
+                  <option value="duo">Duo (Sans + Italic Serif)</option>
+                  <option value="marker">Marker (Highlighter)</option>
+                  <option value="live-word">Live Word (Karaoke)</option>
+                  <option value="kinetic">Kinetic (Dynamic)</option>
+                  <option value="ae-pop-bounce">AE Pop Bounce</option>
+                  <option value="ae-typewriter-glow">AE Typewriter Glow</option>
+                  <option value="ae-slide-box">AE Slide Box</option>
+                  <option value="word-karaoke">Word Karaoke</option>
+                  <option value="two-tier-lime">Two-Tier Lime</option>
+                  <option value="hormozi-pop">Hormozi Pop</option>
+                  <option value="slide-up">Slide Up</option>
+                  <option value="behind-subject">Behind Subject</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="captikSizeSelect">Caption Scale</label>
+                <select id="captikSizeSelect">
+                  <option value="0.88">Compact (88%)</option>
+                  <option value="1.0" selected>Studio Default (100%)</option>
+                  <option value="1.15">Bold Impact (115%)</option>
+                </select>
+              </div>
+              <div class="toggle-group" style="padding: 8px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 9px;">
+                <span class="control-label">Burn Captions</span>
+                <label class="switch"><input type="checkbox" id="captikEnabledToggle" checked><span class="slider"></span></label>
+              </div>
+              <button type="button" id="applyCaptionsBtn" class="btn btn-primary" style="padding: 9px 12px;">💾 Apply &amp; Regenerate .SRT/.ASS</button>
+            </div>
+
+            <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px;">
+              <span style="font-size:11.5px; color:var(--muted);">Click any word to fix Hinglish/English spelling, or click <b>★</b> to toggle keyword highlight accent.</span>
+              <div style="display:flex; flex-wrap:wrap; gap:6px;">
+                <a id="captikDownloadMp4Btn" class="btn btn-sm btn-green" href="#" download style="display:none;">⬇ .MP4</a>
+                <a id="captikDownloadSrtBtn" class="btn btn-sm btn-secondary" href="#" download style="display:none;">⬇ .SRT</a>
+                <a id="captikDownloadAssBtn" class="btn btn-sm btn-secondary" href="#" download style="display:none;">⬇ .ASS</a>
+                <button type="button" id="captikExportXmlBtn" class="btn btn-sm btn-secondary">🎞️ Export .XML (Premiere/Resolve)</button>
+              </div>
+            </div>
+
+            <div class="word-groups" id="captikWordGroups"></div>
+          </div>
+        </div>
+
+        <!-- TAB 4: EXPORT & 8-POINT QA -->
+        <div class="tab-panel" id="tab-preview">
+          <div id="previewEmpty" class="empty-state">
+            <div style="font-size: 24px; margin-bottom: 6px;">🎥</div>
+            <b>No Rendered MP4 Yet</b><br>
+            Review your Storyboard and click <b>Approve &amp; Render MP4</b>. Your exported video, <b>.SRT / .ASS</b> subtitles, contact sheet, and 8-point QA report will appear here.
+          </div>
+
+          <div id="previewStage" style="display: none; flex-direction: column; gap: 14px;">
+            <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px;">
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <span class="brand-sub" style="font-weight:800;">REAL BURNED-IN MP4</span>
+                <span class="pill-note" id="previewMetaBadge">0.0s · H.264 yuv420p</span>
+              </div>
+              <div style="display:flex; flex-wrap:wrap; gap:7px;">
+                <button type="button" class="btn btn-sm btn-secondary" id="toggleRawCompareBtn" style="display:none;">Compare Raw</button>
+                <a id="downloadMp4Btn" class="btn btn-sm btn-green" href="#" download>⬇ .MP4</a>
+                <a id="downloadSrtBtn" class="btn btn-sm btn-secondary" href="#" download style="display:none;">⬇ .SRT</a>
+                <a id="downloadAssBtn" class="btn btn-sm btn-secondary" href="#" download style="display:none;">⬇ .ASS</a>
+                <button type="button" id="exportXmlBtn" class="btn btn-sm btn-secondary">🎞️ Export .XML (Premiere/Resolve)</button>
+                <button type="button" class="btn btn-sm btn-secondary" id="downloadJsonBtn">⬇ timeline.json</button>
+              </div>
+            </div>
+
+            <div class="output-grid">
+              <div style="display:flex; flex-direction:column; gap:12px;">
+                <div class="player-shell">
+                  <div class="player-head" id="playerTitleLabel">FINAL EXPORT · BURNED-IN PIXELS</div>
+                  <div class="video-stage" id="videoStageBox"><video id="editedVideo" controls playsinline></video></div>
+                </div>
+                <div class="player-shell" id="rawCompareShell" style="display:none;">
+                  <div class="player-head" style="color:var(--muted);">RAW FOOTAGE (ORIGINAL TAKE)</div>
+                  <div class="video-stage" id="rawVideoStageBox"><video id="rawVideo" controls playsinline></video></div>
+                </div>
+              </div>
+
+              <div style="display:flex; flex-direction:column; gap:12px;">
+                <div class="qa-panel">
+                  <div class="qa-header">
+                    <div>
+                      <div style="font-size:13.5px; font-weight:800;">8-Point QA Checklist</div>
+                      <div style="font-size:11px; color:var(--muted);">Verified against timeline + ffprobe MP4 streams</div>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:8px;">
+                      <span class="qa-score-pill pass" id="qaScorePill">0 / 8</span>
+                      <button type="button" class="btn btn-sm btn-secondary" id="rerunQaBtn">Re-run</button>
+                    </div>
+                  </div>
+                  <div class="qa-list" id="qaChecklist"></div>
+                </div>
+
+                <div class="qa-panel" id="sheetWrapCard" style="display:none;">
+                  <div class="qa-header">
+                    <div style="font-size:12.5px; font-weight:700;">3×3 Motion Contact Sheet</div>
+                    <a id="downloadSheetBtn" class="btn btn-sm btn-secondary" href="#" download="motion-sheet.png">⬇ PNG</a>
+                  </div>
+                  <img id="motionSheetImg" class="motion-sheet-img" src="" alt="motion-sheet.png">
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 5: LIVE JSON -->
+        <div class="tab-panel" id="tab-json">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <span style="font-family:var(--mono); font-size:11.5px; color:var(--muted);">Live canonical timeline.json</span>
+            <button type="button" class="btn btn-sm btn-secondary" id="downloadJsonBtn2">⬇ Download timeline.json</button>
+          </div>
+          <pre class="json-viewer" id="liveJsonViewer">{}</pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // State
+    let rawFilename = null;
+    let rawVideoInfo = null;
+    let currentTimeline = null;
+    let currentJobId = null;
+    let pollTimer = null;
+    let tableMode = false;
+    let lastRenderResult = null;
+    let showRawCompare = false;
+    let voicesCatalog = null;
+    let refSelectedFile = null;
+    let currentReference = null;
+    let workflowMode = "brief_ai";
+    let uploadedBrollClips = [];
+    let selectedSkillId = "hinglish_viral";
+    let skillFilter = "all";
+    let proSkills = [];
+
+    const DEFAULT_SKILLS = [
+      { id: "creator_editing_os", name: "Creator Editing OS", category: "Creator Editing OS", source_repo: "BrandPilot × Creator Editing OS", tagline: "Stack/Duo captions, Flash/FilmBurn/Tear & spoken-word pacing", accent: "#C5F849", theme: "creator-lime", caption_style: "stack", transition_mode: "dynamic", vibe: "energetic" },
+      { id: "documentary_os", name: "Documentary Cut", category: "Creator Editing OS", source_repo: "BrandPilot × Creator Editing OS", tagline: "Fast 1.8s B-roll cuts, Marker highlighter & Film Burn joins", accent: "#E2B857", theme: "luxury-noir", caption_style: "marker", transition_mode: "dynamic", vibe: "premium" },
+      { id: "billboard", name: "Billboard", category: "Lapoz/Orion", source_repo: "lapoz/billboard", tagline: "Bold split typography & kinetic impact", accent: "#C5F849", theme: "creator-lime", caption_style: "ae-pop-bounce", transition_mode: "dynamic", vibe: "energetic" },
+      { id: "vox_collage", name: "Vox Collage", category: "Lapoz/Orion", source_repo: "lapoz/vox-collage", tagline: "Editorial cream paper boards & marker strokes", accent: "#FF5A36", theme: "editorial-cream", caption_style: "ae-slide-box", transition_mode: "wipe", vibe: "educational" },
+      { id: "layercut", name: "Layercut", category: "Lapoz/Orion", source_repo: "lapoz/layercut", tagline: "Fast multi-layer B-roll & snap punch-ins", accent: "#38BDF8", theme: "cyber-neon", caption_style: "ae-pop-bounce", transition_mode: "dynamic", vibe: "energetic" },
+      { id: "spiral", name: "Spiral", category: "Lapoz/Orion", source_repo: "lapoz/spiral", tagline: "Radial zoom momentum & rhythmic cuts", accent: "#F472B6", theme: "cyber-neon", caption_style: "word-karaoke", transition_mode: "circle", vibe: "energetic" },
+      { id: "eclipse", name: "Eclipse", category: "Lapoz/Orion", source_repo: "lapoz/eclipse", tagline: "High-contrast obsidian noir & luxury gold", accent: "#E2B857", theme: "luxury-noir", caption_style: "ae-slide-box", transition_mode: "fade", vibe: "premium" },
+      { id: "aurora", name: "Aurora", category: "Lapoz/Orion", source_repo: "lapoz/aurora", tagline: "Frosted glass cards & ambient neon glow", accent: "#22D3EE", theme: "cyber-neon", caption_style: "ae-typewriter-glow", transition_mode: "fade", vibe: "calm" },
+      { id: "explainer", name: "Explainer", category: "Lapoz/Orion", source_repo: "lapoz/explainer", tagline: "Crisp checklists, diagrams & data rings", accent: "#84CC16", theme: "creator-lime", caption_style: "ae-slide-box", transition_mode: "wipe", vibe: "educational" },
+      { id: "retro", name: "Retro", category: "Lapoz/Orion", source_repo: "lapoz/retro", tagline: "Analog film grain & warm punchy quotes", accent: "#FACC15", theme: "hormozi-gold", caption_style: "hormozi-pop", transition_mode: "fade", vibe: "premium" },
+      { id: "hinglish_viral", name: "Hinglish Viral", category: "Lapoz/Orion", source_repo: "captik/hinglish-viral", tagline: "Hook <2.5s, Hormozi/AE bounce & desi pacing", accent: "#C5F849", theme: "creator-lime", caption_style: "ae-pop-bounce", transition_mode: "dynamic", vibe: "energetic" },
+      { id: "explainroo_fast", name: "ExplainRoo Fast", category: "Awesome Video Skills", source_repo: "vincentsch/explainroo", tagline: "Ultra-crisp brief-to-film explainer pacing + SFX cues", accent: "#38BDF8", theme: "creator-lime", caption_style: "ae-slide-box", transition_mode: "wipe", vibe: "educational" },
+      { id: "onetake_continuity", name: "OneTake Motif", category: "Awesome Video Skills", source_repo: "feitangyuan/onetake", tagline: "Unified continuous camera motif & smooth motion bridges", accent: "#A78BFA", theme: "luxury-noir", caption_style: "slide-up", transition_mode: "fade", vibe: "premium" },
+      { id: "papercut_shorts", name: "Papercut Shorts", category: "Awesome Video Skills", source_repo: "0xS4N4TG/papercut-explainer", tagline: "Tactile cream papercut vertical explainer & highlights", accent: "#FB7185", theme: "editorial-cream", caption_style: "ae-slide-box", transition_mode: "wipe", vibe: "educational" },
+      { id: "broll_loop_pro", name: "B-Roll Loop Pro", category: "Awesome Video Skills", source_repo: "erduo1998-cell/erduo-broll-loop-engineering", tagline: "Alternating A-roll/B-roll loop cadence + tight jump-cuts", accent: "#34D399", theme: "creator-lime", caption_style: "ae-pop-bounce", transition_mode: "dynamic", vibe: "energetic" },
+      { id: "guizang_launch", name: "Guizang Promo", category: "Awesome Video Skills", source_repo: "op7418/guizang-product-video-skill", tagline: "High-impact SaaS/product launch promo deck & bold hooks", accent: "#22D3EE", theme: "cyber-neon", caption_style: "ae-pop-bounce", transition_mode: "dynamic", vibe: "energetic" },
+      { id: "chatcut_talking_head", name: "Talking-Head Polish", category: "ChatCut Skills", source_repo: "chatcut.io/skills", tagline: "Filler/silence removal + dynamic punch-ins + B-roll cutaways", accent: "#C5F849", theme: "creator-lime", caption_style: "ae-pop-bounce", transition_mode: "dynamic", vibe: "energetic" },
+      { id: "chatcut_ugc_ad", name: "UGC Product Ad", category: "ChatCut Skills", source_repo: "chatcut.io/skills", tagline: "Scroll-stop problem hook -> demo B-roll -> proof stat -> CTA", accent: "#FACC15", theme: "hormozi-gold", caption_style: "hormozi-pop", transition_mode: "dynamic", vibe: "energetic" },
+      { id: "chatcut_app_promo", name: "SaaS / App Promo", category: "ChatCut Skills", source_repo: "chatcut.io/skills", tagline: "Coral/acid kinetic titles + UI spotlight + workflow checklist", accent: "#FF5A36", theme: "editorial-cream", caption_style: "ae-slide-box", transition_mode: "wipe", vibe: "premium" },
+      { id: "chatcut_whiteboard", name: "Whiteboard Doodle", category: "ChatCut Skills", source_repo: "chatcut.io/skills", tagline: "Warm paper_board educational clarity + step-by-step explainer", accent: "#84CC16", theme: "editorial-cream", caption_style: "ae-slide-box", transition_mode: "wipe", vibe: "educational" },
+      { id: "chatcut_acid_motion", name: "Acid Graphic Kinetic", category: "ChatCut Skills", source_repo: "chatcut.io/skills", tagline: "High-energy neon contrast motion cards & punchy karaoke", accent: "#22D3EE", theme: "cyber-neon", caption_style: "word-karaoke", transition_mode: "dynamic", vibe: "energetic" },
+      { id: "chatcut_short_film", name: "AI Short Film", category: "ChatCut Skills", source_repo: "chatcut.io/skills", tagline: "Cinematic vignette narrative beats + smooth fades + score", accent: "#E2B857", theme: "luxury-noir", caption_style: "slide-up", transition_mode: "fade", vibe: "calm" },
+      { id: "howseen_motion", name: "Howseen Motion", category: "Awesome Video Skills", source_repo: "howseen-ai/claude-motion-design", tagline: "Beat-locked motion graphics & SFX peak snaps", accent: "#C5F849", theme: "creator-lime", caption_style: "ae-pop-bounce", transition_mode: "dynamic", vibe: "energetic" },
+      { id: "iart_wrapped", name: "Wrapped & Diagram", category: "Awesome Video Skills", source_repo: "iart-ai/explainer-video-skills", tagline: "Progressive node diagrams + Spotify Wrapped stat cards", accent: "#A855F7", theme: "cyber-neon", caption_style: "ae-slide-box", transition_mode: "wipe", vibe: "educational" },
+      { id: "reelmimic_clone", name: "ReelMimic Skeleton", category: "Awesome Video Skills", source_repo: "edenfunf/reelmimic", tagline: "Clones exact shot timing, motion & pacing from reference", accent: "#EC4899", theme: "creator-lime", caption_style: "ae-pop-bounce", transition_mode: "dynamic", vibe: "energetic" },
+      { id: "gbro_collage", name: "Halftone Collage", category: "Awesome Video Skills", source_repo: "pyang5166/gbro-collage-broll", tagline: "Vivid color fields + stop-motion halftone cutout collage", accent: "#7A6BFF", theme: "editorial-cream", caption_style: "ae-slide-box", transition_mode: "wipe", vibe: "energetic" },
+      { id: "viral_decomposer", name: "Viral Blueprint", category: "Awesome Video Skills", source_repo: "sharon-laicc/viral-video-decomposer", tagline: "Hook -> Friction -> Climax -> Takeaway decomposer arc", accent: "#F59E0B", theme: "hormozi-gold", caption_style: "hormozi-pop", transition_mode: "dynamic", vibe: "energetic" },
+      { id: "winhao_music_mv", name: "Music MV Stage", category: "Awesome Video Skills", source_repo: "Win-Hao/music-mv", tagline: "Beat-synced lyric stage & smooth camera sweeps", accent: "#38BDF8", theme: "luxury-noir", caption_style: "word-karaoke", transition_mode: "fade", vibe: "premium" }
+    ];
+
+    const PRESETS = {
+      hinglish_teach: {
+        topic: "3 free AI workflows jo har solo creator ke weekly 5 ghante bacha sakte hain — step-by-step checklist aur real numbers ke saath.",
+        goal: "Teach", audience: "Indian tech creators & solopreneurs", vibe: "Energetic",
+        length: "30", platform: "instagram_reels", language: "hinglish", theme: "creator-lime", skill: "hinglish_viral"
+      },
+      hindi_teach: {
+        topic: "AI से रोज़ के 5 घंटे कैसे बचाएं — क्रिएटर्स के लिए 3 सबसे तेज़ ऑटोमेशन टूल्स।",
+        goal: "Teach", audience: "Hindi-speaking creators & students", vibe: "Energetic",
+        length: "30", platform: "instagram_reels", language: "hindi", theme: "hormozi-gold", skill: "billboard"
+      },
+      english_sell: {
+        topic: "Stop spending 4 hours editing a 30-second reel. Turn a 2-line brief into a studio-grade video with burned-in motion cards and -14 LUFS audio in 60 seconds.",
+        goal: "Sell", audience: "Startup founders & agency owners", vibe: "Premium",
+        length: "30", platform: "instagram_reels", language: "english-in", theme: "luxury-noir", skill: "eclipse"
+      },
+      funny_entertain: {
+        topic: "Jab client bole 'ek chhota sa change hai' raat ke 11 baje — creator life ke 4 painful stages!",
+        goal: "Entertain", audience: "Video editors & freelance creators", vibe: "Funny",
+        length: "15", platform: "youtube_shorts", language: "hinglish", theme: "cyber-neon", skill: "layercut"
+      },
+      youtube_16_9: {
+        topic: "How to build an automated Brief-to-Video production pipeline using structured JSON timelines, licensed assets, and FFmpeg compositing.",
+        goal: "Teach", audience: "Developers & technical creators", vibe: "Premium",
+        length: "45", platform: "youtube_16_9", language: "english-us", theme: "editorial-cream", skill: "vox_collage"
+      }
+    };
+
+    const STAGE_ORDER = ["assets", "audio", "graphics", "export", "qa"];
+    const ALL_CARD_TYPES = ["none", "paper_board", "diagram_flow", "wrapped_card", "collage_assemble", "checklist", "big_emoji", "stat_counter", "browser_mockup", "title_card", "progress_ring", "split_compare", "kinetic_quote"];
+    const ALL_TRANSITIONS = ["cut", "flash", "filmburn", "tear", "fade", "dissolve", "wipeleft", "wiperight", "slideup", "slidedown", "smoothleft", "circleopen", "radial"];
+    const ALL_EFFECTS = ["none", "flash", "filmburn", "tear", "circle", "cards"];
+    const ALL_TEXT_ANIMS = ["stack", "duo", "marker", "live-word", "kinetic", "ae-pop-bounce", "ae-typewriter-glow", "ae-slide-box", "word-karaoke", "two-tier-lime", "hormozi-pop", "slide-up", "behind-subject"];
+
+    // DOM refs
+    const topicInput = document.getElementById("topicInput");
+    const goalSelect = document.getElementById("goalSelect");
+    const audienceInput = document.getElementById("audienceInput");
+    const vibeSelect = document.getElementById("vibeSelect");
+    const lengthSelect = document.getElementById("lengthSelect");
+    const platformSelect = document.getElementById("platformSelect");
+    const languageSelect = document.getElementById("languageSelect");
+    const voiceSelect = document.getElementById("voiceSelect");
+    const ttsEngineBadge = document.getElementById("ttsEngineBadge");
+    const previewVoiceBtn = document.getElementById("previewVoiceBtn");
+    const voicePreviewBox = document.getElementById("voicePreviewBox");
+    const voicePreviewMeta = document.getElementById("voicePreviewMeta");
+    const voicePreviewAudio = document.getElementById("voicePreviewAudio");
+    const themeSelect = document.getElementById("themeSelect");
+    const briefCaptionStyleSelect = document.getElementById("briefCaptionStyleSelect");
+    const briefTransitionModeSelect = document.getElementById("briefTransitionModeSelect");
+
+    const skillsGrid = document.getElementById("skillsGrid");
+    const skillActiveDesc = document.getElementById("skillActiveDesc");
+    const mediaUploadSection = document.getElementById("mediaUploadSection");
+    const brollPanel = document.getElementById("brollPanel");
+    const modeHintLabel = document.getElementById("modeHintLabel");
+    const proDrawerSummary = document.getElementById("proDrawerSummary");
+    const refDrawerBadge = document.getElementById("refDrawerBadge");
+
+    const refUrlInput = document.getElementById("refUrlInput");
+    const refDropzone = document.getElementById("refDropzone");
+    const refFileInput = document.getElementById("refFileInput");
+    const refFileLabel = document.getElementById("refFileLabel");
+    const refViralDropToggle = document.getElementById("refViralDropToggle");
+    const refStartOffsetInput = document.getElementById("refStartOffsetInput");
+    const refReduceVocalsToggle = document.getElementById("refReduceVocalsToggle");
+    const refBeatSyncToggle = document.getElementById("refBeatSyncToggle");
+    const refMatchPacingToggle = document.getElementById("refMatchPacingToggle");
+    const refCloneStyleToggle = document.getElementById("refCloneStyleToggle");
+    const refMimicBlueprintToggle = document.getElementById("refMimicBlueprintToggle");
+    const extractRefBtn = document.getElementById("extractRefBtn");
+    const clearRefBtn = document.getElementById("clearRefBtn");
+    const refResultBox = document.getElementById("refResultBox");
+    const refTitleLabel = document.getElementById("refTitleLabel");
+    const refChipsWrap = document.getElementById("refChipsWrap");
+    const refClonedStyleBox = document.getElementById("refClonedStyleBox");
+    const refAudioPlayer = document.getElementById("refAudioPlayer");
+
+    const dropzone = document.getElementById("dropzone");
+    const videoFileInput = document.getElementById("videoFileInput");
+    const rawChip = document.getElementById("rawChip");
+    const rawFilenameLabel = document.getElementById("rawFilenameLabel");
+    const rawMetaLabel = document.getElementById("rawMetaLabel");
+    const clearRawBtn = document.getElementById("clearRawBtn");
+    const generateStoryboardBtn = document.getElementById("generateStoryboardBtn");
+    const approveRenderBtn = document.getElementById("approveRenderBtn");
+    const modeBriefBtn = document.getElementById("modeBriefBtn");
+    const modeRawBtn = document.getElementById("modeRawBtn");
+    const modeClipperBtn = document.getElementById("modeClipperBtn");
+    const brollDropzone = document.getElementById("brollDropzone");
+    const brollFileInput = document.getElementById("brollFileInput");
+    const brollListWrap = document.getElementById("brollListWrap");
+    const suggestBrollBtn = document.getElementById("suggestBrollBtn");
+    const brollSuggestWrap = document.getElementById("brollSuggestWrap");
+    const enhanceVoiceToggle = document.getElementById("enhanceVoiceToggle");
+    const languagePolishToggle = document.getElementById("languagePolishToggle");
+    const trimSilencesToggle = document.getElementById("trimSilencesToggle");
+    const removeFillersToggle = document.getElementById("removeFillersToggle");
+
+    const copilotInput = document.getElementById("copilotInput");
+    const copilotApplyBtn = document.getElementById("copilotApplyBtn");
+    const copilotFeedback = document.getElementById("copilotFeedback");
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function showBanner(msg, type = "info") {
+      const b = document.getElementById("globalBanner");
+      b.className = `banner visible ${type}`;
+      document.getElementById("globalBannerMsg").textContent = msg;
+    }
+
+    function hideBanner() {
+      document.getElementById("globalBanner").className = "banner";
+    }
+
+    function setStepper(activeStep, completedUpTo = 0) {
+      document.querySelectorAll("#stepperTrack .step-chip").forEach(el => {
+        const s = Number(el.dataset.step);
+        el.classList.remove("active", "done");
+        if (s <= completedUpTo) el.classList.add("done");
+        else if (s === activeStep) el.classList.add("active");
+      });
+    }
+
+    function switchTab(tabName) {
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.tab === tabName);
+      });
+      document.querySelectorAll(".tab-panel").forEach(p => {
+        p.classList.toggle("active", p.id === `tab-${tabName}`);
+      });
+    }
+
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+
+    // Collapsible Drawers
+    document.querySelectorAll("[data-drawer]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const drawer = document.getElementById(btn.dataset.drawer);
+        if (drawer) drawer.classList.toggle("open");
+      });
+    });
+
+    // 3-Mode Progressive Sidebar
+    function setWorkflowMode(mode) {
+      workflowMode = ["brief_ai", "raw_broll", "clipper"].includes(mode) ? mode : "brief_ai";
+      modeBriefBtn.classList.toggle("active", workflowMode === "brief_ai");
+      modeRawBtn.classList.toggle("active", workflowMode === "raw_broll");
+      modeClipperBtn.classList.toggle("active", workflowMode === "clipper");
+
+      const showMedia = workflowMode === "raw_broll" || workflowMode === "clipper";
+      mediaUploadSection.style.display = showMedia ? "flex" : "none";
+      brollPanel.style.display = workflowMode === "raw_broll" ? "flex" : "none";
+
+      if (workflowMode === "clipper") {
+        modeHintLabel.textContent = "Long Video → Viral Shorts";
+        document.getElementById("mediaUploadTitle").textContent = "Long Video for Viral Clipping";
+        document.getElementById("dropzoneTitle").textContent = "Drop long podcast, interview, or reel video";
+        generateStoryboardBtn.innerHTML = "<span>✂️ Find Viral Clips</span>";
+      } else if (workflowMode === "raw_broll") {
+        modeHintLabel.textContent = "Raw Take + B-Rolls";
+        document.getElementById("mediaUploadTitle").textContent = "Raw Creator Video (A-Roll)";
+        document.getElementById("dropzoneTitle").textContent = "Drop talking-head video or click to upload";
+        generateStoryboardBtn.innerHTML = "<span>⚡ Generate Storyboard</span>";
+      } else {
+        modeHintLabel.textContent = "Brief → AI Video";
+        generateStoryboardBtn.innerHTML = "<span>⚡ Generate Storyboard</span>";
+      }
+    }
+    modeBriefBtn.addEventListener("click", () => setWorkflowMode("brief_ai"));
+    modeRawBtn.addEventListener("click", () => setWorkflowMode("raw_broll"));
+    modeClipperBtn.addEventListener("click", () => setWorkflowMode("clipper"));
+
+    // Lapoz + Awesome GitHub + ChatCut Skill Preset Strip
+    function isGithubSkill(sk) {
+      const cat = String(sk.category || "").toLowerCase();
+      return cat.includes("awesome") || cat.includes("github") || [
+        "explainroo_fast", "onetake_continuity", "papercut_shorts", "broll_loop_pro", "guizang_launch",
+        "howseen_motion", "iart_wrapped", "reelmimic_clone", "gbro_collage", "viral_decomposer", "winhao_music_mv"
+      ].includes(sk.id);
+    }
+    function isChatcutSkill(sk) {
+      const cat = String(sk.category || "").toLowerCase();
+      return cat.includes("chatcut") || String(sk.id || "").startsWith("chatcut_");
+    }
+
+    document.querySelectorAll("[data-skill-filter]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        skillFilter = btn.dataset.skillFilter || "all";
+        document.querySelectorAll("[data-skill-filter]").forEach(b => {
+          b.classList.toggle("active", b.dataset.skillFilter === skillFilter);
+        });
+        renderSkillsGrid();
+      });
+    });
+
+    function renderSkillsGrid() {
+      const allList = proSkills.length ? proSkills : DEFAULT_SKILLS;
+      const list = allList.filter(sk => {
+        if (skillFilter === "github") return isGithubSkill(sk);
+        if (skillFilter === "chatcut") return isChatcutSkill(sk);
+        if (skillFilter === "core") return !isGithubSkill(sk) && !isChatcutSkill(sk);
+        return true;
+      });
+      skillsGrid.innerHTML = list.map(sk => {
+        const active = sk.id === selectedSkillId;
+        const acc = sk.accent || "#c5f849";
+        const tip = sk.source_repo ? `${sk.tagline || sk.name} (${sk.source_repo})` : (sk.tagline || sk.name);
+        return `<button type="button" class="skill-pill ${active ? "active" : ""}" data-skill-id="${escapeHtml(sk.id)}" style="--skill-accent:${escapeHtml(acc)}" title="${escapeHtml(tip)}">
+          <span class="skill-dot"></span>
+          <span class="skill-name">${escapeHtml(sk.name)}</span>
+        </button>`;
+      }).join("");
+
+      const cur = allList.find(s => s.id === selectedSkillId);
+      if (cur && cur.tagline) {
+        const repoSuffix = cur.source_repo ? ` · ${cur.source_repo}` : "";
+        skillActiveDesc.textContent = `${cur.name}${repoSuffix}: ${cur.tagline}`;
+        skillActiveDesc.classList.add("visible");
+      } else {
+        skillActiveDesc.classList.remove("visible");
+      }
+
+      skillsGrid.querySelectorAll("[data-skill-id]").forEach(btn => {
+        btn.addEventListener("click", () => selectSkill(btn.dataset.skillId));
+      });
+    }
+
+    function selectSkill(skillId, syncTimeline = true) {
+      const list = proSkills.length ? proSkills : DEFAULT_SKILLS;
+      const sk = list.find(s => s.id === skillId);
+      if (!sk) return;
+      selectedSkillId = sk.id;
+      if (sk.theme && Array.from(themeSelect.options).some(o => o.value === sk.theme)) {
+        themeSelect.value = sk.theme;
+      }
+      if (sk.caption_style && Array.from(briefCaptionStyleSelect.options).some(o => o.value === sk.caption_style)) {
+        briefCaptionStyleSelect.value = sk.caption_style;
+      }
+      if (sk.transition_mode && Array.from(briefTransitionModeSelect.options).some(o => o.value === sk.transition_mode)) {
+        briefTransitionModeSelect.value = sk.transition_mode;
+      }
+      if (sk.vibe) {
+        const vMatch = Array.from(vibeSelect.options).find(o => o.value.toLowerCase() === String(sk.vibe).toLowerCase());
+        if (vMatch) vibeSelect.value = vMatch.value;
+      }
+      renderSkillsGrid();
+
+      if (syncTimeline && currentTimeline) {
+        currentTimeline.brief = currentTimeline.brief || {};
+        currentTimeline.brief.skill_id = sk.id;
+        currentTimeline.brief.theme = themeSelect.value;
+        currentTimeline.brief.vibe = vibeSelect.value;
+        currentTimeline.captions = currentTimeline.captions || {};
+        currentTimeline.captions.style = briefCaptionStyleSelect.value;
+        if (Array.isArray(currentTimeline.scenes)) {
+          currentTimeline.scenes.forEach(sc => { sc.textAnim = briefCaptionStyleSelect.value; });
+        }
+        renderStoryboardUI();
+      }
+    }
+
+    async function loadSkills() {
+      renderSkillsGrid();
+      try {
+        const resp = await fetch("/api/skills");
+        if (!resp.ok) return;
+        const data = await resp.json();
+        if (Array.isArray(data.skills) && data.skills.length) {
+          proSkills = data.skills;
+          if (!proSkills.some(s => s.id === selectedSkillId)) {
+            selectedSkillId = proSkills[0].id;
+          }
+          renderSkillsGrid();
+        }
+      } catch {
+        // built-in DEFAULT_SKILLS stays active
+      }
+    }
+
+    // Presets
+    document.querySelectorAll(".preset-pill").forEach(pill => {
+      pill.addEventListener("click", () => {
+        const p = PRESETS[pill.dataset.preset];
+        if (!p) return;
+        topicInput.value = p.topic;
+        goalSelect.value = p.goal;
+        audienceInput.value = p.audience;
+        vibeSelect.value = p.vibe;
+        lengthSelect.value = p.length;
+        platformSelect.value = p.platform;
+        languageSelect.value = p.language;
+        if (p.skill) selectSkill(p.skill, false);
+        if (p.theme) themeSelect.value = p.theme;
+        populateVoiceDropdown(languageSelect.value);
+        updateFormatHint();
+      });
+    });
+
+    function updateFormatHint() {
+      const is169 = platformSelect.value.includes("16_9") || platformSelect.value.includes("16:9");
+      document.getElementById("formatHintBadge").textContent = is169 ? "1920×1080 · 30fps" : "1080×1920 · 30fps";
+      proDrawerSummary.textContent = `${lengthSelect.value}s · ${is169 ? "16:9" : "9:16"}`;
+    }
+    platformSelect.addEventListener("change", updateFormatHint);
+    lengthSelect.addEventListener("change", updateFormatHint);
+
+    async function loadConfig() {
+      try {
+        const resp = await fetch("/api/config");
+        const data = await resp.json();
+        const dot = document.getElementById("llmDot");
+        const lbl = document.getElementById("llmStatusText");
+        if (data.freellmapi_reachable) {
+          dot.classList.remove("offline");
+          lbl.textContent = `FreeLLMAPI (${data.fast_model || "ready"})`;
+        } else {
+          dot.classList.add("offline");
+          lbl.textContent = "Offline Smart Fallback";
+        }
+        const c = data.capabilities || {};
+        const badges = [];
+        if (c.ffmpeg) badges.push("FFmpeg");
+        if (c.whisper_asr) badges.push("Whisper");
+        if (c.pyscenedetect) badges.push("SceneDetect");
+        if (c.ass_subtitles) badges.push(".ASS/.SRT");
+        if (badges.length) {
+          document.getElementById("stackSummaryPill").textContent = badges.join(" · ");
+        }
+      } catch {
+        document.getElementById("llmDot").classList.add("offline");
+        document.getElementById("llmStatusText").textContent = "Server Check Failed";
+      }
+    }
+
+    function populateVoiceDropdown(langId) {
+      const prevVal = voiceSelect.value;
+      voiceSelect.innerHTML = '<option value="">Auto (Best Native Voice)</option>';
+      if (!voicesCatalog || !Array.isArray(voicesCatalog.voices)) return;
+      const normLang = String(langId || "hinglish").toLowerCase();
+      const matching = [];
+      const others = [];
+      voicesCatalog.voices.forEach(v => {
+        const langs = Array.isArray(v.languages) ? v.languages : [v.language];
+        if (v.language === normLang || langs.includes(normLang)) matching.push(v);
+        else others.push(v);
+      });
+      if (matching.length) {
+        const grp = document.createElement("optgroup");
+        grp.label = "Recommended";
+        matching.forEach(v => {
+          const opt = document.createElement("option");
+          opt.value = v.id;
+          opt.textContent = `${v.name} (${v.gender}) · ${v.style}`;
+          grp.appendChild(opt);
+        });
+        voiceSelect.appendChild(grp);
+      }
+      if (others.length) {
+        const grp2 = document.createElement("optgroup");
+        grp2.label = "Other Voices";
+        others.forEach(v => {
+          const opt = document.createElement("option");
+          opt.value = v.id;
+          opt.textContent = `${v.name} [${v.language}] (${v.gender})`;
+          grp2.appendChild(opt);
+        });
+        voiceSelect.appendChild(grp2);
+      }
+      if (prevVal && Array.from(voiceSelect.options).some(o => o.value === prevVal)) voiceSelect.value = prevVal;
+      else if (matching.length) voiceSelect.value = matching[0].id;
+    }
+
+    async function loadVoices() {
+      try {
+        const resp = await fetch("/api/voices");
+        const data = await resp.json();
+        if (!data.ok && !data.success) throw new Error(data.error || "Voices unavailable");
+        voicesCatalog = data;
+        if (Array.isArray(data.languages) && data.languages.length) {
+          const curLang = languageSelect.value;
+          languageSelect.innerHTML = "";
+          data.languages.forEach(lang => {
+            const opt = document.createElement("option");
+            opt.value = lang.id;
+            opt.textContent = lang.label || lang.name || lang.id;
+            languageSelect.appendChild(opt);
+          });
+          if (Array.from(languageSelect.options).some(o => o.value === curLang)) languageSelect.value = curLang;
+        }
+        const primary = (data.engines || {}).active_primary || "macos_say_enhanced";
+        ttsEngineBadge.textContent = primary === "edge_tts" ? "Edge Neural" : (primary === "freellm_tts" ? "FreeLLM TTS" : "Siri / Warm EQ");
+        populateVoiceDropdown(languageSelect.value);
+      } catch {
+        ttsEngineBadge.textContent = "Native TTS";
+      }
+    }
+
+    languageSelect.addEventListener("change", () => populateVoiceDropdown(languageSelect.value));
+
+    function getSelectedVoiceGender() {
+      if (!voicesCatalog || !Array.isArray(voicesCatalog.voices)) return null;
+      const hit = voicesCatalog.voices.find(v => v.id === voiceSelect.value);
+      return hit ? hit.gender : null;
+    }
+
+    previewVoiceBtn.addEventListener("click", async () => {
+      hideBanner();
+      previewVoiceBtn.disabled = true;
+      previewVoiceBtn.textContent = "⏳";
+      const topicText = topicInput.value.trim();
+      const firstLine = topicText ? topicText.split(/[.\n!?]/)[0].slice(0, 120) : "";
+      try {
+        const resp = await fetch("/api/voice_preview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            text: firstLine,
+            language: languageSelect.value,
+            voice_id: voiceSelect.value || null,
+            voice_gender: getSelectedVoiceGender()
+          })
+        });
+        const data = await resp.json();
+        if (!data.ok || !data.audio_url) throw new Error(data.error || "Voice preview failed");
+        voicePreviewBox.classList.add("visible");
+        voicePreviewMeta.textContent = `Engine: ${data.engine_used || "tts"} · ${Number(data.duration || 0).toFixed(1)}s`;
+        voicePreviewAudio.src = `${data.audio_url}?t=${Date.now()}`;
+        voicePreviewAudio.load();
+        voicePreviewAudio.play().catch(() => {});
+      } catch (err) {
+        showBanner(`Voice preview failed: ${err.message}`, "error");
+      } finally {
+        previewVoiceBtn.disabled = false;
+        previewVoiceBtn.textContent = "🔊 Preview";
+      }
+    });
+
+    // Reference Extractor Drag/Drop & API
+    ["dragenter", "dragover"].forEach(ev => {
+      refDropzone.addEventListener(ev, e => { e.preventDefault(); refDropzone.classList.add("dragover"); });
+    });
+    ["dragleave", "drop"].forEach(ev => {
+      refDropzone.addEventListener(ev, e => { e.preventDefault(); refDropzone.classList.remove("dragover"); });
+    });
+    refDropzone.addEventListener("drop", e => {
+      const f = e.dataTransfer?.files?.[0];
+      if (f) setRefSelectedFile(f);
+    });
+    refFileInput.addEventListener("change", e => {
+      if (e.target.files?.[0]) setRefSelectedFile(e.target.files[0]);
+    });
+
+    function setRefSelectedFile(file) {
+      refSelectedFile = file;
+      refFileLabel.textContent = `Selected: ${file.name}`;
+      refFileLabel.style.color = "var(--lime)";
+    }
+
+    refStartOffsetInput.addEventListener("input", () => {
+      if (refStartOffsetInput.value.trim() !== "") refViralDropToggle.checked = false;
+    });
+
+    function buildReferencePayload() {
+      if (!currentReference || !currentReference.audio_path) return null;
+      const hasVideoPace = Number(currentReference.detected_avg_cut_sec || 0) > 0;
+      const mode = (refMatchPacingToggle.checked && hasVideoPace) ? "bgm_and_pacing" : "bgm_only";
+      return {
+        ...currentReference,
+        mode,
+        beat_sync: Boolean(refBeatSyncToggle.checked),
+        use_viral_drop: Boolean(refViralDropToggle.checked),
+        reduce_vocals: Boolean(refReduceVocalsToggle.checked),
+        clone_style: Boolean(refCloneStyleToggle && refCloneStyleToggle.checked),
+        mimic_blueprint: Boolean(refMimicBlueprintToggle && refMimicBlueprintToggle.checked)
+      };
+    }
+
+    extractRefBtn.addEventListener("click", async () => {
+      hideBanner();
+      const urlVal = refUrlInput.value.trim();
+      if (!refSelectedFile && !urlVal) {
+        showBanner("Paste an Instagram/YouTube/TikTok URL or drop a reference audio/video file first.", "error");
+        return;
+      }
+      extractRefBtn.disabled = true;
+      extractRefBtn.textContent = "Analyzing Style & Beats...";
+      const startVal = refStartOffsetInput.value.trim();
+
+      try {
+        let resp;
+        if (refSelectedFile) {
+          const fd = new FormData();
+          fd.append("reference", refSelectedFile);
+          fd.append("target_duration", lengthSelect.value);
+          fd.append("use_viral_drop", String(refViralDropToggle.checked));
+          if (startVal !== "") fd.append("start_offset", startVal);
+          fd.append("reduce_vocals", String(refReduceVocalsToggle.checked));
+          resp = await fetch("/api/reference/extract", { method: "POST", body: fd });
+        } else {
+          resp = await fetch("/api/reference/extract", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              url: urlVal,
+              target_duration: Number(lengthSelect.value),
+              use_viral_drop: refViralDropToggle.checked,
+              start_offset: startVal !== "" ? Number(startVal) : null,
+              reduce_vocals: refReduceVocalsToggle.checked
+            })
+          });
+        }
+        const data = await resp.json();
+        if (!data.ok && !data.success) throw new Error(data.error || "Reference extraction failed");
+
+        const hasCutPace = Number(data.detected_avg_cut_sec || 0) > 0;
+        if (hasCutPace) refMatchPacingToggle.checked = true;
+
+        currentReference = {
+          source: refSelectedFile ? refSelectedFile.name : urlVal,
+          source_type: data.source_type || (refSelectedFile ? "file" : "url"),
+          mode: (refMatchPacingToggle.checked && hasCutPace) ? "bgm_and_pacing" : "bgm_only",
+          use_viral_drop: refViralDropToggle.checked,
+          viral_drop_start: Number(data.viral_drop_start || 0),
+          reduce_vocals: Boolean(data.vocal_reduced),
+          beat_sync: Boolean(refBeatSyncToggle.checked),
+          bpm: Number(data.bpm || 0),
+          beat_times: Array.isArray(data.beat_times) ? data.beat_times : [],
+          detected_avg_cut_sec: Number(data.detected_avg_cut_sec || 0),
+          audio_path: data.audio_path,
+          full_audio_path: data.full_audio_path || null,
+          audio_url: data.audio_url,
+          title: data.title || "Reference Track",
+          vocal_reduced: Boolean(data.vocal_reduced),
+          style_profile: data.style_profile || null,
+          shot_breakdown: Array.isArray(data.shot_breakdown) ? data.shot_breakdown : (data.style_profile?.shot_breakdown || []),
+          viral_mechanism: data.viral_mechanism || data.style_profile?.viral_mechanism || "",
+          shot_blueprint: data.shot_blueprint || data.style_profile?.shot_blueprint || null,
+          clone_style: Boolean(refCloneStyleToggle && refCloneStyleToggle.checked),
+          mimic_blueprint: Boolean(refMimicBlueprintToggle && refMimicBlueprintToggle.checked),
+          license_meta: data.license_meta || null
+        };
+
+        const sp = currentReference.style_profile;
+        const changedFields = [];
+        [themeSelect, briefCaptionStyleSelect, briefTransitionModeSelect, vibeSelect].forEach(el => el.classList.remove("cloned-highlight"));
+
+        if (sp && refCloneStyleToggle && refCloneStyleToggle.checked) {
+          const recSkill = sp.recommended_skill_id || sp.recommended_skill || sp.skill_id;
+          if (recSkill && (proSkills.length ? proSkills : DEFAULT_SKILLS).some(s => s.id === recSkill)) {
+            selectSkill(recSkill, false);
+            changedFields.push("Skill");
+          }
+          if (sp.recommended_theme && Array.from(themeSelect.options).some(o => o.value === sp.recommended_theme)) {
+            if (themeSelect.value !== sp.recommended_theme) changedFields.push("Theme");
+            themeSelect.value = sp.recommended_theme;
+            themeSelect.classList.add("cloned-highlight");
+          }
+          if (sp.recommended_caption_style && Array.from(briefCaptionStyleSelect.options).some(o => o.value === sp.recommended_caption_style)) {
+            if (briefCaptionStyleSelect.value !== sp.recommended_caption_style) changedFields.push("Caption Style");
+            briefCaptionStyleSelect.value = sp.recommended_caption_style;
+            briefCaptionStyleSelect.classList.add("cloned-highlight");
+          }
+          if (sp.recommended_transition_mode && Array.from(briefTransitionModeSelect.options).some(o => o.value === sp.recommended_transition_mode)) {
+            if (briefTransitionModeSelect.value !== sp.recommended_transition_mode) changedFields.push("Transition");
+            briefTransitionModeSelect.value = sp.recommended_transition_mode;
+            briefTransitionModeSelect.classList.add("cloned-highlight");
+          }
+          if (sp.recommended_vibe) {
+            const vMatch = Array.from(vibeSelect.options).find(o => o.value.toLowerCase() === sp.recommended_vibe.toLowerCase());
+            if (vMatch) {
+              if (vibeSelect.value !== vMatch.value) changedFields.push("Vibe");
+              vibeSelect.value = vMatch.value;
+              vibeSelect.classList.add("cloned-highlight");
+            }
+          }
+        }
+
+        refTitleLabel.textContent = `✓ ${currentReference.title} (${Number(data.duration || 0).toFixed(1)}s extracted)`;
+        const chips = [];
+        chips.push(`BPM: ${currentReference.bpm > 0 ? Math.round(currentReference.bpm) : "N/A"}`);
+        chips.push(`Viral Drop @ ${currentReference.viral_drop_start.toFixed(1)}s`);
+        if (hasCutPace) chips.push(`Ref Cut Pace: ${currentReference.detected_avg_cut_sec.toFixed(2)}s`);
+        if (currentReference.vocal_reduced) chips.push("Vocals Reduced");
+        refChipsWrap.innerHTML = chips.map(c => `<span class="ref-chip">${escapeHtml(c)}</span>`).join("");
+
+        if (sp) {
+          const cg = sp.color_grade || {};
+          const paceDesc = Number(sp.avg_cut_sec || currentReference.detected_avg_cut_sec || 0) > 0
+            ? `${Number(sp.avg_cut_sec || currentReference.detected_avg_cut_sec).toFixed(2)}s cuts · ${Math.round(Number(sp.bpm || currentReference.bpm || 0))} BPM`
+            : `${Math.round(Number(sp.bpm || currentReference.bpm || 0)) || "Auto"} BPM`;
+          const gradeDesc = `C ${Number(cg.contrast ?? 1.08).toFixed(2)} · S ${Number(cg.saturation ?? 1.12).toFixed(2)} · B ${Number(cg.brightness ?? 0).toFixed(2)}`;
+          const syncNote = (refCloneStyleToggle && refCloneStyleToggle.checked)
+            ? (changedFields.length ? `Synced: ${changedFields.join(", ")}` : "Controls matched")
+            : "BGM only";
+          const shots = currentReference.shot_breakdown || sp.shot_breakdown || [];
+          const viralMech = currentReference.viral_mechanism || sp.viral_mechanism || "";
+          const shotChipLine = shots.length
+            ? `${shots.length} Shots · ${shots.slice(0, 4).map(s => String(s.function || "Shot").split("/")[0].trim()).join(" → ")}`
+            : "";
+          refClonedStyleBox.innerHTML = `
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+              <span style="font-weight:800; color:#e9d5ff;">🎨 Cloned Edit Style</span>
+              <span style="font-size:10px; color:#86efac; font-weight:700;">${escapeHtml(syncNote)}</span>
+            </div>
+            <div class="ref-style-grid">
+              <div class="ref-style-item"><span class="ref-style-key">Theme</span><span class="ref-style-val">${escapeHtml(sp.recommended_theme || themeSelect.value)}</span></div>
+              <div class="ref-style-item"><span class="ref-style-key">Caption Anim</span><span class="ref-style-val">${escapeHtml(sp.recommended_caption_style || briefCaptionStyleSelect.value)}</span></div>
+              <div class="ref-style-item"><span class="ref-style-key">Transition</span><span class="ref-style-val">${escapeHtml(sp.recommended_transition_mode || briefTransitionModeSelect.value)}</span></div>
+              <div class="ref-style-item"><span class="ref-style-key">Pacing</span><span class="ref-style-val">${escapeHtml(paceDesc)}</span></div>
+              <div class="ref-style-item" style="grid-column: 1 / -1;"><span class="ref-style-key">Color Grade</span><span class="ref-style-val">${escapeHtml(gradeDesc)}</span></div>
+              ${viralMech ? `<div class="ref-style-item" style="grid-column: 1 / -1;"><span class="ref-style-key">Viral Decomposer</span><span class="ref-style-val" title="${escapeHtml(viralMech)}">${escapeHtml(viralMech)}</span></div>` : ""}
+              ${shotChipLine ? `<div class="ref-style-item" style="grid-column: 1 / -1;"><span class="ref-style-key">Shot Blueprint</span><span class="ref-style-val">${escapeHtml(shotChipLine)}</span></div>` : ""}
+            </div>
+          `;
+          refClonedStyleBox.classList.add("visible");
+        } else {
+          refClonedStyleBox.classList.remove("visible");
+          refClonedStyleBox.innerHTML = "";
+        }
+
+        refAudioPlayer.src = `${data.audio_url}?t=${Date.now()}`;
+        refAudioPlayer.load();
+        refResultBox.classList.add("visible");
+        clearRefBtn.style.display = "inline-flex";
+        refDrawerBadge.classList.add("visible");
+
+        if (currentTimeline) {
+          currentTimeline.reference = buildReferencePayload();
+          currentTimeline.music = currentTimeline.music || {};
+          currentTimeline.music.choice = "custom";
+          currentTimeline.music.file = currentReference.audio_path;
+          currentTimeline.music.license_meta = currentReference.license_meta || currentTimeline.music.license_meta;
+          if (sp && refCloneStyleToggle && refCloneStyleToggle.checked) {
+            currentTimeline.brief = currentTimeline.brief || {};
+            currentTimeline.brief.theme = themeSelect.value;
+            currentTimeline.brief.vibe = vibeSelect.value;
+            currentTimeline.captions = currentTimeline.captions || {};
+            currentTimeline.captions.style = briefCaptionStyleSelect.value;
+            if (Array.isArray(currentTimeline.scenes)) {
+              currentTimeline.scenes.forEach(sc => { sc.textAnim = briefCaptionStyleSelect.value; });
+            }
+          }
+          renderStoryboardUI();
+        }
+        showBanner("Reference style & audio extracted! Ready for storyboard & beat-sync.", "success");
+      } catch (err) {
+        showBanner(`Reference extraction error: ${err.message}`, "error");
+      } finally {
+        extractRefBtn.disabled = false;
+        extractRefBtn.textContent = "🎨 Copy Style & Extract Reference";
+      }
+    });
+
+    [themeSelect, briefCaptionStyleSelect, briefTransitionModeSelect, vibeSelect].forEach(el => {
+      el.addEventListener("change", () => el.classList.remove("cloned-highlight"));
+    });
+
+    clearRefBtn.addEventListener("click", () => {
+      currentReference = null;
+      refSelectedFile = null;
+      refFileInput.value = "";
+      refUrlInput.value = "";
+      refFileLabel.textContent = "Or drop/select a reference MP4 / MOV / MP3 / WAV file";
+      refFileLabel.style.color = "";
+      refResultBox.classList.remove("visible");
+      refClonedStyleBox.classList.remove("visible");
+      refClonedStyleBox.innerHTML = "";
+      refDrawerBadge.classList.remove("visible");
+      [themeSelect, briefCaptionStyleSelect, briefTransitionModeSelect, vibeSelect].forEach(el => el.classList.remove("cloned-highlight"));
+      clearRefBtn.style.display = "none";
+      refAudioPlayer.removeAttribute("src");
+      if (currentTimeline) {
+        currentTimeline.reference = { source: "", source_type: "none", mode: "none", beat_sync: false, bpm: 0, beat_times: [], detected_avg_cut_sec: 0 };
+        if (currentTimeline.music?.choice === "custom" || currentTimeline.music?.choice === "reference") {
+          currentTimeline.music.choice = "lofi";
+          currentTimeline.music.file = null;
+        }
+        renderStoryboardUI();
+      }
+      showBanner("Cleared reference audio/video.", "info");
+    });
+
+    // Video Upload
+    ["dragenter", "dragover"].forEach(ev => {
+      dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.add("dragover"); });
+    });
+    ["dragleave", "drop"].forEach(ev => {
+      dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.remove("dragover"); });
+    });
+    dropzone.addEventListener("drop", e => {
+      const f = e.dataTransfer?.files?.[0];
+      if (f) handleUpload(f);
+    });
+    videoFileInput.addEventListener("change", e => {
+      if (e.target.files?.[0]) handleUpload(e.target.files[0]);
+    });
+
+    async function handleUpload(file) {
+      hideBanner();
+      showBanner(`Uploading ${file.name}...`, "info");
+      const fd = new FormData();
+      fd.append("video", file);
+      try {
+        const resp = await fetch("/api/upload", { method: "POST", body: fd });
+        const data = await resp.json();
+        if (!data.success && !data.ok) throw new Error(data.error || "Upload failed");
+        rawFilename = data.filename;
+        rawVideoInfo = data.info || {};
+        rawFilenameLabel.textContent = `${file.name} → ${rawFilename}`;
+        rawMetaLabel.textContent = `${(rawVideoInfo.duration || 0).toFixed(1)}s · ${rawVideoInfo.width || "?"}×${rawVideoInfo.height || "?"} · ${(rawVideoInfo.fps || 30).toFixed(0)}fps`;
+        rawChip.classList.add("visible");
+
+        const rawVideo = document.getElementById("rawVideo");
+        rawVideo.src = `/uploads/${encodeURIComponent(rawFilename)}`;
+        rawVideo.load();
+        document.getElementById("toggleRawCompareBtn").style.display = "inline-flex";
+        showBanner(`Uploaded ${file.name}. Ready!`, "success");
+      } catch (err) {
+        showBanner(`Upload failed: ${err.message}`, "error");
+      }
+    }
+
+    clearRawBtn.addEventListener("click", () => {
+      rawFilename = null;
+      rawVideoInfo = null;
+      videoFileInput.value = "";
+      rawChip.classList.remove("visible");
+      document.getElementById("rawVideo").removeAttribute("src");
+      document.getElementById("toggleRawCompareBtn").style.display = "none";
+      document.getElementById("rawCompareShell").style.display = "none";
+      showBanner("Cleared uploaded video.", "info");
+    });
+
+    // Multi B-Roll Upload + AI Suggester
+    function renderBrollList() {
+      brollListWrap.innerHTML = "";
+      uploadedBrollClips.forEach((clip, idx) => {
+        const row = document.createElement("div");
+        row.className = "broll-item";
+        row.innerHTML = `
+          <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">🎞️ <b>${escapeHtml(clip.original_name || clip.filename)}</b> · ${Number(clip.duration || 0).toFixed(1)}s</span>
+          <button type="button" class="btn btn-sm btn-danger-ghost" data-broll-del="${idx}">✕</button>
+        `;
+        brollListWrap.appendChild(row);
+      });
+      brollListWrap.querySelectorAll("[data-broll-del]").forEach(b => {
+        b.addEventListener("click", () => {
+          uploadedBrollClips.splice(Number(b.dataset.brollDel), 1);
+          renderBrollList();
+        });
+      });
+    }
+
+    async function handleBrollFiles(fileList) {
+      const files = Array.from(fileList || []);
+      if (!files.length) return;
+      hideBanner();
+      const fd = new FormData();
+      files.forEach(f => fd.append("broll", f));
+      try {
+        const resp = await fetch("/api/upload_broll", { method: "POST", body: fd });
+        const data = await resp.json();
+        if (!data.ok && !data.success) throw new Error(data.error || "B-roll upload failed");
+        (data.clips || []).forEach(c => uploadedBrollClips.push(c));
+        renderBrollList();
+        showBanner(`Added ${data.clips?.length || 0} B-roll clip(s).`, "success");
+      } catch (err) {
+        showBanner(`B-roll upload failed: ${err.message}`, "error");
+      }
+    }
+    brollFileInput.addEventListener("change", e => handleBrollFiles(e.target.files));
+    ["dragenter", "dragover"].forEach(ev => {
+      brollDropzone.addEventListener(ev, e => { e.preventDefault(); brollDropzone.classList.add("dragover"); });
+    });
+    ["dragleave", "drop"].forEach(ev => {
+      brollDropzone.addEventListener(ev, e => { e.preventDefault(); brollDropzone.classList.remove("dragover"); });
+    });
+    brollDropzone.addEventListener("drop", e => {
+      if (e.dataTransfer?.files?.length) handleBrollFiles(e.dataTransfer.files);
+    });
+
+    suggestBrollBtn.addEventListener("click", async () => {
+      hideBanner();
+      suggestBrollBtn.disabled = true;
+      suggestBrollBtn.textContent = "Thinking...";
+      try {
+        const resp = await fetch("/api/broll/suggest", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            raw_filename: rawFilename,
+            brief: { topic: topicInput.value.trim(), vibe: vibeSelect.value, language: languageSelect.value }
+          })
+        });
+        const data = await resp.json();
+        if (!data.ok && !data.success) throw new Error(data.error || "B-roll suggestion failed");
+        const shots = data.shots || [];
+        brollSuggestWrap.style.display = shots.length ? "flex" : "none";
+        brollSuggestWrap.innerHTML = shots.map(s => `
+          <div class="suggest-card">
+            <div class="suggest-slot">${Number(s.start || 0).toFixed(1)}s → ${Number(s.end || 0).toFixed(1)}s · ${escapeHtml(s.shot_type || "cutaway")}</div>
+            <div style="font-weight:700;">${escapeHtml(s.visual_idea || "")}</div>
+            <div style="color:var(--muted); font-size:10.5px;">Search: <code>${escapeHtml(s.search_query || "")}</code></div>
+          </div>
+        `).join("");
+      } catch (err) {
+        showBanner(`B-roll suggestion error: ${err.message}`, "error");
+      } finally {
+        suggestBrollBtn.disabled = false;
+        suggestBrollBtn.textContent = "✨ Suggest B-Rolls";
+      }
+    });
+
+    // Primary CTA: Generate Storyboard OR Find Viral Clips
+    async function requestStoryboard(overrides = {}) {
+      const payload = {
+        workflow_mode: overrides.workflow_mode || (rawFilename ? "raw_broll" : workflowMode),
+        brief: {
+          topic: overrides.topic ?? topicInput.value.trim(),
+          goal: goalSelect.value,
+          audience: audienceInput.value.trim() || "Creators & builders",
+          vibe: vibeSelect.value,
+          length: Number(overrides.length || lengthSelect.value),
+          target_duration: Number(overrides.length || lengthSelect.value),
+          platform: platformSelect.value,
+          language: languageSelect.value,
+          voice_id: voiceSelect.value || null,
+          voice_gender: getSelectedVoiceGender(),
+          theme: themeSelect.value,
+          skill_id: selectedSkillId,
+          caption_style: briefCaptionStyleSelect.value,
+          transition_mode: briefTransitionModeSelect.value,
+          enhance_voice: enhanceVoiceToggle.checked,
+          language_polish: languagePolishToggle.checked,
+          trim_silences: trimSilencesToggle.checked,
+          remove_fillers: removeFillersToggle.checked,
+          captions_enabled: true
+        },
+        raw_filename: overrides.raw_filename ?? rawFilename,
+        broll_clips: uploadedBrollClips,
+        reference: buildReferencePayload(),
+        ...(overrides.clip_start !== undefined ? { clip_start: overrides.clip_start, clip_end: overrides.clip_end } : {})
+      };
+
+      const resp = await fetch("/api/storyboard", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await resp.json();
+      if ((!data.success && !data.ok) || !data.timeline) throw new Error(data.error || "Failed to generate storyboard");
+      return data.timeline;
+    }
+
+    async function runClipperAnalyze() {
+      if (!rawFilename) {
+        showBanner("Upload a long video first in AI Clipper mode.", "error");
+        return;
+      }
+      generateStoryboardBtn.disabled = true;
+      generateStoryboardBtn.textContent = "Finding Viral Hooks...";
+      try {
+        const resp = await fetch("/api/clipper/analyze", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            raw_filename: rawFilename,
+            topic: topicInput.value.trim(),
+            language: languageSelect.value,
+            skill_id: selectedSkillId,
+            max_clips: 5
+          })
+        });
+        const data = await resp.json();
+        if (!data.ok && !data.success) throw new Error(data.error || "Clipper analysis failed");
+        renderClipperResults(data);
+        switchTab("clipper");
+        showBanner(`Found ${(data.clips || []).length} viral short candidate(s)! Click "Edit Clip in Studio" on any clip.`, "success");
+      } catch (err) {
+        showBanner(`AI Clipper error: ${err.message}`, "error");
+      } finally {
+        generateStoryboardBtn.disabled = false;
+        generateStoryboardBtn.innerHTML = "<span>✂️ Find Viral Clips</span>";
+      }
+    }
+
+    function renderClipperResults(data) {
+      const clips = Array.isArray(data.clips) ? data.clips : [];
+      document.getElementById("clipperEmpty").style.display = clips.length ? "none" : "block";
+      document.getElementById("clipperResults").style.display = clips.length ? "flex" : "none";
+      document.getElementById("clipperMetaStats").innerHTML = `
+        <span>Source Dur: <b>${Number(data.duration || 0).toFixed(1)}s</b></span>
+        <span>Silences: <b>${Number(data.silences_detected || 0)}</b></span>
+      `;
+      document.getElementById("clipperCountBadge").textContent = `${clips.length} Viral Clips`;
+
+      const grid = document.getElementById("clipCardsGrid");
+      grid.innerHTML = clips.map((cl, idx) => `
+        <div class="clip-card">
+          <div class="clip-card-top">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <span class="scene-idx">#${idx + 1}</span>
+              <span style="font-weight:800; font-size:13.5px;">${escapeHtml(cl.title || `Viral Clip ${idx + 1}`)}</span>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <span class="score-pill score-hook">Hook ${Number(cl.hook_score || 88)}/100</span>
+              <span class="score-pill score-share">Share ${Number(cl.shareability_score || 85)}/100</span>
+              <span class="pill-note">${Number(cl.start || 0).toFixed(1)}s → ${Number(cl.end || 0).toFixed(1)}s (${Number(cl.duration || 0).toFixed(1)}s)</span>
+            </div>
+          </div>
+          ${cl.hook_copy ? `<div style="font-size:12px; font-weight:700; color:var(--lime);">Hook Overlay: "${escapeHtml(cl.hook_copy)}"</div>` : ""}
+          ${cl.reason ? `<div style="font-size:11.5px; color:#cbd5e1;">${escapeHtml(cl.reason)}</div>` : ""}
+          ${cl.transcript ? `<div style="font-size:11.5px; color:var(--muted); background:var(--bg); padding:8px 10px; border-radius:8px; border:1px solid var(--border);">${escapeHtml(cl.transcript)}</div>` : ""}
+          <div style="display:flex; justify-content:flex-end;">
+            <button type="button" class="btn btn-sm btn-primary" style="width:auto;" data-clip-idx="${idx}">🎬 Edit Clip in Studio</button>
+          </div>
+        </div>
+      `).join("");
+
+      grid.querySelectorAll("[data-clip-idx]").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          const cl = clips[Number(btn.dataset.clipIdx)];
+          if (!cl) return;
+          btn.disabled = true;
+          btn.textContent = "Loading Studio...";
+          try {
+            const tl = await requestStoryboard({
+              workflow_mode: "raw_broll",
+              topic: cl.title || cl.hook_copy || topicInput.value.trim(),
+              length: Math.max(8, Math.round(Number(cl.duration || 15))),
+              clip_start: Number(cl.start || 0),
+              clip_end: Number(cl.end || 15)
+            });
+            // Ensure clip start/end bounds apply if backend didn't slice user_clip directly
+            if (Array.isArray(tl.scenes) && tl.scenes.length && cl.end > cl.start) {
+              const span = Number(cl.end) - Number(cl.start);
+              if (tl.scenes[0].asset_type === "user_clip" && Number(tl.scenes[0].source_start || 0) < Number(cl.start) - 0.1) {
+                tl.scenes[0].source_start = Number(cl.start);
+                tl.scenes[0].source_end = Number((Number(cl.start) + Math.min(span, Number(tl.scenes[0].duration || span))).toFixed(2));
+              }
+              if (cl.hook_copy && !tl.scenes[0].on_screen_text) tl.scenes[0].on_screen_text = cl.hook_copy;
+            }
+            currentTimeline = tl;
+            setStepper(3, 2);
+            renderStoryboardUI();
+            switchTab("storyboard");
+            showBanner(`Loaded viral clip (${Number(cl.start).toFixed(1)}s–${Number(cl.end).toFixed(1)}s) into Storyboard!`, "success");
+          } catch (err) {
+            showBanner(`Failed to load clip: ${err.message}`, "error");
+          } finally {
+            btn.disabled = false;
+            btn.textContent = "🎬 Edit Clip in Studio";
+          }
+        });
+      });
+    }
+
+    generateStoryboardBtn.addEventListener("click", async () => {
+      hideBanner();
+      if (workflowMode === "clipper") {
+        await runClipperAnalyze();
+        return;
+      }
+      if (!topicInput.value.trim() && !rawFilename) {
+        showBanner("Enter a video brief/topic (or upload raw video) first.", "error");
+        topicInput.focus();
+        return;
+      }
+      generateStoryboardBtn.disabled = true;
+      generateStoryboardBtn.textContent = "Generating Storyboard...";
+      setStepper(2, 1);
+
+      try {
+        currentTimeline = await requestStoryboard();
+        setStepper(3, 2);
+        renderStoryboardUI();
+        switchTab("storyboard");
+        showBanner("Storyboard ready! Tweak via AI Copilot, Captik Captions, or click Approve & Render MP4.", "success");
+      } catch (err) {
+        setStepper(1, 0);
+        showBanner(`Storyboard generation error: ${err.message}`, "error");
+      } finally {
+        generateStoryboardBtn.disabled = false;
+        generateStoryboardBtn.innerHTML = workflowMode === "clipper"
+          ? "<span>✂️ Find Viral Clips</span>"
+          : "<span>⚡ Generate Storyboard</span>";
+      }
+    });
+
+    // OrionEdits AI Copilot
+    async function runCopilotCommand(cmdText) {
+      const cmd = String(cmdText || "").trim();
+      if (!cmd) return;
+      if (!currentTimeline) {
+        showBanner("Generate a storyboard first before running AI Copilot edits.", "error");
+        return;
+      }
+      hideBanner();
+      copilotApplyBtn.disabled = true;
+      copilotApplyBtn.textContent = "Editing...";
+      try {
+        const resp = await fetch("/api/copilot/edit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ timeline: currentTimeline, command: cmd })
+        });
+        const data = await resp.json();
+        if (!data.ok && !data.success) throw new Error(data.error || "Copilot edit failed");
+        if (data.timeline) currentTimeline = data.timeline;
+        if (currentTimeline?.brief?.skill_id) selectSkill(currentTimeline.brief.skill_id, false);
+        renderStoryboardUI();
+        const ch = Array.isArray(data.changes) && data.changes.length ? data.changes.join(" · ") : "Updated timeline";
+        copilotFeedback.innerHTML = `<span><b>✨ Copilot:</b> ${escapeHtml(data.summary || "Applied edit")}</span><span style="font-family:var(--mono); font-size:10.5px; color:var(--lime);">${escapeHtml(ch)}</span>`;
+        copilotFeedback.classList.add("visible");
+        copilotInput.value = "";
+      } catch (err) {
+        showBanner(`Copilot error: ${err.message}`, "error");
+      } finally {
+        copilotApplyBtn.disabled = false;
+        copilotApplyBtn.textContent = "Apply Edit";
+      }
+    }
+
+    copilotApplyBtn.addEventListener("click", () => runCopilotCommand(copilotInput.value));
+    copilotInput.addEventListener("keydown", e => {
+      if (e.key === "Enter") { e.preventDefault(); runCopilotCommand(copilotInput.value); }
+    });
+    document.querySelectorAll(".copilot-chip").forEach(chip => {
+      chip.addEventListener("click", () => {
+        copilotInput.value = chip.dataset.cmd || "";
+        runCopilotCommand(copilotInput.value);
+      });
+    });
+
+    // Global Storyboard Controls + Captik Sync
+    const musicChoiceEl = document.getElementById("musicChoice");
+    const musicVolumeEl = document.getElementById("musicVolume");
+    const sbThemeSelectEl = document.getElementById("sbThemeSelect");
+    const captionStyleEl = document.getElementById("captionStyle");
+    const sbTransitionModeEl = document.getElementById("sbTransitionMode");
+    const optCaptionsEl = document.getElementById("optCaptions");
+    const optProgressBarEl = document.getElementById("optProgressBar");
+    const optViewfinderEl = document.getElementById("optViewfinder");
+    const beatSyncBtn = document.getElementById("beatSyncBtn");
+
+    const captikStyleSelect = document.getElementById("captikStyleSelect");
+    const captikSizeSelect = document.getElementById("captikSizeSelect");
+    const captikEnabledToggle = document.getElementById("captikEnabledToggle");
+    const applyCaptionsBtn = document.getElementById("applyCaptionsBtn");
+
+    function syncControlsFromTimeline() {
+      if (!currentTimeline) return;
+      const music = currentTimeline.music || {};
+      const caps = currentTimeline.captions || {};
+      const opts = currentTimeline.render_options || {};
+      const brief = currentTimeline.brief || {};
+      const ref = currentTimeline.reference || {};
+
+      musicChoiceEl.value = music.choice === "reference" ? "custom" : (music.choice || "lofi");
+      const volPct = Math.round(Math.min(25, Math.max(10, (music.volume ?? 0.18) * 100)));
+      musicVolumeEl.value = String(volPct);
+      document.getElementById("musicVolumePct").textContent = `${volPct}%`;
+
+      sbThemeSelectEl.value = brief.theme || themeSelect.value || "creator-lime";
+      const capStyleVal = caps.style || briefCaptionStyleSelect.value || "ae-pop-bounce";
+      captionStyleEl.value = capStyleVal;
+      captikStyleSelect.value = capStyleVal;
+      if (caps.scale && Array.from(captikSizeSelect.options).some(o => o.value === String(caps.scale))) {
+        captikSizeSelect.value = String(caps.scale);
+      }
+      const capOn = caps.enabled !== false;
+      optCaptionsEl.checked = capOn;
+      captikEnabledToggle.checked = capOn;
+      optProgressBarEl.checked = opts.progress_bar !== false;
+      optViewfinderEl.checked = opts.viewfinder_brackets !== false;
+
+      const hasBeatGrid = Boolean((ref.beat_times && ref.beat_times.length) || Number(ref.bpm || 0) > 0);
+      beatSyncBtn.style.display = hasBeatGrid ? "inline-flex" : "none";
+    }
+
+    function applyGlobalControlsToTimeline() {
+      if (!currentTimeline) return;
+      currentTimeline.music = currentTimeline.music || {};
+      const prevChoice = currentTimeline.music.choice || "lofi";
+      const nextChoice = musicChoiceEl.value;
+      if (nextChoice !== prevChoice) {
+        if (nextChoice === "custom") {
+          const refPath = currentTimeline.reference?.audio_path || currentReference?.audio_path || null;
+          currentTimeline.music.file = refPath;
+          currentTimeline.music.license_meta = currentTimeline.reference?.license_meta || currentReference?.license_meta || {
+            source: "reference_extract", url: refPath ? `local://${refPath}` : "", license: "User-supplied reference audio", recorded_at: new Date().toISOString()
+          };
+        } else {
+          currentTimeline.music.file = null;
+          currentTimeline.music.license_meta = nextChoice === "none"
+            ? { source: "none", url: "", license: "No background music", recorded_at: new Date().toISOString() }
+            : { source: "pending_resolution", url: "", license: "pending", recorded_at: "" };
+        }
+      }
+      currentTimeline.music.choice = nextChoice;
+      const volPct = Number(musicVolumeEl.value);
+      document.getElementById("musicVolumePct").textContent = `${volPct}%`;
+      currentTimeline.music.volume = Number((volPct / 100).toFixed(2));
+
+      currentTimeline.brief = currentTimeline.brief || {};
+      currentTimeline.brief.theme = sbThemeSelectEl.value;
+      themeSelect.value = sbThemeSelectEl.value;
+
+      currentTimeline.captions = currentTimeline.captions || {};
+      currentTimeline.captions.enabled = optCaptionsEl.checked;
+      captikEnabledToggle.checked = optCaptionsEl.checked;
+
+      const prevStyle = currentTimeline.captions.style;
+      const nextStyle = captionStyleEl.value;
+      currentTimeline.captions.style = nextStyle;
+      captikStyleSelect.value = nextStyle;
+      if (nextStyle !== prevStyle && Array.isArray(currentTimeline.scenes)) {
+        currentTimeline.scenes.forEach(sc => { sc.textAnim = nextStyle; });
+        if (!tableMode) renderSceneCards();
+      }
+
+      currentTimeline.render_options = currentTimeline.render_options || {};
+      currentTimeline.render_options.progress_bar = optProgressBarEl.checked;
+      currentTimeline.render_options.viewfinder_brackets = optViewfinderEl.checked;
+      currentTimeline.render_options.normalize_audio = true;
+      currentTimeline.render_options.target_lufs = -14;
+
+      updateLiveJson();
+    }
+
+    [musicChoiceEl, musicVolumeEl, sbThemeSelectEl, captionStyleEl, optCaptionsEl, optProgressBarEl, optViewfinderEl].forEach(el => {
+      el.addEventListener("input", applyGlobalControlsToTimeline);
+      el.addEventListener("change", applyGlobalControlsToTimeline);
+    });
+
+    captikStyleSelect.addEventListener("change", () => {
+      captionStyleEl.value = captikStyleSelect.value;
+      applyGlobalControlsToTimeline();
+    });
+    captikEnabledToggle.addEventListener("change", () => {
+      optCaptionsEl.checked = captikEnabledToggle.checked;
+      applyGlobalControlsToTimeline();
+    });
+    captikSizeSelect.addEventListener("change", () => {
+      if (!currentTimeline) return;
+      currentTimeline.captions = currentTimeline.captions || {};
+      currentTimeline.captions.scale = Number(captikSizeSelect.value);
+      updateLiveJson();
+    });
+
+    sbTransitionModeEl.addEventListener("change", async () => {
+      if (!currentTimeline) return;
+      applyGlobalControlsToTimeline();
+      try {
+        const resp = await fetch("/api/storyboard/edit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ timeline: currentTimeline, edits: { transition_mode: sbTransitionModeEl.value } })
+        });
+        const data = await resp.json();
+        if ((data.success || data.ok) && data.timeline) {
+          currentTimeline = data.timeline;
+          renderStoryboardUI();
+        }
+      } catch { /* non-fatal */ }
+    });
+
+    beatSyncBtn.addEventListener("click", async () => {
+      if (!currentTimeline) return;
+      applyGlobalControlsToTimeline();
+      try {
+        const resp = await fetch("/api/storyboard/edit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ timeline: currentTimeline, edits: { beat_sync: true, align_to_beats: true } })
+        });
+        const data = await resp.json();
+        if (!data.success && !data.ok) throw new Error(data.error || "Beat-sync failed");
+        currentTimeline = data.timeline;
+        renderStoryboardUI();
+        showBanner("Scene cuts snapped to detected music beats!", "success");
+      } catch (err) {
+        showBanner(`Beat-sync failed: ${err.message}`, "error");
+      }
+    });
+
+    // Captik Word-Level Caption Editor
+    function renderCaptikWordEditor() {
+      const emptyEl = document.getElementById("captikEmpty");
+      const editorEl = document.getElementById("captikEditor");
+      const wrap = document.getElementById("captikWordGroups");
+      if (!currentTimeline || !Array.isArray(currentTimeline.scenes)) {
+        emptyEl.style.display = "block";
+        editorEl.style.display = "none";
+        return;
+      }
+      emptyEl.style.display = "none";
+      editorEl.style.display = "flex";
+
+      const words = Array.isArray(currentTimeline.captions?.word_timestamps)
+        ? currentTimeline.captions.word_timestamps
+        : [];
+      const scenes = currentTimeline.scenes || [];
+
+      if (!words.length) {
+        // Build editable word chips from scenes if timestamps aren't populated yet
+        let cursor = 0;
+        scenes.forEach(sc => {
+          const dur = Math.max(0.4, Number(sc.duration || 3.0));
+          const tokens = String(sc.voiceover_text || sc.on_screen_text || "").trim().split(/\s+/).filter(Boolean);
+          const span = tokens.length ? (dur / tokens.length) : dur;
+          tokens.forEach((tok, i) => {
+            words.push({
+              word: tok,
+              start: Number((cursor + i * span).toFixed(3)),
+              end: Number((cursor + (i + 1) * span).toFixed(3)),
+              scene_id: sc.id
+            });
+          });
+          cursor += dur;
+        });
+        currentTimeline.captions = currentTimeline.captions || {};
+        currentTimeline.captions.word_timestamps = words;
+      }
+
+      // Group words by scene_id (fallback to 1 group)
+      const grouped = new Map();
+      words.forEach((w, globalIdx) => {
+        const sid = w.scene_id || 1;
+        if (!grouped.has(sid)) grouped.set(sid, []);
+        grouped.get(sid).push({ ...w, _idx: globalIdx });
+      });
+
+      wrap.innerHTML = "";
+      grouped.forEach((items, sid) => {
+        const sc = scenes.find(s => s.id === sid) || {};
+        const kw = String(sc.keyword_highlight || "").trim().toLowerCase();
+        const grpEl = document.createElement("div");
+        grpEl.className = "word-scene-group";
+        grpEl.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <span class="scene-idx">SCENE ${escapeHtml(sid)} · ${escapeHtml(String(sc.beat_role || "beat").toUpperCase())}</span>
+            <span style="font-family:var(--mono); font-size:10.5px; color:var(--muted);">${items.length} words</span>
+          </div>
+          <div class="word-chips-wrap"></div>
+        `;
+        const chipsWrap = grpEl.querySelector(".word-chips-wrap");
+        items.forEach(item => {
+          const cleanW = String(item.word || "").trim();
+          const isHi = Boolean(item.highlight || (kw && cleanW.toLowerCase().includes(kw)));
+          const chip = document.createElement("div");
+          chip.className = `word-chip ${isHi ? "is-highlight" : ""}`;
+          const sizeCh = Math.max(3, cleanW.length + 1);
+          chip.innerHTML = `
+            <input type="text" class="word-chip-input" style="width:${sizeCh}ch" value="${escapeHtml(cleanW)}" data-widx="${item._idx}">
+            <span class="word-chip-ts">${Number(item.start || 0).toFixed(1)}s</span>
+            <button type="button" class="word-star-btn" title="Toggle keyword highlight" data-star-idx="${item._idx}">${isHi ? "★" : "☆"}</button>
+          `;
+          chipsWrap.appendChild(chip);
+        });
+        wrap.appendChild(grpEl);
+      });
+
+      wrap.querySelectorAll("[data-widx]").forEach(inp => {
+        inp.addEventListener("input", () => {
+          const idx = Number(inp.dataset.widx);
+          const arr = currentTimeline?.captions?.word_timestamps;
+          if (!arr || !arr[idx]) return;
+          arr[idx].word = inp.value;
+          inp.style.width = `${Math.max(3, inp.value.length + 1)}ch`;
+          updateLiveJson();
+        });
+      });
+
+      wrap.querySelectorAll("[data-star-idx]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const idx = Number(btn.dataset.starIdx);
+          const arr = currentTimeline?.captions?.word_timestamps;
+          if (!arr || !arr[idx]) return;
+          arr[idx].highlight = !arr[idx].highlight;
+          const sc = (currentTimeline.scenes || []).find(s => s.id === arr[idx].scene_id);
+          if (sc && arr[idx].highlight) sc.keyword_highlight = String(arr[idx].word || "").trim();
+          renderCaptikWordEditor();
+          updateLiveJson();
+        });
+      });
+    }
+
+    applyCaptionsBtn.addEventListener("click", async () => {
+      if (!currentTimeline) return;
+      hideBanner();
+      applyCaptionsBtn.disabled = true;
+      applyCaptionsBtn.textContent = "Regenerating .SRT/.ASS...";
+      try {
+        const resp = await fetch("/api/captions/update", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            timeline: currentTimeline,
+            word_timestamps: currentTimeline.captions?.word_timestamps || [],
+            style: captikStyleSelect.value,
+            captions_enabled: captikEnabledToggle.checked,
+            job_id: currentJobId
+          })
+        });
+        const data = await resp.json();
+        if (!data.ok && !data.success) throw new Error(data.error || "Caption update failed");
+        if (data.timeline) currentTimeline = data.timeline;
+        syncControlsFromTimeline();
+        renderCaptikWordEditor();
+        updateLiveJson();
+
+        if (data.srt_url) {
+          ["downloadSrtBtn", "captikDownloadSrtBtn"].forEach(id => {
+            const el = document.getElementById(id);
+            el.style.display = "inline-flex";
+            el.href = `${data.srt_url}?download=1`;
+          });
+        }
+        if (data.ass_url) {
+          ["downloadAssBtn", "captikDownloadAssBtn"].forEach(id => {
+            const el = document.getElementById(id);
+            el.style.display = "inline-flex";
+            el.href = `${data.ass_url}?download=1`;
+          });
+        }
+        showBanner("Captions updated & .SRT/.ASS subtitle files regenerated!", "success");
+      } catch (err) {
+        showBanner(`Caption update failed: ${err.message}`, "error");
+      } finally {
+        applyCaptionsBtn.disabled = false;
+        applyCaptionsBtn.textContent = "💾 Apply & Regenerate .SRT/.ASS";
+      }
+    });
+
+    function updateSummaryMetrics() {
+      if (!currentTimeline) return;
+      const scenes = currentTimeline.scenes || [];
+      const total = scenes.reduce((acc, s) => acc + (Number(s.duration) || 0), 0);
+      const hookDur = Number(scenes[0]?.duration || 0);
+      const fmt = currentTimeline.format || { width: 1080, height: 1920 };
+      document.getElementById("sbSceneCount").textContent = String(scenes.length);
+      document.getElementById("sbTotalDur").textContent = `${total.toFixed(1)}s`;
+      const hookEl = document.getElementById("sbHookDur");
+      hookEl.textContent = `${hookDur.toFixed(1)}s ${hookDur <= 3.0 ? "✓" : "(>3s)"}`;
+      hookEl.style.color = hookDur <= 3.0 ? "var(--lime)" : "var(--red)";
+      document.getElementById("sbFormat").textContent = `${fmt.width}×${fmt.height}`;
+      document.getElementById("sbMode").textContent = currentTimeline.raw_footage ? "Hybrid (Raw + Motion)" : "Brief-Only";
+      updateLiveJson();
+    }
+
+    function updateLiveJson() {
+      document.getElementById("liveJsonViewer").textContent = currentTimeline
+        ? JSON.stringify(currentTimeline, null, 2)
+        : "{}";
+    }
+
+    function renderStoryboardUI() {
+      if (!currentTimeline) return;
+      document.getElementById("storyboardEmpty").style.display = "none";
+      document.getElementById("storyboardEditor").style.display = "flex";
+      syncControlsFromTimeline();
+      updateSummaryMetrics();
+      renderSceneCards();
+      renderSceneTable();
+      renderCaptikWordEditor();
+      document.getElementById("scenesCardsWrap").style.display = tableMode ? "none" : "flex";
+      document.getElementById("scenesTableWrap").style.display = tableMode ? "block" : "none";
+    }
+
+    function renderSceneCards() {
+      const wrap = document.getElementById("scenesCardsWrap");
+      const scenes = currentTimeline.scenes || [];
+      wrap.innerHTML = "";
+      scenes.forEach((scene, idx) => {
+        const lic = scene.license_meta || {};
+        const licLabel = `${lic.source || "pending"} · ${lic.license || "unverified"}`;
+        const cardDataStr = JSON.stringify(scene.card_data || {});
+        const roleClass = `role-${(scene.beat_role || "value").toLowerCase()}`;
+
+        const card = document.createElement("div");
+        card.className = "scene-card";
+        card.innerHTML = `
+          <div class="scene-head">
+            <div class="scene-badges">
+              <span class="scene-idx">SCENE ${idx + 1}</span>
+              <span class="role-pill ${roleClass}">${escapeHtml(scene.beat_role || "value")}</span>
+              <span class="license-badge" title="${escapeHtml(JSON.stringify(lic))}">📜 ${escapeHtml(licLabel)}</span>
+            </div>
+            <div style="display:flex; gap:5px;">
+              <button type="button" class="btn btn-sm btn-secondary" data-action="up" data-idx="${idx}" ${idx === 0 ? "disabled" : ""}>↑</button>
+              <button type="button" class="btn btn-sm btn-secondary" data-action="down" data-idx="${idx}" ${idx === scenes.length - 1 ? "disabled" : ""}>↓</button>
+              <button type="button" class="btn btn-sm btn-danger-ghost" data-action="del" data-idx="${idx}" ${scenes.length <= 1 ? "disabled" : ""}>✕</button>
+            </div>
+          </div>
+          <div class="scene-grid">
+            <div class="field"><label>Beat Role</label>
+              <select data-field="beat_role" data-idx="${idx}">${["hook", "value", "proof", "cta"].map(r => `<option value="${r}" ${scene.beat_role === r ? "selected" : ""}>${r.toUpperCase()}</option>`).join("")}</select>
+            </div>
+            <div class="field"><label>Duration (s)</label>
+              <input type="number" step="0.1" min="0.5" max="30" data-field="duration" data-idx="${idx}" value="${Number(scene.duration || 3).toFixed(1)}">
+            </div>
+            <div class="field"><label>Asset Type</label>
+              <select data-field="asset_type" data-idx="${idx}">${["user_clip", "stock_video", "motion_card", "ai_clip"].map(a => `<option value="${a}" ${scene.asset_type === a ? "selected" : ""}>${a}</option>`).join("")}</select>
+            </div>
+            <div class="field"><label>Card Type</label>
+              <select data-field="card_type" data-idx="${idx}">${ALL_CARD_TYPES.map(c => `<option value="${c}" ${scene.card_type === c ? "selected" : ""}>${c}</option>`).join("")}</select>
+            </div>
+          </div>
+          <div class="scene-text-grid">
+            <div class="field"><label>Voiceover Line</label><input type="text" data-field="voiceover_text" data-idx="${idx}" value="${escapeHtml(scene.voiceover_text || "")}"></div>
+            <div class="field"><label>On-Screen Text</label><input type="text" data-field="on_screen_text" data-idx="${idx}" value="${escapeHtml(scene.on_screen_text || "")}"></div>
+            <div class="field"><label>Keyword</label><input type="text" data-field="keyword_highlight" data-idx="${idx}" value="${escapeHtml(scene.keyword_highlight || "")}"></div>
+          </div>
+          <div class="scene-grid">
+            <div class="field"><label>Motion</label>
+              <select data-field="motion" data-idx="${idx}">${["punch-in", "slow-zoom-in", "static"].map(m => `<option value="${m}" ${scene.motion === m ? "selected" : ""}>${m}</option>`).join("")}</select>
+            </div>
+            <div class="field"><label>Transition</label>
+              <select data-field="transition" data-idx="${idx}">${ALL_TRANSITIONS.map(t => `<option value="${t}" ${scene.transition === t ? "selected" : ""}>${t}</option>`).join("")}</select>
+            </div>
+            <div class="field"><label>Effect</label>
+              <select data-field="effect" data-idx="${idx}">${ALL_EFFECTS.map(fx => `<option value="${fx}" ${(scene.effect || "none") === fx ? "selected" : ""}>${fx}</option>`).join("")}</select>
+            </div>
+            <div class="field"><label>SFX</label>
+              <select data-field="sfx" data-idx="${idx}">${["none", "pop", "swoosh", "whoosh_soft", "ding", "tick", "shutter", "typing", "riser", "boom"].map(s => `<option value="${s}" ${scene.sfx === s ? "selected" : ""}>${s}</option>`).join("")}</select>
+            </div>
+            <div class="field"><label>Text Anim</label>
+              <select data-field="textAnim" data-idx="${idx}">${ALL_TEXT_ANIMS.map(ta => `<option value="${ta}" ${scene.textAnim === ta ? "selected" : ""}>${ta}</option>`).join("")}</select>
+            </div>
+          </div>
+          <div class="field"><label>Card Data (JSON)</label>
+            <input type="text" data-field="card_data" data-idx="${idx}" value="${escapeHtml(cardDataStr)}" style="font-family:var(--mono); font-size:11px;">
+          </div>
+        `;
+        wrap.appendChild(card);
+      });
+      bindSceneInputs(wrap);
+    }
+
+    function renderSceneTable() {
+      const tbody = document.getElementById("scenesTableBody");
+      const scenes = currentTimeline.scenes || [];
+      tbody.innerHTML = "";
+      scenes.forEach((s, idx) => {
+        const lic = s.license_meta || {};
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td style="font-family:var(--mono); color:var(--lime); font-weight:700;">${idx + 1}</td>
+          <td><span class="role-pill role-${escapeHtml(s.beat_role || "value")}">${escapeHtml(s.beat_role)}</span></td>
+          <td><input type="number" step="0.1" min="0.5" max="30" style="width:66px;" data-field="duration" data-idx="${idx}" value="${Number(s.duration || 3).toFixed(1)}"></td>
+          <td>${escapeHtml(s.asset_type)}</td>
+          <td>${escapeHtml(s.card_type || "none")}</td>
+          <td><input type="text" data-field="voiceover_text" data-idx="${idx}" value="${escapeHtml(s.voiceover_text || "")}"></td>
+          <td>
+            <div style="display:flex; flex-direction:column; gap:4px;">
+              <input type="text" data-field="on_screen_text" data-idx="${idx}" value="${escapeHtml(s.on_screen_text || "")}">
+              <input type="text" data-field="keyword_highlight" data-idx="${idx}" value="${escapeHtml(s.keyword_highlight || "")}" style="color:var(--lime); font-weight:700;">
+            </div>
+          </td>
+          <td style="font-family:var(--mono); font-size:10.5px;">${escapeHtml(s.motion)} / ${escapeHtml(s.transition)} / ${escapeHtml(s.sfx)}</td>
+          <td style="font-family:var(--mono); font-size:10.5px;">${escapeHtml(lic.source || "pending")}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+      bindSceneInputs(tbody);
+    }
+
+    function bindSceneInputs(container) {
+      container.querySelectorAll("[data-field]").forEach(el => {
+        const evt = el.tagName === "SELECT" ? "change" : "input";
+        el.addEventListener(evt, () => {
+          const idx = Number(el.dataset.idx);
+          const field = el.dataset.field;
+          const scene = currentTimeline?.scenes?.[idx];
+          if (!scene) return;
+          if (field === "duration") {
+            const val = parseFloat(el.value);
+            if (!Number.isNaN(val) && val > 0) {
+              scene.duration = Number(val.toFixed(2));
+              if (scene.asset_type === "user_clip" || (typeof scene.source_end === "number" && scene.source_end > Number(scene.source_start || 0))) {
+                scene.source_end = Number((Number(scene.source_start || 0) + scene.duration).toFixed(3));
+              }
+            }
+          } else if (field === "card_data") {
+            try {
+              const parsed = JSON.parse(el.value);
+              if (parsed && typeof parsed === "object") { scene.card_data = parsed; el.style.borderColor = ""; }
+            } catch { el.style.borderColor = "var(--red)"; }
+          } else {
+            scene[field] = el.value;
+            if (field === "asset_type") {
+              if (el.value === "motion_card") {
+                scene.clip = null;
+                if (!scene.card_type || scene.card_type === "none") scene.card_type = "title_card";
+              } else if (el.value === "stock_video") {
+                scene.clip = null;
+                scene.license_meta = { source: "pending_resolution", url: "", license: "pending", recorded_at: "" };
+              } else if (el.value === "user_clip" && currentTimeline.raw_footage) {
+                scene.clip = currentTimeline.raw_footage;
+              }
+              if (!tableMode) renderSceneCards();
+            }
+          }
+          if (field === "beat_role" && !tableMode) renderSceneCards();
+          updateSummaryMetrics();
+        });
+      });
+
+      container.querySelectorAll("[data-action]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const idx = Number(btn.dataset.idx);
+          const act = btn.dataset.action;
+          const scenes = currentTimeline.scenes;
+          if (act === "up" && idx > 0) [scenes[idx - 1], scenes[idx]] = [scenes[idx], scenes[idx - 1]];
+          else if (act === "down" && idx < scenes.length - 1) [scenes[idx + 1], scenes[idx]] = [scenes[idx], scenes[idx + 1]];
+          else if (act === "del" && scenes.length > 1) scenes.splice(idx, 1);
+          scenes.forEach((s, i) => { s.id = i + 1; });
+          renderStoryboardUI();
+        });
+      });
+    }
+
+    document.getElementById("toggleViewBtn").addEventListener("click", () => {
+      tableMode = !tableMode;
+      document.getElementById("toggleViewBtn").textContent = tableMode ? "Card View" : "Table View";
+      renderStoryboardUI();
+    });
+
+    document.getElementById("addSceneBtn").addEventListener("click", () => {
+      if (!currentTimeline) return;
+      const nextId = currentTimeline.scenes.length + 1;
+      currentTimeline.scenes.push({
+        id: nextId, beat_role: "value", duration: 3.0, source_start: 0.0, source_end: 3.0,
+        asset_type: "motion_card", clip: null, image: null,
+        card_type: "title_card", card_data: { title: "New Key Point", subtitle: "Edit this card" },
+        voiceover_text: "Here is another quick takeaway you can apply right away.",
+        voiceover_audio: null, on_screen_text: "KEY TAKEAWAY", keyword_highlight: "RIGHT NOW",
+        textAnim: currentTimeline.captions?.style || "ae-pop-bounce",
+        motion: "punch-in", transition: "cut", sfx: "pop", ui_callout: "",
+        license_meta: { source: "studio_procedural", url: "local://procedural", license: "Generated locally (CC0)", recorded_at: new Date().toISOString().slice(0, 10) }
+      });
+      renderStoryboardUI();
+    });
+
+    document.getElementById("syncStoryboardBtn").addEventListener("click", async () => {
+      if (!currentTimeline) return;
+      applyGlobalControlsToTimeline();
+      try {
+        const resp = await fetch("/api/storyboard/edit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ timeline: currentTimeline, edits: {} })
+        });
+        const data = await resp.json();
+        if (!data.success && !data.ok) throw new Error(data.error || "Validation failed");
+        currentTimeline = data.timeline;
+        renderStoryboardUI();
+        showBanner("Storyboard validated against canonical schema!", "success");
+      } catch (err) {
+        showBanner(`Validation error: ${err.message}`, "error");
+      }
+    });
+
+    // Approve & Render MP4
+    approveRenderBtn.addEventListener("click", async () => {
+      if (!currentTimeline) return;
+      hideBanner();
+      applyGlobalControlsToTimeline();
+      approveRenderBtn.disabled = true;
+      approveRenderBtn.textContent = "Starting Render...";
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+
+      document.getElementById("renderProgressCard").classList.add("visible");
+      updateRenderProgressUI({ progress: 5, stage_id: "assets", stage: "Resolving Assets", message: "Submitting timeline to render queue..." });
+      setStepper(4, 3);
+
+      try {
+        const resp = await fetch("/api/render", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ timeline: currentTimeline })
+        });
+        const data = await resp.json();
+        if ((!data.success && !data.ok) || !data.job_id) throw new Error(data.error || "Failed to start render job");
+        currentJobId = data.job_id;
+        pollTimer = setInterval(() => pollJobStatus(currentJobId), 700);
+        pollJobStatus(currentJobId);
+      } catch (err) {
+        approveRenderBtn.disabled = false;
+        approveRenderBtn.textContent = "🎬 Approve & Render MP4";
+        showBanner(`Render start failed: ${err.message}`, "error");
+      }
+    });
+
+    function updateRenderProgressUI(job) {
+      const pct = Math.max(0, Math.min(100, Number(job.progress || 0)));
+      document.getElementById("jobProgressFill").style.width = `${pct}%`;
+      document.getElementById("jobPctText").textContent = `${pct}%`;
+      document.getElementById("jobTitleText").textContent = job.status === "done"
+        ? "RENDER COMPLETE ✓"
+        : (job.status === "error" ? "RENDER FAILED ✕" : `RENDERING · ${String(job.stage || "Working").toUpperCase()}`);
+      document.getElementById("jobDetailMsg").textContent = job.message || job.stage || "";
+
+      const activeId = job.stage_id || "assets";
+      const activeIdx = STAGE_ORDER.indexOf(activeId);
+      document.querySelectorAll("#jobStagesList .job-stage-pill").forEach((pill, i) => {
+        pill.classList.remove("active", "done", "error");
+        if (job.status === "done") pill.classList.add("done");
+        else if (job.status === "error" && i === activeIdx) pill.classList.add("error");
+        else if (i < activeIdx) pill.classList.add("done");
+        else if (i === activeIdx) pill.classList.add("active");
+      });
+
+      if (job.status === "done") setStepper(8, 8);
+      else {
+        const stepMap = { assets: 4, audio: 7, graphics: 6, export: 8, qa: 8 };
+        const s = stepMap[activeId] || 4;
+        setStepper(s, Math.max(3, s - 1));
+      }
+    }
+
+    async function pollJobStatus(jobId) {
+      try {
+        const resp = await fetch(`/api/job/${encodeURIComponent(jobId)}`);
+        const job = await resp.json();
+        if (!job.success && !job.ok) throw new Error(job.error || "Job lookup failed");
+        updateRenderProgressUI(job);
+        if (job.status === "done") {
+          clearInterval(pollTimer); pollTimer = null;
+          approveRenderBtn.disabled = false;
+          approveRenderBtn.textContent = "🎬 Approve & Render MP4";
+          handleRenderComplete(job);
+        } else if (job.status === "error") {
+          clearInterval(pollTimer); pollTimer = null;
+          approveRenderBtn.disabled = false;
+          approveRenderBtn.textContent = "🎬 Approve & Render MP4";
+          showBanner(`Render error: ${job.error || job.message}`, "error");
+        }
+      } catch (err) {
+        clearInterval(pollTimer); pollTimer = null;
+        approveRenderBtn.disabled = false;
+        approveRenderBtn.textContent = "🎬 Approve & Render MP4";
+        showBanner(`Job polling error: ${err.message}`, "error");
+      }
+    }
+
+    function handleRenderComplete(job) {
+      lastRenderResult = job;
+      if (window.parent && window.parent !== window && window._kalaosScriptIndex != null) {
+        try {
+          window.parent.postMessage({ type: "ai_director_rendered", mp4Url: job.mp4_url || "", scriptIndex: window._kalaosScriptIndex }, "*");
+        } catch {}
+      }
+      if (job.timeline) {
+        currentTimeline = job.timeline;
+        renderStoryboardUI();
+      }
+      document.getElementById("previewEmpty").style.display = "none";
+      document.getElementById("previewStage").style.display = "flex";
+
+      const fmt = currentTimeline?.format || { width: 1080, height: 1920 };
+      const isLandscape = fmt.width > fmt.height;
+      document.getElementById("videoStageBox").classList.toggle("landscape", isLandscape);
+      document.getElementById("rawVideoStageBox").classList.toggle("landscape", isLandscape);
+
+      const mp4Url = job.output_video || job.mp4_url;
+      const editedVideo = document.getElementById("editedVideo");
+      editedVideo.src = `${mp4Url}?t=${Date.now()}`;
+      editedVideo.load();
+      editedVideo.play().catch(() => {});
+
+      document.getElementById("previewMetaBadge").textContent = `${Number(job.duration || 0).toFixed(1)}s · ${fmt.width}×${fmt.height} H.264`;
+      ["downloadMp4Btn", "captikDownloadMp4Btn"].forEach(id => {
+        const el = document.getElementById(id);
+        el.href = `${mp4Url}?download=1`;
+        el.setAttribute("download", `brief_se_video_${job.job_id}.mp4`);
+        el.style.display = "inline-flex";
+      });
+
+      const srtUrl = job.srt_url;
+      ["downloadSrtBtn", "captikDownloadSrtBtn"].forEach(id => {
+        const el = document.getElementById(id);
+        if (srtUrl) {
+          el.style.display = "inline-flex";
+          el.href = `${srtUrl}?download=1`;
+          el.setAttribute("download", `subtitles_${job.job_id}.srt`);
+        } else {
+          el.style.display = "none";
+        }
+      });
+
+      const assUrl = job.ass_url;
+      ["downloadAssBtn", "captikDownloadAssBtn"].forEach(id => {
+        const el = document.getElementById(id);
+        if (assUrl) {
+          el.style.display = "inline-flex";
+          el.href = `${assUrl}?download=1`;
+          el.setAttribute("download", `subtitles_${job.job_id}.ass`);
+        } else {
+          el.style.display = "none";
+        }
+      });
+
+      const sheetUrl = job.motion_sheet || job.motion_sheet_url;
+      if (sheetUrl) {
+        document.getElementById("sheetWrapCard").style.display = "flex";
+        document.getElementById("motionSheetImg").src = `${sheetUrl}?t=${Date.now()}`;
+        document.getElementById("downloadSheetBtn").href = `${sheetUrl}?download=1`;
+      }
+
+      renderQAChecklist(job.qa_report || currentTimeline?.qa_report);
+      switchTab("preview");
+      showBanner("Render & 8-Point QA complete!", "success");
+    }
+
+    function renderQAChecklist(qaReport) {
+      const listEl = document.getElementById("qaChecklist");
+      const scoreEl = document.getElementById("qaScorePill");
+      listEl.innerHTML = "";
+      if (!qaReport || !Array.isArray(qaReport.checks)) {
+        scoreEl.className = "qa-score-pill fail";
+        scoreEl.textContent = "No QA Data";
+        return;
+      }
+      let passedCount = 0;
+      qaReport.checks.forEach(c => {
+        const ok = typeof c.passed === "boolean" ? c.passed : (c.status === "pass" || c.ok === true);
+        if (ok) passedCount += 1;
+        const item = document.createElement("div");
+        item.className = "qa-item";
+        item.innerHTML = `
+          <div class="qa-icon ${ok ? "ok" : "bad"}">${ok ? "✓" : "✕"}</div>
+          <div style="min-width:0; flex:1;">
+            <div style="font-weight:700; color:${ok ? "#e2e8f0" : "#fecdd3"};">${escapeHtml(c.label || c.name || c.title || c.id || "Check")}</div>
+            <div style="font-size:11px; color:var(--muted); margin-top:2px;">${escapeHtml(c.detail || c.message || c.reason || (ok ? "Passed" : "Failed"))}</div>
+          </div>
+        `;
+        listEl.appendChild(item);
+      });
+      const total = qaReport.checks.length;
+      const allPassed = qaReport.passed === true || (total > 0 && passedCount === total);
+      scoreEl.className = `qa-score-pill ${allPassed ? "pass" : "fail"}`;
+      scoreEl.textContent = `${passedCount} / ${total} ${allPassed ? "PASSED" : "ISSUES"}`;
+    }
+
+    document.getElementById("rerunQaBtn").addEventListener("click", async () => {
+      if (!currentTimeline) return;
+      try {
+        const resp = await fetch("/api/qa", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            timeline: currentTimeline,
+            output_mp4: lastRenderResult?.output_video || lastRenderResult?.mp4_url || null,
+            job_id: currentJobId
+          })
+        });
+        const data = await resp.json();
+        if (!data.success && !data.ok) throw new Error(data.error || "QA check failed");
+        const report = data.qa_report || data;
+        currentTimeline.qa_report = report;
+        renderQAChecklist(report);
+        updateLiveJson();
+      } catch (err) {
+        showBanner(`QA check error: ${err.message}`, "error");
+      }
+    });
+
+    document.getElementById("toggleRawCompareBtn").addEventListener("click", () => {
+      showRawCompare = !showRawCompare;
+      document.getElementById("rawCompareShell").style.display = showRawCompare ? "block" : "none";
+      document.getElementById("toggleRawCompareBtn").textContent = showRawCompare ? "Hide Raw" : "Compare Raw";
+    });
+
+    function downloadTimelineJson() {
+      if (!currentTimeline) return;
+      const blob = new Blob([JSON.stringify(currentTimeline, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `timeline_${currentJobId || "draft"}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+    async function exportPremiereXml() {
+      if (!currentTimeline) {
+        showBanner("Generate a storyboard first to export Premiere / DaVinci XML.", "error");
+        return;
+      }
+      hideBanner();
+      const btns = [document.getElementById("exportXmlBtn"), document.getElementById("captikExportXmlBtn")].filter(Boolean);
+      btns.forEach(b => { b.disabled = true; b.textContent = "Exporting .XML..."; });
+      try {
+        let xmlUrl = lastRenderResult?.xml_url || null;
+        if (!xmlUrl) {
+          const resp = await fetch("/api/export/xml", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ timeline: currentTimeline, job_id: currentJobId })
+          });
+          const data = await resp.json();
+          if (!data.ok && !data.success) throw new Error(data.error || "XML export failed");
+          xmlUrl = data.xml_url;
+        }
+        if (!xmlUrl) throw new Error("Server returned no XML URL");
+        const a = document.createElement("a");
+        a.href = `${xmlUrl}?download=1`;
+        a.download = `timeline_${currentJobId || "draft"}_premiere.xml`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        showBanner("Exported Premiere / DaVinci Resolve .XML timeline!", "success");
+      } catch (err) {
+        showBanner(`XML export failed: ${err.message}`, "error");
+      } finally {
+        btns.forEach(b => { b.disabled = false; b.textContent = "🎞️ Export .XML (Premiere/Resolve)"; });
+      }
+    }
+    document.getElementById("exportXmlBtn").addEventListener("click", exportPremiereXml);
+    document.getElementById("captikExportXmlBtn").addEventListener("click", exportPremiereXml);
+
+    document.getElementById("downloadJsonBtn").addEventListener("click", downloadTimelineJson);
+    document.getElementById("downloadJsonBtn2").addEventListener("click", downloadTimelineJson);
+
+    function applyKalaosHandoff(p) {
+      if (!p || !p.brief) return;
+      setWorkflowMode("brief_ai");
+      topicInput.value = p.title ? `${p.title}\n\n${p.brief}` : p.brief;
+      if (p.audience) audienceInput.value = p.audience;
+      if (p.language && [...languageSelect.options].some(o => o.value === p.language)) {
+        languageSelect.value = p.language;
+        populateVoiceDropdown(languageSelect.value);
+      }
+      if (p.platform && [...platformSelect.options].some(o => o.value === p.platform)) {
+        platformSelect.value = p.platform;
+      }
+      if (p.length && [...lengthSelect.options].some(o => o.value === String(p.length))) {
+        lengthSelect.value = String(p.length);
+      }
+      if (p.skill_id) selectSkill(p.skill_id, false);
+      if (p.caption_style && [...briefCaptionStyleSelect.options].some(o => o.value === p.caption_style)) {
+        briefCaptionStyleSelect.value = p.caption_style;
+      }
+      window._kalaosScriptIndex = p.scriptIndex ?? null;
+      updateFormatHint();
+      showBanner(`Loaded "${p.title || "Script"}" from BrandPilot Script Studio — click ⚡ Generate Storyboard!`, "success");
+    }
+
+    window.addEventListener("message", ev => {
+      if (ev && ev.data && ev.data.type === "kalaos_handoff") applyKalaosHandoff(ev.data.payload);
+    });
+
+    // Boot
+    if (new URLSearchParams(location.search).get("embed") === "1") {
+      const backBtn = document.getElementById("backToKalaosBtn");
+      if (backBtn) backBtn.style.display = "none";
+    }
+    setWorkflowMode("brief_ai");
+    updateFormatHint();
+    loadSkills();
+    loadConfig();
+    loadVoices();
+    try {
+      const rawHandoff = localStorage.getItem("kalaos_video_handoff");
+      if (rawHandoff) {
+        const parsed = JSON.parse(rawHandoff);
+        localStorage.removeItem("kalaos_video_handoff");
+        applyKalaosHandoff(parsed);
+      }
+    } catch {}
+  </script>
+</body>
+</html>

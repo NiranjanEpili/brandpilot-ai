@@ -1,0 +1,14 @@
+.git
+.gitignore
+.env
+cookies.txt
+api_keys.json
+data/
+.DS_Store
+__pycache__/
+*.pyc
+venv/
+exports/
+uploads/
+assets/stock_cache/
+*.log

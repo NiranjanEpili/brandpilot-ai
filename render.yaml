@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: ai-director-studio
+    runtime: docker
+    plan: standard
+    healthCheckPath: /api/health
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: LLM_BASE_URL
+        sync: false
+      - key: LLM_API_KEY
+        sync: false
+      - key: FAST_MODEL
+        value: llama-3.3-70b-versatile
+      - key: SMART_MODEL
+        value: llama-3.3-70b-versatile

@@ -1,0 +1,1959 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>BrandPilot AI — Creator Growth, Script &amp; Video Studio</title>
+<meta name="description" content="Write sharper. Stay compliant. Get paid what you're worth. BrandPilot AI is the full-stack AI script, video editing, motion graphics, and brand-deal SaaS for creators and brands.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400;1,600&family=Inter:wght@400;500;600&family=Noto+Sans+Devanagari:wght@400;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#FAFAFA; --surface:#FFFFFF; --surface2:#F4F5F7; --border:#E6E8EC; --border2:#D9DCE1;
+  --ink:#111318; --ink2:#5B616B; --ink3:#9AA0AA;
+  --blue:#1A73E8; --blue-soft:#E8F0FE; --green:#0F9D58; --green-soft:#E6F4EA;
+  --amber:#E37400; --amber-soft:#FEF3E2; --red:#D93025; --red-soft:#FCE8E6;
+  --violet:#7C3AED;
+  --sans:'Plus Jakarta Sans',system-ui,sans-serif; --ui:'Inter',system-ui,sans-serif;
+  --dev:'Noto Sans Devanagari',sans-serif; --mono:'JetBrains Mono',monospace;
+  --r:14px; --r-sm:9px;
+  --shadow:0 1px 2px rgba(17,19,24,.04),0 8px 24px rgba(17,19,24,.06);
+  --shadow-lg:0 2px 6px rgba(17,19,24,.05),0 24px 64px rgba(17,19,24,.12);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--ink);font-family:var(--ui);font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+::selection{background:var(--blue);color:#fff}
+button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+input,textarea,select{font-family:inherit;font-size:14px;color:var(--ink)}
+a{color:var(--blue);text-decoration:none}
+h1,h2,h3,h4{font-family:var(--sans);letter-spacing:-.02em}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.dev{font-family:var(--dev)}
+
+/* ---------- grain ---------- */
+.grain{position:fixed;inset:-50%;width:200%;height:200%;pointer-events:none;z-index:2000;opacity:.05;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  animation:grain 8s steps(10) infinite}
+@keyframes grain{0%,100%{transform:translate(0,0)}20%{transform:translate(-2%,2%)}40%{transform:translate(2%,-1%)}60%{transform:translate(-1%,-2%)}80%{transform:translate(1%,2%)}}
+
+/* ---------- reveal ---------- */
+.rv{opacity:0;transform:translateY(26px);transition:opacity .8s cubic-bezier(.16,1,.3,1),transform .8s cubic-bezier(.16,1,.3,1)}
+.rv.in{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.rv{opacity:1;transform:none}}
+
+/* ================= LANDING ================= */
+#landing{position:relative}
+.lnav{position:fixed;top:0;left:0;right:0;z-index:100;display:flex;align-items:center;justify-content:space-between;
+  padding:16px 32px;background:rgba(250,250,250,.82);backdrop-filter:blur(14px);border-bottom:1px solid var(--border)}
+.logo{display:flex;align-items:center;gap:10px;font-family:var(--sans);font-weight:800;font-size:19px;letter-spacing:-.03em}
+.logo-mark{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,var(--ink) 0%,#2A2E37 100%);display:grid;place-items:center;color:#fff;font-size:15px;font-weight:800;box-shadow:0 4px 12px rgba(17,19,24,.25)}
+.logo-mark .dev{font-weight:700}
+.lnav-links{display:flex;gap:28px;font-size:14px;font-weight:500;color:var(--ink2)}
+.lnav-links a{color:var(--ink2)}
+.lnav-links a:hover{color:var(--ink)}
+.btn{display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:14px;padding:11px 20px;border-radius:11px;transition:all .22s cubic-bezier(.16,1,.3,1);white-space:nowrap}
+.btn-primary{background:var(--ink);color:#fff;box-shadow:0 4px 14px rgba(17,19,24,.22)}
+.btn-primary:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(17,19,24,.28)}
+.btn-blue{background:var(--blue);color:#fff;box-shadow:0 4px 14px rgba(26,115,232,.3)}
+.btn-blue:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(26,115,232,.36)}
+.btn-ghost{border:1px solid var(--border2);background:var(--surface);color:var(--ink)}
+.btn-ghost:hover{border-color:var(--ink)}
+.btn-sm{padding:7px 13px;font-size:13px;border-radius:9px}
+.hero{min-height:100vh;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:130px 24px 60px;position:relative;overflow:hidden}
+.hero-glow{position:absolute;width:900px;height:900px;border-radius:50%;filter:blur(120px);opacity:.5;pointer-events:none}
+.hg1{background:radial-gradient(circle,rgba(26,115,232,.16),transparent 65%);top:-320px;left:-200px}
+.hg2{background:radial-gradient(circle,rgba(15,157,88,.13),transparent 65%);bottom:-380px;right:-220px}
+.hg3{background:radial-gradient(circle,rgba(227,116,0,.10),transparent 60%);top:30%;left:55%}
+.hero-eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--ink2);
+  border:1px solid var(--border2);background:var(--surface);padding:7px 16px;border-radius:100px;margin-bottom:28px;box-shadow:var(--shadow)}
+.hero-eyebrow .dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px var(--green-soft);animation:pulse 2.4s infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 3px var(--green-soft)}50%{box-shadow:0 0 0 6px rgba(15,157,88,.12)}}
+.hero h1{font-size:clamp(44px,7.2vw,96px);font-weight:800;line-height:1.02;letter-spacing:-.045em;max-width:1000px}
+.hero h1 .accent{background:linear-gradient(100deg,var(--blue),var(--violet) 55%,var(--amber));-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero h1 .dev{display:inline-block}
+.hero-sub{margin-top:26px;font-size:clamp(16px,2vw,20px);color:var(--ink2);max-width:640px;line-height:1.6}
+.hero-sub b{color:var(--ink);font-weight:600}
+.hero-cta{margin-top:38px;display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
+.hero-stats{margin-top:56px;display:flex;gap:0;flex-wrap:wrap;justify-content:center;border:1px solid var(--border);border-radius:18px;background:var(--surface);box-shadow:var(--shadow);overflow:hidden}
+.hstat{padding:20px 34px;border-right:1px solid var(--border);min-width:150px}
+.hstat:last-child{border-right:none}
+.hstat .num{font-family:var(--mono);font-size:26px;font-weight:700;letter-spacing:-.02em}
+.hstat .num em{font-style:normal;color:var(--blue)}
+.hstat .lbl{font-size:12px;color:var(--ink2);margin-top:3px;font-weight:500}
+/* app mockup */
+.mock-wrap{margin:70px auto 0;max-width:1120px;width:100%;perspective:1600px;padding:0 24px}
+.mock{background:var(--surface);border:1px solid var(--border);border-radius:20px;box-shadow:var(--shadow-lg);overflow:hidden;
+  transform:rotateX(7deg);transition:transform .6s cubic-bezier(.16,1,.3,1)}
+.mock-wrap:hover .mock{transform:rotateX(0deg)}
+.mock-bar{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--border);background:var(--surface2)}
+.mock-bar span{width:11px;height:11px;border-radius:50%}
+.mock-bar .r{background:#FF5F57}.mock-bar .y{background:#FEBC2E}.mock-bar .g{background:#28C840}
+.mock-url{margin-left:12px;flex:1;max-width:340px;background:var(--surface);border:1px solid var(--border);border-radius:8px;font-size:12px;color:var(--ink2);padding:5px 12px;font-family:var(--mono);text-align:left}
+.mock-body{display:grid;grid-template-columns:190px 1fr;min-height:420px;text-align:left}
+.mock-side{border-right:1px solid var(--border);padding:18px 12px;background:var(--bg)}
+.mock-side .ms-logo{display:flex;align-items:center;gap:8px;font-family:var(--sans);font-weight:800;font-size:15px;padding:4px 8px 16px}
+.mock-nav{display:flex;flex-direction:column;gap:2px}
+.mock-nav div{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:9px;font-size:13px;font-weight:500;color:var(--ink2)}
+.mock-nav div.on{background:var(--blue-soft);color:var(--blue);font-weight:600}
+.mock-nav .ic{width:15px;height:15px;border-radius:4px;background:currentColor;opacity:.35}
+.mock-nav div.on .ic{opacity:.7}
+.mock-main{padding:22px 26px;background:var(--surface)}
+.mock-banner{background:linear-gradient(115deg,#111318,#232838 60%,#1A73E8 160%);color:#fff;border-radius:14px;padding:18px 22px;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}
+.mock-banner .t{font-family:var(--sans);font-weight:700;font-size:16px}
+.mock-banner .s{font-size:12.5px;opacity:.75;margin-top:3px}
+.mock-banner .b{background:#fff;color:var(--ink);font-weight:700;font-size:12.5px;padding:8px 16px;border-radius:9px;white-space:nowrap}
+.mock-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:16px}
+.mock-card{border:1px solid var(--border);border-radius:12px;padding:14px;background:var(--bg)}
+.mock-card .tag{font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;padding:3px 8px;border-radius:6px;display:inline-block}
+.mock-card .h{font-weight:600;font-size:13px;margin-top:8px;line-height:1.35}
+.mock-card .m{font-family:var(--mono);font-size:11px;color:var(--ink2);margin-top:6px}
+/* marquee */
+.marquee{margin-top:90px;border-top:1px solid var(--border);border-bottom:1px solid var(--border);background:var(--surface);overflow:hidden;padding:18px 0;position:relative}
+.marquee-track{display:flex;gap:0;width:max-content;animation:mq 32s linear infinite}
+.marquee-track span{display:inline-flex;align-items:center;gap:12px;padding:0 26px;font-family:var(--sans);font-weight:700;font-size:15px;letter-spacing:.02em;color:var(--ink2);white-space:nowrap}
+.marquee-track span i{width:6px;height:6px;border-radius:50%;background:var(--blue);display:inline-block}
+@keyframes mq{to{transform:translateX(-50%)}}
+/* sections */
+.section{padding:110px 24px;max-width:1160px;margin:0 auto}
+.sec-eyebrow{font-size:12.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--blue);margin-bottom:14px}
+.sec-title{font-size:clamp(30px,4.4vw,52px);font-weight:800;letter-spacing:-.035em;line-height:1.08;max-width:720px}
+.sec-sub{margin-top:16px;color:var(--ink2);font-size:17px;max-width:600px;line-height:1.6}
+.feat-grid{margin-top:56px;display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.feat{border:1px solid var(--border);border-radius:18px;padding:28px;background:var(--surface);transition:all .3s cubic-bezier(.16,1,.3,1);position:relative;overflow:hidden}
+.feat:hover{transform:translateY(-4px);box-shadow:var(--shadow-lg);border-color:var(--border2)}
+.feat .fic{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;font-size:19px;margin-bottom:18px}
+.feat h3{font-size:17.5px;font-weight:700;margin-bottom:9px}
+.feat p{font-size:14px;color:var(--ink2);line-height:1.6}
+.feat .fchip{position:absolute;top:22px;right:22px;font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:4px 9px;border-radius:100px}
+/* killer band */
+.killer{background:var(--ink);color:#fff;border-radius:28px;padding:clamp(36px,6vw,72px);position:relative;overflow:hidden}
+.killer::before{content:"";position:absolute;width:600px;height:600px;border-radius:50%;background:radial-gradient(circle,rgba(26,115,232,.35),transparent 65%);top:-260px;right:-160px;filter:blur(60px)}
+.killer::after{content:"";position:absolute;width:500px;height:500px;border-radius:50%;background:radial-gradient(circle,rgba(15,157,88,.25),transparent 65%);bottom:-220px;left:-140px;filter:blur(60px)}
+.killer-grid{display:grid;grid-template-columns:1fr 1fr;gap:clamp(28px,5vw,64px);position:relative;z-index:1;align-items:center}
+.killer h2{font-size:clamp(28px,3.6vw,44px);font-weight:800;letter-spacing:-.03em;line-height:1.1}
+.killer .klist{display:flex;flex-direction:column;gap:14px}
+.kitem{display:flex;gap:16px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:18px 20px;backdrop-filter:blur(8px)}
+.kitem .kn{font-family:var(--mono);font-weight:700;color:#7EB3F7;font-size:13px;padding-top:2px}
+.kitem h4{font-size:15.5px;font-weight:700}
+.kitem p{font-size:13px;color:rgba(255,255,255,.65);margin-top:4px;line-height:1.55}
+/* workflow */
+.flow{margin-top:56px;display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+.fstep{border:1px solid var(--border);border-radius:14px;padding:18px 16px;background:var(--surface);position:relative}
+.fstep .n{font-family:var(--mono);font-size:11px;font-weight:700;color:var(--blue);letter-spacing:.06em}
+.fstep h4{font-size:13.5px;font-weight:700;margin-top:8px;line-height:1.3}
+.fstep p{font-size:11.5px;color:var(--ink2);margin-top:6px;line-height:1.5}
+/* pricing */
+.price-grid{margin-top:56px;display:grid;grid-template-columns:repeat(4,1fr);gap:16px;align-items:stretch}
+.price{border:1px solid var(--border);border-radius:20px;padding:28px;background:var(--surface);display:flex;flex-direction:column;transition:all .3s cubic-bezier(.16,1,.3,1)}
+.price:hover{transform:translateY(-4px);box-shadow:var(--shadow-lg)}
+.price.pop{background:var(--ink);color:#fff;border-color:var(--ink);position:relative;overflow:hidden}
+.price.pop::before{content:"";position:absolute;width:300px;height:300px;border-radius:50%;background:radial-gradient(circle,rgba(26,115,232,.4),transparent 65%);top:-140px;right:-100px;filter:blur(40px)}
+.price .pname{font-family:var(--sans);font-weight:700;font-size:15px}
+.price .pprice{font-family:var(--mono);font-size:32px;font-weight:700;margin-top:12px;letter-spacing:-.02em}
+.price .pprice small{font-size:13px;font-weight:500;color:var(--ink3)}
+.price.pop .pprice small{color:rgba(255,255,255,.5)}
+.price .pfeats{margin:20px 0 24px;display:flex;flex-direction:column;gap:9px;font-size:13px;color:var(--ink2);flex:1;position:relative;z-index:1}
+.price.pop .pfeats{color:rgba(255,255,255,.72)}
+.price .pfeats div{display:flex;gap:8px;align-items:flex-start}
+.price .pfeats div::before{content:"✓";color:var(--green);font-weight:800;font-size:12px;padding-top:1px}
+.price .badge{position:absolute;top:18px;right:18px;background:var(--blue);color:#fff;font-size:10px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;padding:4px 10px;border-radius:100px;z-index:1}
+.price .btn{justify-content:center;position:relative;z-index:1}
+.price.pop .btn-primary{background:#fff;color:var(--ink)}
+/* faq */
+.faq{max-width:760px;margin:56px auto 0}
+.faq details{border:1px solid var(--border);border-radius:14px;background:var(--surface);margin-bottom:10px;overflow:hidden}
+.faq summary{padding:18px 22px;font-weight:600;font-size:15px;cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"+";font-size:20px;font-weight:400;color:var(--ink3);transition:transform .3s}
+.faq details[open] summary::after{transform:rotate(45deg)}
+.faq .fa-body{padding:0 22px 20px;color:var(--ink2);font-size:14px;line-height:1.65}
+/* cta band */
+.cta-band{text-align:center;padding:110px 24px}
+.cta-band h2{font-size:clamp(34px,5.4vw,64px);font-weight:800;letter-spacing:-.04em;line-height:1.05}
+.cta-band p{margin:20px auto 0;color:var(--ink2);max-width:520px;font-size:17px}
+.cta-band .hero-cta{margin-top:34px}
+footer{border-top:1px solid var(--border);padding:36px 32px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;color:var(--ink2);font-size:13px;background:var(--surface)}
+@media(max-width:1000px){.feat-grid{grid-template-columns:1fr 1fr}.price-grid{grid-template-columns:1fr 1fr}.flow{grid-template-columns:1fr 1fr 1fr}.killer-grid{grid-template-columns:1fr}}
+@media(max-width:640px){.feat-grid,.price-grid,.flow{grid-template-columns:1fr}.mock-body{grid-template-columns:1fr}.mock-side{display:none}.lnav-links{display:none}.hero-stats{flex-direction:column}.hstat{border-right:none;border-bottom:1px solid var(--border)}}
+
+/* ================= APP ================= */
+#app{display:none;height:100vh;grid-template-columns:224px 1fr 320px;overflow:hidden}
+#app.on{display:grid}
+#app.video-mode{grid-template-columns:224px 1fr}
+#app.video-mode .rail{display:none}
+#app.video-mode .canvas{padding:0;overflow:hidden}
+#scr-video.on{display:flex;flex-direction:column;height:100vh}
+.video-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 18px;background:#0b0d12;color:#f1f5f9;border-bottom:1px solid rgba(255,255,255,.1)}
+.video-frame{flex:1;width:100%;border:none;background:#0b0d12}
+.ai-pill{display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:10.5px;color:var(--green);background:var(--green-soft);padding:5px 9px;border-radius:8px;margin-top:8px}
+.ai-pill .dot{width:6px;height:6px;border-radius:50%;background:var(--green);flex:none}
+.sidebar{border-right:1px solid var(--border);background:var(--surface);display:flex;flex-direction:column;padding:16px 12px;overflow-y:auto}
+.side-logo{display:flex;align-items:center;gap:10px;font-family:var(--sans);font-weight:800;font-size:17px;padding:6px 10px 18px;letter-spacing:-.03em}
+.nav{display:flex;flex-direction:column;gap:2px;flex:1}
+.nav button{display:flex;align-items:center;gap:11px;padding:9px 11px;border-radius:10px;font-size:13.5px;font-weight:500;color:var(--ink2);text-align:left;transition:all .15s;width:100%}
+.nav button:hover{background:var(--surface2);color:var(--ink)}
+.nav button.on{background:var(--blue-soft);color:var(--blue);font-weight:600}
+.nav button svg{width:16px;height:16px;flex:none}
+.credit-meter{border-top:1px solid var(--border);padding:14px 10px 4px}
+.credit-meter .cm-top{display:flex;justify-content:space-between;font-size:11.5px;font-weight:600;color:var(--ink2);margin-bottom:7px}
+.credit-meter .cm-top b{color:var(--ink);font-family:var(--mono)}
+.cm-bar{height:6px;border-radius:100px;background:var(--surface2);overflow:hidden}
+.cm-fill{height:100%;border-radius:100px;background:linear-gradient(90deg,var(--blue),#7EB3F7);transition:width .5s cubic-bezier(.16,1,.3,1)}
+.cm-note{font-size:10.5px;color:var(--ink3);margin-top:7px}
+.canvas{overflow-y:auto;padding:26px 30px 90px;background:var(--bg);position:relative}
+.screen{display:none;animation:fadeUp .45s cubic-bezier(.16,1,.3,1)}
+.screen.on{display:block}
+@keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.page-head{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:22px;gap:16px;flex-wrap:wrap}
+.page-head h2{font-size:24px;font-weight:800;letter-spacing:-.03em}
+.page-head .sub{color:var(--ink2);font-size:13.5px;margin-top:4px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);box-shadow:var(--shadow)}
+.card-p{padding:20px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:4px 10px;border-radius:100px}
+.chip-blue{background:var(--blue-soft);color:var(--blue)}
+.chip-green{background:var(--green-soft);color:var(--green)}
+.chip-amber{background:var(--amber-soft);color:var(--amber)}
+.priv-note{display:flex;gap:9px;align-items:flex-start;font-size:12.5px;line-height:1.55;color:#8a5a00;background:var(--amber-soft);border:1px solid rgba(227,116,0,.3);border-radius:11px;padding:10px 13px;margin-bottom:16px}
+.chip-red{background:var(--red-soft);color:var(--red)}
+.chip-gray{background:var(--surface2);color:var(--ink2)}
+.inp{width:100%;border:1px solid var(--border2);border-radius:10px;padding:10px 13px;background:var(--surface);transition:border .2s,box-shadow .2s}
+.inp:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px var(--blue-soft)}
+textarea.inp{resize:vertical;line-height:1.6}
+.lbl{font-size:12px;font-weight:600;color:var(--ink2);display:block;margin:0 0 6px 2px;letter-spacing:.02em}
+select.inp{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%235B616B' stroke-width='1.5' fill='none'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center}
+/* today */
+.banner{background:linear-gradient(115deg,#111318 0%,#1D2330 55%,#1A73E8 190%);color:#fff;border-radius:18px;padding:26px 28px;display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;position:relative;overflow:hidden;box-shadow:var(--shadow-lg)}
+.banner::before{content:"";position:absolute;width:400px;height:400px;border-radius:50%;background:radial-gradient(circle,rgba(26,115,232,.4),transparent 65%);top:-200px;right:-80px;filter:blur(30px)}
+.banner .t{font-family:var(--sans);font-size:20px;font-weight:800;letter-spacing:-.02em;position:relative}
+.banner .s{font-size:13.5px;opacity:.72;margin-top:6px;position:relative;max-width:480px}
+.banner .btn{background:#fff;color:var(--ink);position:relative}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.mini-card{border:1px solid var(--border);border-radius:12px;padding:15px 16px;background:var(--surface);transition:all .2s;cursor:pointer}
+.mini-card:hover{border-color:var(--blue);box-shadow:var(--shadow)}
+.mini-card .h{font-weight:600;font-size:13.5px;margin-top:9px;line-height:1.4}
+.mini-card .m{font-family:var(--mono);font-size:11px;color:var(--ink2);margin-top:7px}
+.sec-h{font-size:12px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--ink3);margin:26px 0 12px}
+/* studio */
+.studio-grid{display:grid;grid-template-columns:240px 1fr;gap:16px;align-items:start}
+.idea{border:1px solid var(--border);border-radius:12px;padding:13px 14px;background:var(--surface);cursor:pointer;transition:all .18s;margin-bottom:9px}
+.idea:hover{border-color:var(--blue)}
+.idea.on{border-color:var(--blue);background:var(--blue-soft);box-shadow:0 0 0 1px var(--blue)}
+.idea .h{font-weight:600;font-size:13px;line-height:1.4}
+.idea .m{font-size:11px;color:var(--ink2);margin-top:5px}
+.editor-tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.script-out{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:22px;min-height:340px;font-size:14.5px;line-height:1.75;white-space:pre-wrap;position:relative}
+.script-out .hook-line{background:linear-gradient(transparent 62%,rgba(26,115,232,.18) 62%);font-weight:600}
+.script-cursor{display:inline-block;width:2px;height:1.1em;background:var(--blue);vertical-align:text-bottom;animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+.score-ring{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font-family:var(--mono);font-weight:700;font-size:15px;position:relative;flex:none}
+.repurp-tabs{display:flex;gap:6px;border-bottom:1px solid var(--border);margin-bottom:16px;flex-wrap:wrap}
+.repurp-tabs button{padding:9px 14px;font-size:13px;font-weight:600;color:var(--ink2);border-bottom:2px solid transparent;margin-bottom:-1px}
+.repurp-tabs button.on{color:var(--blue);border-color:var(--blue)}
+/* rail */
+.rail{border-left:1px solid var(--border);background:var(--surface);overflow-y:auto;padding:20px 18px}
+.rail h4{font-size:12px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--ink3);margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.rail-card{border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:10px;background:var(--bg)}
+.rail-card .rc-t{font-weight:600;font-size:13px;line-height:1.45}
+.rail-card .rc-m{font-family:var(--mono);font-size:11px;color:var(--ink2);margin-top:6px}
+/* brain */
+.drop-zone{border:2px dashed var(--border2);border-radius:16px;padding:34px;text-align:center;background:var(--surface);cursor:pointer;transition:all .25s}
+.drop-zone:hover,.drop-zone.over{border-color:var(--blue);background:var(--blue-soft)}
+.metric-chip{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--border2);border-radius:10px;padding:6px 10px;background:var(--surface);margin:0 8px 8px 0;font-size:12.5px}
+.metric-chip .k{color:var(--ink2);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.metric-chip input{width:64px;border:none;font-family:var(--mono);font-size:12.5px;font-weight:600;background:transparent;border-bottom:1px dashed var(--border2);text-align:right}
+.metric-chip input:focus{outline:none;border-color:var(--blue)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--ink3);text-align:left;padding:10px 12px;border-bottom:1px solid var(--border)}
+td{padding:11px 12px;border-bottom:1px solid var(--border);font-family:var(--mono);font-size:12.5px}
+td:first-child{font-family:var(--ui);font-weight:500}
+tr:last-child td{border-bottom:none}
+/* deals */
+.deal-tabs{display:flex;gap:6px;border-bottom:1px solid var(--border);margin-bottom:20px;flex-wrap:wrap}
+.deal-tabs button{padding:10px 16px;font-size:13.5px;font-weight:600;color:var(--ink2);border-bottom:2px solid transparent;margin-bottom:-1px}
+.deal-tabs button.on{color:var(--blue);border-color:var(--blue)}
+.slider-row{display:grid;grid-template-columns:1fr auto;gap:6px 14px;align-items:center;margin-bottom:16px}
+input[type=range]{-webkit-appearance:none;width:100%;height:5px;border-radius:100px;background:var(--surface2);outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--blue);cursor:pointer;border:3px solid #fff;box-shadow:0 2px 6px rgba(26,115,232,.4)}
+.rate-out{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:18px}
+.rate-box{border:1px solid var(--border);border-radius:14px;padding:18px;text-align:center;background:var(--surface)}
+.rate-box.hero-rate{background:var(--ink);color:#fff;border-color:var(--ink);transform:scale(1.04);box-shadow:var(--shadow-lg)}
+.rate-box .rb-l{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--ink3)}
+.rate-box.hero-rate .rb-l{color:rgba(255,255,255,.55)}
+.rate-box .rb-v{font-family:var(--mono);font-size:24px;font-weight:700;margin-top:8px;letter-spacing:-.02em}
+.rate-box .rb-s{font-size:11px;color:var(--ink2);margin-top:5px}
+.rate-box.hero-rate .rb-s{color:rgba(255,255,255,.6)}
+/* kit */
+.kit-frame{background:var(--surface);border:1px solid var(--border);border-radius:18px;overflow:hidden;box-shadow:var(--shadow)}
+.kit-hero{background:linear-gradient(120deg,#111318,#232A3A 60%,#0F9D58 200%);color:#fff;padding:34px 30px;position:relative;overflow:hidden}
+.kit-ava{width:74px;height:74px;border-radius:22px;background:linear-gradient(135deg,#F6C177,#E37400);display:grid;place-items:center;font-family:var(--sans);font-weight:800;font-size:26px;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.3);border:2px solid rgba(255,255,255,.35)}
+.kit-stats{display:grid;grid-template-columns:repeat(4,1fr)}
+.kit-stat{padding:18px;text-align:center;border-right:1px solid var(--border)}
+.kit-stat:last-child{border-right:none}
+.kit-stat .v{font-family:var(--mono);font-size:21px;font-weight:700}
+.kit-stat .l{font-size:11px;color:var(--ink2);margin-top:3px;font-weight:500}
+/* pipeline */
+.kanban{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;align-items:start}
+.kcol{background:var(--surface2);border-radius:14px;padding:12px;min-height:220px}
+.kcol .kc-h{display:flex;justify-content:space-between;align-items:center;font-size:11.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--ink2);padding:2px 6px 10px}
+.kcard{background:var(--surface);border:1px solid var(--border);border-radius:11px;padding:12px;margin-bottom:9px;cursor:pointer;transition:all .18s;box-shadow:var(--shadow)}
+.kcard:hover{transform:translateY(-2px);box-shadow:var(--shadow-lg)}
+.kcard .h{font-weight:600;font-size:12.5px;line-height:1.4}
+.kcard .m{font-size:10.5px;color:var(--ink2);margin-top:6px;font-family:var(--mono)}
+/* modal / cmdk / toast */
+.overlay{position:fixed;inset:0;background:rgba(17,19,24,.45);backdrop-filter:blur(6px);z-index:500;display:none;align-items:flex-start;justify-content:center;padding:8vh 20px 20px;overflow-y:auto}
+.overlay.on{display:flex;animation:fadeIn .25s}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.modal{background:var(--surface);border-radius:20px;width:100%;max-width:640px;box-shadow:var(--shadow-lg);animation:popIn .4s cubic-bezier(.16,1,.3,1);overflow:hidden;margin-bottom:40px}
+.modal.wide{max-width:860px}
+@keyframes popIn{from{opacity:0;transform:translateY(18px) scale(.98)}to{opacity:1;transform:none}}
+.modal-h{padding:20px 26px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
+.modal-h h3{font-size:17px;font-weight:800;letter-spacing:-.02em}
+.modal-b{padding:26px;max-height:66vh;overflow-y:auto}
+.modal-f{padding:16px 26px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:10px;background:var(--bg)}
+.x{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;color:var(--ink2);font-size:17px}
+.x:hover{background:var(--surface2);color:var(--ink)}
+#cmdk .modal{max-width:560px}
+.cmdk-list{padding:8px;max-height:340px;overflow-y:auto}
+.cmdk-item{display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:10px;cursor:pointer;font-size:14px;font-weight:500}
+.cmdk-item:hover,.cmdk-item.sel{background:var(--blue-soft);color:var(--blue)}
+.cmdk-item .kbd{margin-left:auto;font-family:var(--mono);font-size:10.5px;color:var(--ink3);background:var(--surface2);padding:3px 7px;border-radius:6px}
+#toasts{position:fixed;bottom:24px;right:24px;z-index:900;display:flex;flex-direction:column;gap:10px}
+.toast{background:var(--ink);color:#fff;padding:13px 18px;border-radius:12px;font-size:13.5px;font-weight:500;box-shadow:var(--shadow-lg);display:flex;align-items:center;gap:10px;animation:toastIn .4s cubic-bezier(.16,1,.3,1);max-width:340px}
+@keyframes toastIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.toast .tdot{width:8px;height:8px;border-radius:50%;background:var(--green);flex:none}
+/* dock */
+.dock{display:none;position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:var(--ink);border-radius:100px;padding:8px;z-index:400;box-shadow:var(--shadow-lg);gap:4px}
+.dock button{display:flex;flex-direction:column;align-items:center;gap:3px;color:rgba(255,255,255,.65);font-size:10px;font-weight:600;padding:8px 18px;border-radius:100px}
+.dock button.on{background:rgba(255,255,255,.14);color:#fff}
+.dock button svg{width:17px;height:17px}
+/* onboarding */
+.ob-step{display:none}
+.ob-step.on{display:block;animation:fadeUp .4s}
+.lang-slider{display:flex;align-items:center;gap:14px;margin:8px 0 4px}
+.ob-preset{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.ob-preset button{border:1px solid var(--border2);border-radius:100px;padding:7px 14px;font-size:12.5px;font-weight:600;color:var(--ink2);transition:all .15s}
+.ob-preset button.on{border-color:var(--blue);background:var(--blue-soft);color:var(--blue)}
+.dots{display:flex;gap:7px;justify-content:center;padding:16px 0 0}
+.dots i{width:7px;height:7px;border-radius:50%;background:var(--border2)}
+.dots i.on{background:var(--blue);transform:scale(1.25)}
+/* v2 additions */
+.spin{display:inline-block;width:14px;height:14px;border:2px solid var(--border2);border-top-color:var(--blue);border-radius:50%;animation:spinRot .7s linear infinite;vertical-align:-2px;margin-right:8px}
+@keyframes spinRot{to{transform:rotate(360deg)}}
+.script-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px;font-size:12.5px;color:var(--ink2)}
+.script-actions .meta{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--ink3)}
+.script-out[contenteditable="true"]{outline:2px solid var(--blue);outline-offset:2px;background:#fff}
+.flow-steps{display:flex;gap:10px;flex-wrap:wrap}
+.fstep{flex:1;min-width:130px;border:1px solid var(--border);border-radius:12px;padding:13px 14px;background:var(--surface);cursor:pointer;transition:all .18s;position:relative}
+.fstep:hover{border-color:var(--blue);box-shadow:var(--shadow)}
+.fstep.done{border-color:var(--green);background:var(--green-soft)}
+.fstep .fs-i{font-size:16px}
+.fstep .fs-t{font-weight:600;font-size:12.5px;margin-top:6px;line-height:1.35}
+.fstep .fs-s{font-size:10.5px;color:var(--ink2);margin-top:4px;font-family:var(--mono)}
+.fstep .fs-check{position:absolute;top:9px;right:11px;color:var(--green);font-weight:800;font-size:13px}
+.linkish{background:none;border:none;color:var(--blue);font-size:12px;font-weight:600;cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:2px}
+.mgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.mgrid .full{grid-column:1 / -1}
+.danger-link{color:var(--red);border-color:var(--red)}
+@media(max-width:640px){.mgrid{grid-template-columns:1fr}.fstep{min-width:46%}}
+/* print */
+@media print{body *{visibility:hidden}.print-area,.print-area *{visibility:visible}.print-area{position:absolute;inset:0;padding:40px}}
+@media(max-width:1180px){#app{grid-template-columns:224px 1fr}.rail{display:none}}
+@media(max-width:820px){
+  #app{grid-template-columns:1fr}.sidebar{display:none}.dock{display:flex}
+  .canvas{padding:18px 16px 120px}.grid2,.grid3,.studio-grid{grid-template-columns:1fr}
+  .kanban{grid-template-columns:repeat(5,220px);overflow-x:auto}.rate-out{grid-template-columns:1fr}
+  .kit-stats{grid-template-columns:1fr 1fr}.kit-stat{border-bottom:1px solid var(--border)}
+}
+</style>
+</head>
+<body>
+<div class="grain"></div>
+
+<!-- ================= LANDING ================= -->
+<div id="landing">
+  <nav class="lnav">
+    <div class="logo"><div class="logo-mark" style="background:linear-gradient(135deg,#111318,#1A73E8)">BP</div>BrandPilot <span style="color:var(--blue)">AI</span></div>
+    <div class="lnav-links">
+      <a href="#features">Features</a><a href="#killers">Killer Loops</a><a href="#workflow">Workflow</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a>
+    </div>
+    <button class="btn btn-primary btn-sm" onclick="enterApp()">Open App →</button>
+  </nav>
+
+  <header class="hero">
+    <div class="hero-glow hg1"></div><div class="hero-glow hg2"></div><div class="hero-glow hg3"></div>
+    <div class="hero-eyebrow rv"><span class="dot"></span>AI Script, Video Production &amp; Brand-Deal OS</div>
+    <h1 class="rv">Script sharper.<br>Produce faster.<br><span class="accent">Get paid what you're worth.</span></h1>
+    <p class="hero-sub rv">BrandPilot AI turns trends into <b>high-retention scripts</b>, renders agency-grade <b>Reels &amp; Shorts with kinetic motion graphics</b>, and protects every brand deal with <b>live media kits, scope-locks</b> and <b>ASCI · CCPA · SEBI checks</b>.</p>
+    <div class="hero-cta rv">
+      <button class="btn btn-primary" onclick="enterApp()">Open App →</button>
+      <button class="btn btn-ghost" onclick="document.getElementById('features').scrollIntoView({behavior:'smooth'})">Explore the OS</button>
+    </div>
+    <div class="hero-stats rv">
+      <div class="hstat"><div class="num" data-count="4.12" data-suffix="M">0</div><div class="lbl">Creators in India</div></div>
+      <div class="hstat"><div class="num" data-count="52" data-suffix="%">0</div><div class="lbl">Brand spend on micro-creators</div></div>
+      <div class="hstat"><div class="num" data-count="97.3" data-suffix="%">0</div><div class="lbl">Audited ads needed fixes¹</div></div>
+      <div class="hstat"><div class="num">₹<span data-count="4551" data-comma="1">0</span></div><div class="lbl">Monthly fixed infra, not $500 tools</div></div>
+    </div>
+    <div class="mock-wrap rv">
+      <div class="mock">
+        <div class="mock-bar"><span class="r"></span><span class="y"></span><span class="g"></span><div class="mock-url">app.brandpilot.ai/today</div></div>
+        <div class="mock-body">
+          <div class="mock-side">
+            <div class="ms-logo"><div class="logo-mark" style="width:24px;height:24px;font-size:11px;border-radius:7px;background:linear-gradient(135deg,#111318,#1A73E8)">BP</div>BrandPilot AI</div>
+            <div class="mock-nav">
+              <div class="on"><span class="ic"></span>Today</div><div><span class="ic"></span>Script Studio</div>
+              <div><span class="ic"></span>Creator Brain</div><div><span class="ic"></span>Deal Desk</div>
+              <div><span class="ic"></span>Media Kit</div><div><span class="ic"></span>Pipeline</div>
+            </div>
+          </div>
+          <div class="mock-main">
+            <div class="mock-banner">
+              <div><div class="t">Drop Tuesday's Reel screenshot 📸</div><div class="s">48h post-publish — update your Creator Brain &amp; Media Kit metrics</div></div>
+              <div class="b">Snap Insights</div>
+            </div>
+            <div class="mock-cards">
+              <div class="mock-card"><span class="tag" style="background:var(--blue-soft);color:var(--blue)">Scripted</span><div class="h">"Niacinamide ka sach — dermat nahi batayegi"</div><div class="m">Hook 8.4/10 · 42s</div></div>
+              <div class="mock-card"><span class="tag" style="background:var(--amber-soft);color:var(--amber)">Deal · Net-30</span><div class="h">GlowCo Skincare — 1 Reel + 2 Stories</div><div class="m">₹18,000 · Scope-locked</div></div>
+              <div class="mock-card"><span class="tag" style="background:var(--green-soft);color:var(--green)">ASCI Clear</span><div class="h">Pre-Flight Shield passed</div><div class="m">#ad overlay ≥ 14s</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="marquee">
+    <div class="marquee-track" id="mqt">
+      <span><i></i>Hinglish Script Studio</span><span><i></i>AI Video &amp; Motion Studio</span><span><i></i>Creator Editing OS Captions</span>
+      <span><i></i>Snap-to-Brain Memory</span><span><i></i>ASCI Pre-Flight Shield</span><span><i></i>Fair-Rate Negotiator</span>
+      <span><i></i>WhatsApp Scope-Lock</span><span><i></i>Live Media Kit</span><span><i></i>Long-to-Shorts Clipper</span>
+    </div>
+  </div>
+
+  <section class="section" id="features">
+    <div class="sec-eyebrow rv">Six connected modules</div>
+    <h2 class="sec-title rv">Not 20 half-finished AI widgets.<br>One compounding system.</h2>
+    <p class="sec-sub rv">Every action enriches the Creator Brain — so your scripts, rates, media kit and deal defense get sharper with every Reel you post.</p>
+    <div class="feat-grid">
+      <div class="feat rv"><span class="fchip chip-blue">Core</span><div class="fic" style="background:var(--blue-soft)">✍️</div><h3>Hinglish Script Studio + Hook Surgeon</h3><p>Memory-aware scripting locked to your spoken cadence — 65% Roman Hinglish, 145 wpm, your slang bank. The Hook Surgeon scores your first 3 seconds and writes 5 sharper angles.</p></div>
+      <div class="feat rv"><span class="fchip chip-green">Killer #1</span><div class="fic" style="background:var(--green-soft)">🧠</div><h3>Snap-to-Brain Performance Memory</h3><p>Drop an Insights screenshot 48h after posting. Vision AI extracts views, watch time, shares and saves — then teaches your next script what actually worked. Zero OAuth, zero App Review.</p></div>
+      <div class="feat rv"><span class="fchip chip-red">Killer #2</span><div class="fic" style="background:var(--red-soft)">🛡️</div><h3>ASCI · CCPA · SEBI Pre-Flight Shield</h3><p>Deterministic statutory math (exact #ad overlay seconds) plus an LLM claim audit in Hinglish. Export a Compliance Check PDF for the 39.3% of brands running legal review.</p></div>
+      <div class="feat rv"><div class="fic" style="background:var(--amber-soft)">🤝</div><h3>Deal Desk Lite</h3><p>Indian Fair-Rate &amp; Usage-Rights calculator, WhatsApp Brief-to-Scope-Lock converter, and pitch writer that pulls your live media kit stats into every outbound DM.</p></div>
+      <div class="feat rv"><div class="fic" style="background:var(--blue-soft)">📇</div><h3>Live Brand-Ready Media Kit</h3><p>A shareable brandpilot.ai/@handle that refreshes from your screenshot-verified metrics — plus a one-click PDF. Static Canva kits go stale; this one never does.</p></div>
+      <div class="feat rv"><div class="fic" style="background:var(--surface2)">🎬</div><h3>AI Video &amp; Motion Studio + Clipper</h3><p>Turn any approved script into a finished 9:16 or 16:9 MP4 with Neural Voiceover, Stack/Duo/Marker kinetic captions, Flash/FilmBurn/Tear cuts, and -14 LUFS mastering.</p></div>
+    </div>
+  </section>
+
+  <section class="section" id="killers">
+    <div class="killer rv">
+      <div class="killer-grid">
+        <div>
+          <div class="sec-eyebrow" style="color:#7EB3F7">The moat</div>
+          <h2>ChatGPT forgets you every session.<br>BrandPilot AI compounds.</h2>
+          <p style="margin-top:18px;color:rgba(255,255,255,.65);line-height:1.7;font-size:15.5px">Schedulers never see your drafts. Chatbots never see your retention. After 30–50 logged posts, your private Script-Structure-to-Retention graph becomes a switching cost no wrapper can copy.</p>
+          <button class="btn btn-blue" style="margin-top:26px" onclick="enterApp('brain')">See the Creator Brain →</button>
+        </div>
+        <div class="klist">
+          <div class="kitem"><div class="kn">2.8x</div><div><h4>"Contrarian Hinglish hooks under 11 opening words beat Question hooks on Shares across your last 8 Reels."</h4><p>Winning Patterns Ledger — injected into every future draft automatically.</p></div></div>
+          <div class="kitem"><div class="kn">≥14s</div><div><h4>Exact ASCI on-screen disclosure math for your 42-second sponsored Reel.</h4><p>1/3rd of video length for 15s–2m videos. ₹10L–₹50L CCPA penalties are not a vibe.</p></div></div>
+          <div class="kitem"><div class="kn">+60%</div><div><h4>Paid-ad whitelisting repriced before you quote.</h4><p>Usage rights typically add 50–100% to base fees. The Fair-Rate Engine catches it before WhatsApp does.</p></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="workflow">
+    <div class="sec-eyebrow rv">The Creator Brain loop</div>
+    <h2 class="sec-title rv">Every module reads. Every module writes back.</h2>
+    <div class="flow">
+      <div class="fstep rv"><div class="n">01</div><h4>Idea &amp; Angle Lab</h4><p>Reads your top hook archetypes + Indian retail calendar. Every idea carries a "why this will work".</p></div>
+      <div class="fstep rv"><div class="n">02</div><h4>Script Studio</h4><p>Locked to your Voice DNA. Hook Surgeon scores the first 3 seconds against your retention history.</p></div>
+      <div class="fstep rv"><div class="n">03</div><h4>Pre-Flight Shield</h4><p>ASCI overlay timing, banned claims, SEBI 30-day stock-lag — checked before you film.</p></div>
+      <div class="fstep rv"><div class="n">04</div><h4>Repurpose</h4><p>Reel → Short → LinkedIn carousel → X thread. Disclosure tags preserved across platforms.</p></div>
+      <div class="fstep rv"><div class="n">05</div><h4>Snap Insights</h4><p>48h later, drop a screenshot. Vision AI verifies metrics into your Performance Ledger.</p></div>
+      <div class="fstep rv"><div class="n">06</div><h4>Deal Desk</h4><p>Verified metrics refresh your media kit, recalibrate your rate, and pre-fill pitch proof.</p></div>
+    </div>
+  </section>
+
+  <section class="section" id="pricing">
+    <div class="sec-eyebrow rv">INR pricing · UPI AutoPay</div>
+    <h2 class="sec-title rv">One properly-priced Reel pays for 2.5 years.</h2>
+    <p class="sec-sub rv">Anchored to Indian creator economics — not $29/month Western tiers. Cancel anytime, keep reading and exporting forever.</p>
+    <div class="price-grid">
+      <div class="price rv"><div class="pname">Free</div><div class="pprice">₹0<small> /forever</small></div><div class="pfeats"><div>25 AI credits / month</div><div>Script Studio + Hook Surgeon</div><div>Last 5 posts in Memory</div><div>3 compliance checks / mo</div><div>Media Kit with BrandPilot AI badge</div><div>Rate Calculator</div></div><button class="btn btn-ghost" onclick="enterApp()">Start free</button></div>
+      <div class="price pop rv"><span class="badge">Core Wedge</span><div class="pname">Starter</div><div class="pprice">₹499<small> /month</small></div><div class="pfeats"><div>200 AI credits / month</div><div>Unlimited Memory history</div><div>Unlimited compliance checks</div><div>Watermark-free Media Kit + custom slug</div><div>5 Scope-Locks / month</div><div>All 4 repurpose formats</div></div><button class="btn btn-primary" onclick="enterApp()">Start creating</button></div>
+      <div class="price rv"><div class="pname">Pro</div><div class="pprice">₹1,299<small> /month</small></div><div class="pfeats"><div>650 AI credits / month</div><div>Priority AI routing + multiple voices</div><div>Brand Compliance PDF export</div><div>Unlimited Scope-Locks</div><div>Custom domain Media Kit</div><div>2 seats (editor / VA)</div></div><button class="btn btn-ghost" onclick="enterApp()">Grow faster</button></div>
+      <div class="price rv"><div class="pname">Agency</div><div class="pprice">₹3,999<small> /month</small></div><div class="pfeats"><div>2,500 shared credits</div><div>5 creator profiles, 3 seats</div><div>Multi-creator Voice DNA</div><div>Cross-roster performance insights</div><div>White-label roster media kits</div><div>Agency-wide compliance log</div></div><button class="btn btn-ghost" onclick="enterApp()">Manage roster</button></div>
+    </div>
+  </section>
+
+  <section class="section" id="faq">
+    <div class="sec-eyebrow rv" style="text-align:center">Straight answers</div>
+    <h2 class="sec-title rv" style="text-align:center;margin:0 auto">Questions creators actually ask.</h2>
+    <div class="faq">
+      <details class="rv"><summary>Why not just use ChatGPT for scripts?</summary><div class="fa-body">ChatGPT resets every session and writes textbook Hindi 91% of creators delete. BrandPilot AI keeps a persistent Creator Brain — your hook archetypes, Hinglish ratio, slang bank and winning patterns — and injects them into every draft. It also does what no chatbot does: reads your Insights screenshots and reprices your brand deals.</div></details>
+      <details class="rv"><summary>Do I need to connect my Instagram or YouTube account?</summary><div class="fa-body">No. BrandPilot AI is zero-API by design. You drop your own Insights screenshots; Vision AI reads them in seconds. No OAuth, no Meta App Review, no 200-calls/hour token caps, works on personal and professional accounts.</div></details>
+      <details class="rv"><summary>Is the compliance shield legal advice?</summary><div class="fa-body">No — it's an automated compliance assistant aligned to ASCI, CCPA and SEBI guidelines, with a dated rulebook. It catches disclosure-timing math, banned claims and finfluencer traps before a brand's legal team or a regulator does. For deals above ₹1L, get a formal contract reviewed.</div></details>
+      <details class="rv"><summary>What happens when my AI credits run out?</summary><div class="fa-body">Nothing locks. You can still read every script, export PDFs, and your live Media Kit stays online. Credits only meter new AI generations, and they reset monthly.</div></details>
+      <details class="rv"><summary>Why no auto-posting or scheduling?</summary><div class="fa-body">Creators post Reels natively anyway — for trending audio and collab tags. Scheduling is commoditized by free tools, and Meta/LinkedIn app review stalls solo products for months. BrandPilot AI wins where the money is: scripts that learn, and deals that pay fairly.</div></details>
+    </div>
+  </section>
+
+  <div class="cta-band">
+    <h2 class="rv">आपकी कला.<br><span style="color:var(--blue)">आपका दाम.</span></h2>
+    <p class="rv">Open the live studio — write Hinglish scripts with Creator Brain, verify ASCI/SEBI compliance, lock brand deals, and render full AI Reels in Video Studio.</p>
+    <div class="hero-cta rv"><button class="btn btn-primary" style="padding:15px 30px;font-size:15px" onclick="enterApp()">Open App →</button><a class="btn btn-ghost" style="padding:15px 24px;font-size:15px" href="/studio">🎬 Open Video Studio →</a></div>
+    <p class="rv" style="font-size:12px;margin-top:18px;color:var(--ink3)">Powered by Multi-AI Pool (Groq · Google Gemini · NVIDIA NIM) · FFmpeg + Edge TTS Video Studio · ¹ ASCI FY2025–26 compliance summary</p>
+  </div>
+
+  <footer>
+    <div class="logo" style="font-size:15px"><div class="logo-mark" style="width:24px;height:24px;font-size:11px;border-radius:7px;background:linear-gradient(135deg,#111318,#1A73E8)">BP</div>BrandPilot AI</div>
+    <div>Write sharper. Stay compliant. Get paid what you're worth.</div>
+    <div style="font-family:var(--mono);font-size:11.5px">brandpilot.ai · Creator &amp; Brand AI Studio</div>
+  </footer>
+</div>
+
+<!-- ================= APP ================= -->
+<div id="app">
+  <aside class="sidebar">
+    <div class="side-logo"><div class="logo-mark" style="width:26px;height:26px;font-size:11px;border-radius:8px;background:linear-gradient(135deg,#111318,#1A73E8)">BP</div>BrandPilot AI</div>
+    <nav class="nav" id="mainNav">
+      <button onclick="go('today')" data-screen="today" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12l9-9 9 9M5 10v10h14V10"/></svg>Today</button>
+      <button onclick="go('studio')" data-screen="studio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>Script Studio</button>
+      <button onclick="go('video')" data-screen="video"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="14" height="14" rx="2"/><path d="M16 10l6-3v10l-6-3z"/></svg>Video Studio</button>
+      <button onclick="go('brain')" data-screen="brain"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M7 7l2 2M15 15l2 2M7 17l2-2M15 9l2-2"/></svg>Creator Brain</button>
+      <button onclick="go('trends')" data-screen="trends"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2"/><path d="M12 2a10 10 0 019.54 7M12 2a10 10 0 00-9.54 7M12 22a10 10 0 009.54-7M12 22a10 10 0 01-9.54-7"/></svg>Trend Radar</button>
+      <button onclick="go('instagram')" data-screen="instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r="1"/></svg>My Instagram</button>
+      <button onclick="go('deals')" data-screen="deals"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 12h8M12 8v8"/><circle cx="12" cy="12" r="9"/></svg>Deal Desk</button>
+      <button onclick="go('kit')" data-screen="kit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v5"/></svg>Media Kit</button>
+      <button onclick="go('pipeline')" data-screen="pipeline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="4" height="16" rx="1"/><rect x="10" y="4" width="4" height="10" rx="1"/><rect x="17" y="4" width="4" height="13" rx="1"/></svg>Pipeline</button>
+    </nav>
+    <div class="credit-meter">
+      <div class="cm-top"><span>AI Credits · Starter</span><b id="creditNum">142 / 200</b></div>
+      <div class="cm-bar"><div class="cm-fill" id="creditBar" style="width:71%"></div></div>
+      <div class="cm-note">1 credit per AI action · reading &amp; exports always free</div>
+      <div class="ai-pill" id="aiPoolPill"><span class="dot"></span><span id="aiPoolText">Multi-AI Pool ready</span></div>
+      <button class="btn btn-ghost btn-sm" style="margin-top:10px;width:100%" onclick="openSettings()">⚙️ Profile &amp; Voice DNA</button><button class="btn btn-ghost btn-sm" style="margin-top:8px;width:100%" onclick="logout()">Log out</button>
+    </div>
+  </aside>
+
+  <main class="canvas" id="canvas">
+
+    <!-- TODAY -->
+    <section class="screen on" id="scr-today">
+      <div class="page-head">
+        <div><h2 id="todayGreet">Good afternoon, Ananya</h2><div class="sub" id="todayDate"></div></div>
+        <div style="display:flex;gap:8px"><button class="btn btn-ghost btn-sm" onclick="openCmdk()">⌘K Command</button><button class="btn btn-blue btn-sm" onclick="go('studio');newScript()">+ New Script</button></div>
+      </div>
+      <div class="banner" id="todayBanner">
+        <div><div class="t" id="bannerT"></div><div class="s" id="bannerS"></div></div>
+        <button class="btn" id="bannerBtn" onclick="bannerAction()">Snap Insights →</button>
+      </div>
+      <div class="sec-h">Aaj ka flow</div>
+      <div class="flow-steps" id="flowSteps"></div>
+      <div class="sec-h">This week's content</div>
+      <div class="grid3" id="weekStrip"></div>
+      <div class="sec-h">Active deal pulse</div>
+      <div class="grid3" id="dealPulse"></div>
+      <div class="sec-h">Brain whisper</div>
+      <div class="card card-p" style="display:flex;gap:14px;align-items:flex-start">
+        <div style="width:38px;height:38px;border-radius:11px;background:var(--blue-soft);display:grid;place-items:center;font-size:17px;flex:none">🧠</div>
+        <div><div style="font-weight:600;font-size:14px;line-height:1.5" id="brainWhisper"></div><div class="mono" style="font-size:11px;color:var(--ink2);margin-top:6px" id="brainWhisperMeta"></div></div>
+      </div>
+    </section>
+
+    <!-- STUDIO -->
+    <section class="screen" id="scr-studio">
+      <div class="page-head">
+        <div><h2>Script Studio</h2><div class="sub">Memory-aware Hinglish drafting · Hook Surgeon · Pre-Flight Shield · Repurposer</div></div>
+        <button class="btn btn-blue btn-sm" onclick="newScript()">+ New Script</button>
+      </div>
+      <div class="priv-note"><span>🔒</span><span><b>Privacy:</b> AI features route through your configured Groq, Google Gemini, and NVIDIA NIM keys. Use public, non-sensitive content — avoid personal or confidential data.</span></div>
+      <div class="studio-grid">
+        <div>
+          <div class="sec-h" style="margin-top:0">Brain-suggested ideas</div>
+          <div id="ideaList"></div>
+        </div>
+        <div>
+          <div class="card" style="padding:18px 20px;margin-bottom:16px">
+            <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end">
+              <div style="flex:2;min-width:200px"><label class="lbl">Topic / angle</label><input class="inp" id="topicInp" placeholder="e.g. Niacinamide myths for Indian skin"></div>
+              <div style="flex:1;min-width:130px"><label class="lbl">Hook archetype</label>
+                <select class="inp" id="archInp"><option>Contrarian</option><option>Question</option><option>POV</option><option>Mistake List</option><option>Secret</option></select></div>
+              <div style="flex:1;min-width:130px"><label class="lbl">Tag</label>
+                <select class="inp" id="tagInp"><option>Organic</option><option>Sponsored</option><option>Gifted</option><option>Affiliate</option></select></div>
+            </div>
+            <div class="editor-tools" style="margin-top:14px;margin-bottom:0">
+              <button class="btn btn-primary btn-sm" onclick="genScript()">✨ Generate Script · 1 credit</button>
+              <button class="btn btn-ghost btn-sm" onclick="hookSurgeon()">🪝 Hook Surgeon</button>
+              <button class="btn btn-ghost btn-sm" onclick="runShield()">🛡️ Pre-Flight Shield</button>
+              <button class="btn btn-ghost btn-sm" onclick="openRepurpose()">🔁 Repurpose</button>
+              <button class="btn btn-ghost btn-sm" onclick="saveDraft()">💾 Save draft</button><button class="btn btn-blue btn-sm" style="margin-left:auto" onclick="markPublished()">Mark Published</button>
+            </div>
+          </div>
+          <div class="script-out" id="scriptOut"><span style="color:var(--ink3)">Pick a Brain-suggested idea on the left, or type a topic and hit Generate. Scripts lock to your Voice DNA — <span class="mono" id="studioDnaHint" style="font-size:12.5px"></span>.</span></div>
+          <div class="script-actions" id="scriptActions" style="display:none">
+            <button class="btn btn-ghost btn-sm" onclick="copyScriptOut()">📋 Copy</button>
+            <button class="btn btn-ghost btn-sm" id="editScriptBtn" onclick="toggleEditScript()">✏️ Edit</button>
+            <button class="btn btn-blue btn-sm" onclick="sendCurrentScriptToVideo()">🎬 🎬 Produce Video in Studio →</button>
+            <span class="meta" id="scriptMeta"></span>
+          </div>
+          <div id="hookPanel" style="margin-top:16px;display:none" class="card card-p"></div>
+          <div id="repurpPanel" style="margin-top:16px;display:none" class="card card-p"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIDEO STUDIO (AI DIRECTOR) -->
+    <section class="screen" id="scr-video">
+      <div class="video-top">
+        <div style="display:flex;align-items:center;gap:10px">
+          <button class="btn btn-ghost btn-sm" style="background:rgba(255,255,255,.08);color:#fff;border-color:rgba(255,255,255,.15)" onclick="go('studio')">← Script Studio</button>
+          <b style="font-family:var(--sans);font-size:14px">🎬 BrandPilot AI · Video &amp; Motion Studio</b>
+          <span class="mono" id="videoHandoffBadge" style="font-size:11px;color:#c5f849;display:none">Script synced ✓</span>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <a class="btn btn-ghost btn-sm" style="background:rgba(255,255,255,.08);color:#fff;border-color:rgba(255,255,255,.15)" href="/studio" target="_blank">Open Fullscreen ↗</a>
+        </div>
+      </div>
+      <iframe id="videoStudioFrame" class="video-frame" title="AI Director Video Studio"></iframe>
+    </section>
+
+    <!-- BRAIN -->
+    <section class="screen" id="scr-brain">
+      <div class="page-head">
+        <div><h2>Creator Brain</h2><div class="sub">Screenshot-trained performance memory · zero social APIs</div></div>
+        <button class="btn btn-blue btn-sm" onclick="go('brain');document.getElementById('dropZone').scrollIntoView({behavior:'smooth'})">📸 Snap Insights</button>
+      </div>
+      <div class="grid2" style="align-items:start">
+        <div>
+          <div class="priv-note"><span>🔒</span><span><b>Before you upload:</b> screenshots are processed via your configured Google Gemini / NVIDIA Vision keys. Upload only public, non-sensitive analytics screenshots.</span></div>
+          <div class="drop-zone" id="dropZone">
+            <div style="font-size:34px">📸</div>
+            <div style="font-weight:700;font-size:15px;margin-top:10px">Drop an Insights screenshot</div>
+            <div style="color:var(--ink2);font-size:13px;margin-top:5px">Instagram Insights or YouTube Studio · PNG/JPEG ≤ 5MB<br>Vision AI extracts metrics in ~4 seconds using your multi-provider Vision pool</div>
+            <button class="btn btn-ghost btn-sm" style="margin-top:14px" onclick="event.stopPropagation();simulateSnap()">Use sample screenshot</button><input type="file" id="snapFile" accept="image/*" style="display:none">
+          </div>
+          <div id="snapResult" style="display:none;margin-top:16px" class="card card-p"></div>
+          <div class="sec-h">What works for you</div>
+          <div id="ruleCards"></div>
+        </div>
+        <div>
+          <div class="sec-h" style="margin-top:0">Post performance ledger</div>
+          <div class="card" style="overflow:hidden"><table id="ledgerTable"></table></div>
+          <div class="sec-h">Voice DNA</div>
+          <div class="card card-p">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;font-size:13.5px">
+              <div><div class="lbl">Language mix</div><b id="vdMix"></b></div>
+              <div><div class="lbl">Speaking pace</div><b class="mono" id="vdWpm"></b></div>
+              <div><div class="lbl">Slang bank</div><b id="vdSlang" style="font-size:12px"></b></div>
+              <div><div class="lbl">Banlist</div><b id="vdBan" style="font-size:12px"></b></div>
+            </div>
+            <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border);font-size:12.5px;color:var(--ink2)">Injected into every generation (≤300 tokens) · <button class="linkish" onclick="openSettings()">Edit anytime</button></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TREND RADAR -->
+    <section class="screen" id="scr-trends">
+      <div class="page-head">
+        <div><h2>Trend Radar</h2><div class="sub">Abhi kya trend kar raha hai — India + US/UK · <span class="mono" id="trendMeta" style="font-size:11.5px"></span></div></div>
+        <button class="btn btn-blue btn-sm" onclick="loadTrends(true)">↻ Refresh</button>
+      </div>
+      <div class="priv-note"><span>📡</span><span><b>Signal types:</b> Google Trends = search interest (platform engagement nahi) · YouTube = trending page · Instagram/X public live trends nahi dete — unke cards manual hain. Angles + structures AI suggestions hain (1 credit), measured data nahi.</span></div>
+      <div id="trendGrid"></div>
+    </section>
+
+    <!-- INSTAGRAM -->
+    <section class="screen" id="scr-instagram">
+      <div class="page-head">
+        <div><h2>My Instagram</h2><div class="sub">Official Instagram API · read-only · real metrics from Instagram, genre auto-classified from captions</div></div>
+        <button class="btn btn-blue btn-sm" onclick="igSync()">↻ Sync posts</button>
+      </div>
+      <div id="igBody"></div>
+    </section>
+
+    <!-- DEALS -->
+    <section class="screen" id="scr-deals">
+      <div class="page-head">
+        <div><h2>Deal Desk</h2><div class="sub">Fair rates · Scope-locks · Proof-backed pitches</div></div>
+        <span class="chip chip-green" id="dealCountChip">2 active</span>
+      </div>
+      <div class="priv-note"><span>🔒</span><span><b>Privacy:</b> AI features route through your configured Groq, Google Gemini, and NVIDIA NIM keys. Paste only content you're comfortable sharing — redact confidential terms if needed.</span></div>
+      <div class="deal-tabs" id="dealTabs">
+        <button class="on" data-tab="rate">💰 Fair-Rate Calculator</button>
+        <button data-tab="scope">🔒 Brief → Scope-Lock</button>
+        <button data-tab="pitch">📣 Pitch Generator</button>
+        <button data-tab="tracker">🗃️ Deal Tracker</button>
+      </div>
+
+      <div id="dtab-rate">
+        <div class="grid2" style="align-items:start">
+          <div class="card card-p">
+            <div class="slider-row"><label class="lbl" style="margin:0">30-day avg Reel views</label><b class="mono" id="viewsVal">42,000</b></div>
+            <input type="range" id="viewsRange" min="5000" max="200000" step="1000" value="42000" style="margin-bottom:20px">
+            <div class="slider-row"><label class="lbl" style="margin:0">Niche</label><span></span></div>
+            <select class="inp" id="nicheSel" style="margin-bottom:18px">
+              <option>Beauty &amp; Skincare</option>
+              <option>Fashion &amp; Lifestyle</option>
+              <option>Personal Finance &amp; Tech</option>
+              <option>Edutainment / D2C Reviews</option>
+              <option>Food</option>
+            </select>
+            <div class="slider-row"><label class="lbl" style="margin:0">Deliverables</label><span></span></div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:18px">
+              <div><label class="lbl">Reels</label><input class="inp mono" type="number" id="reelsInp" value="1" min="0"></div>
+              <div><label class="lbl">Stories</label><input class="inp mono" type="number" id="storiesInp" value="2" min="0"></div>
+            </div>
+            <label class="lbl">Usage rights &amp; exclusivity</label>
+            <div class="ob-preset" style="margin:0 0 10px" id="usageBtns">
+              <button class="on" data-u="0">Organic only · +0%</button>
+              <button data-u="0.3">Repost 30d · +30%</button>
+              <button data-u="0.6">Paid-ad whitelisting · +60%</button>
+              <button data-u="1.0">Whitelist + 60d exclusivity · +100%</button>
+            </div>
+            <div style="font-size:12px;color:var(--ink2);padding:11px 13px;background:var(--amber-soft);border-radius:10px">⚠️ Brands routinely bundle paid-ad usage into base fees. Whitelisting typically adds <b>50–100%</b> — never give it free.</div>
+          </div>
+          <div>
+            <div class="rate-out" style="margin-top:0">
+              <div class="rate-box"><div class="rb-l">Walk-away</div><div class="rb-v" id="rateLow">—</div><div class="rb-s">Below this, politely decline</div></div>
+              <div class="rate-box hero-rate"><div class="rb-l">Target quote</div><div class="rb-v" id="rateTarget">—</div><div class="rb-s">Lead with this number</div></div>
+              <div class="rate-box"><div class="rb-l">Anchor</div><div class="rb-v" id="rateAnchor">—</div><div class="rb-s">Open negotiation here</div></div>
+            </div>
+            <div class="card card-p" style="margin-top:14px">
+              <div class="lbl">WhatsApp counter-offer · 1 credit</div>
+              <div id="counterOut" style="font-size:13.5px;line-height:1.65;color:var(--ink2);font-style:italic">Hit "Draft counter-offer" — a calm, firm WhatsApp reply in your Hinglish voice, referencing your verified stats.</div>
+              <div style="display:flex;gap:8px;margin-top:14px"><button class="btn btn-primary btn-sm" onclick="genCounter()">✨ Draft counter-offer</button><button class="btn btn-ghost btn-sm" onclick="copyText('counterOut')">Copy</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="dtab-scope" style="display:none">
+        <div class="grid2" style="align-items:start">
+          <div class="card card-p">
+            <label class="lbl">Paste the brand's WhatsApp brief</label>
+            <textarea class="inp" id="briefInp" rows="6" placeholder="e.g. Hi Ananya! Need 1 Reel + 2 stories by Friday for our new serum launch. Budget 8K. Also need Meta ad whitelisting."></textarea>
+            <div style="display:flex;gap:8px;margin-top:12px"><button class="btn btn-primary btn-sm" onclick="parseBrief()">🔍 Parse brief · 1 credit</button><button class="btn btn-ghost btn-sm" onclick="document.getElementById('briefInp').value='Hi Ananya! Loved your niacinamide Reel. Need 1 Reel + 2 stories by next Friday for our vitamin-C serum launch. Budget 8K. Also need Meta ad whitelisting for 60 days.'">Use sample brief</button></div>
+          </div>
+          <div id="scopeOut" style="display:none"></div>
+        </div>
+      </div>
+
+      <div id="dtab-pitch" style="display:none">
+        <div class="grid2" style="align-items:start">
+          <div class="card card-p">
+            <label class="lbl">Target brand</label><input class="inp" id="pitchBrand" placeholder="e.g. Dot &amp; Key" style="margin-bottom:14px">
+            <label class="lbl">Product / campaign angle</label><input class="inp" id="pitchProd" placeholder="e.g. Vitamin C serum for Indian summers">
+            <div style="display:flex;gap:8px;margin-top:14px"><button class="btn btn-primary btn-sm" onclick="genPitch()">✨ Generate pitch · 1 credit</button></div>
+            <div style="font-size:12px;color:var(--ink2);margin-top:14px;padding:11px 13px;background:var(--blue-soft);border-radius:10px">Pitches auto-pull your live Media Kit link + 2 tailored Reel concepts. Indian brand deals overwhelmingly start in DMs — both formats included.</div>
+          </div>
+          <div id="pitchOut" style="display:none"></div>
+        </div>
+      </div>
+
+      <div id="dtab-tracker" style="display:none">
+        <div class="card" style="overflow:hidden"><table id="dealTable"></table></div>
+      </div>
+    </section>
+
+    <!-- KIT -->
+    <section class="screen" id="scr-kit">
+      <div class="page-head">
+        <div><h2>Live Media Kit</h2><div class="sub"><span id="kitSubSlug"></span> · auto-synced with Snap-to-Brain metrics</div></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-ghost btn-sm" onclick="window.open('/kit','_blank')">🔗 View live kit</button><button class="btn btn-ghost btn-sm" onclick="publishKit()">🚀 Publish &amp; copy live link</button>
+          <button class="btn btn-blue btn-sm" onclick="exportKit()">⬇ Export PDF</button>
+        </div>
+      </div>
+      <div class="kit-frame" id="kitFrame">
+        <div class="kit-hero">
+          <div style="display:flex;gap:20px;align-items:center;flex-wrap:wrap;position:relative">
+            <div class="kit-ava" id="kitAva"></div>
+            <div style="flex:1;min-width:220px">
+              <div style="font-family:var(--sans);font-weight:800;font-size:26px;letter-spacing:-.02em" id="kitName"></div>
+              <div style="opacity:.8;font-size:14px;margin-top:3px" id="kitMeta"></div>
+              <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap" id="kitChips">
+                <span class="chip" style="background:rgba(255,255,255,.14);color:#fff">38.4K followers</span>
+                <span class="chip" style="background:rgba(255,255,255,.14);color:#fff">Instagram Reels</span>
+                <span class="chip chip-green" style="background:rgba(15,157,88,.25);color:#B7F5D4">✓ ASCI-ready</span>
+              </div>
+            </div>
+            <div style="text-align:right;position:relative">
+              <div class="mono" style="font-size:26px;font-weight:700" id="kitViews">42.1K</div>
+              <div style="font-size:11.5px;opacity:.7">avg views · 30-day</div>
+              <div style="font-size:10.5px;opacity:.55;margin-top:4px">Screenshot-verified · updated 2 days ago</div>
+            </div>
+          </div>
+        </div>
+        <div class="kit-stats" id="kitStats"></div>
+        <div style="padding:26px 30px;display:grid;grid-template-columns:1.2fr .8fr;gap:26px" id="kitBody">
+          <div>
+            <div class="sec-h" style="margin-top:0">About · <button class="linkish" onclick="editKitAbout()">✏️ Edit</button></div>
+            <p style="font-size:14.5px;line-height:1.7;color:var(--ink2)" id="kitAbout"></p><div id="kitAboutEdit"></div>
+            <div class="sec-h">Top performing Reels</div>
+            <div id="kitTop"></div>
+          </div>
+          <div>
+            <div class="sec-h" style="margin-top:0">Rate card</div>
+            <div id="kitRates"></div>
+            <div class="sec-h">Collaboration</div>
+            <div class="card card-p" style="box-shadow:none;background:var(--bg)">
+              <div style="font-size:13px;line-height:1.8;color:var(--ink2)" id="kitCollab"></div>
+            </div>
+          </div>
+        </div>
+        <div style="padding:12px 30px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--ink3)">
+          <span id="kitWm">Verified Media Kit · Built with <b>BrandPilot AI</b> ✦</span><span class="mono" id="kitFootSlug"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- PIPELINE -->
+    <section class="screen" id="scr-pipeline">
+      <div class="page-head">
+        <div><h2>Pipeline</h2><div class="sub">Idea → Scripted → Filmed → Live → Paid · click a card to view or manage</div></div>
+        <button class="btn btn-blue btn-sm" onclick="go('studio');newScript()">+ New Idea</button>
+      </div>
+      <div class="kanban" id="kanban"></div>
+    </section>
+
+  </main>
+
+  <aside class="rail" id="rail"></aside>
+
+  <nav class="dock">
+    <button onclick="go('brain');simulateSnap()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="4"/></svg>Snap</button>
+    <button onclick="go('studio');newScript()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>Script</button>
+    <button onclick="go('deals')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 12h8M12 8v8"/><circle cx="12" cy="12" r="9"/></svg>Rates</button>
+    <button onclick="go('trends')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2"/><path d="M12 2a10 10 0 019.54 7M12 2a10 10 0 00-9.54 7M12 22a10 10 0 009.54-7M12 22a10 10 0 01-9.54-7"/></svg>Trends</button>
+    <button onclick="go('instagram')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r="1"/></svg>Insta</button>
+  </nav>
+</div>
+
+<div class="overlay" id="loginOv">
+  <div class="modal" style="max-width:440px">
+    <div class="modal-h">
+      <h3 id="authTitle">🔐 Sign in to BrandPilot AI</h3>
+      <button class="x" onclick="$('loginOv').classList.remove('on')">✕</button>
+    </div>
+    <div class="modal-b">
+      <div class="deal-tabs" id="authTabs" style="margin-bottom:16px">
+        <button class="on" data-auth="login" onclick="switchAuthMode('login')">Sign In</button>
+        <button data-auth="register" onclick="switchAuthMode('register')">Create Account</button>
+      </div>
+      <div id="authNameWrap" style="display:none;margin-bottom:12px">
+        <label class="lbl">Full Name</label>
+        <input class="inp" id="authNameInp" placeholder="e.g. Ananya Deshmukh" autocomplete="name">
+      </div>
+      <div style="margin-bottom:12px">
+        <label class="lbl">Email Address</label>
+        <input class="inp" id="emailInp" type="email" placeholder="you@domain.com" autocomplete="email">
+      </div>
+      <div>
+        <label class="lbl">Password</label>
+        <input class="inp" id="passInp" type="password" placeholder="Minimum 6 characters" autocomplete="current-password">
+      </div>
+      <div id="loginErr" style="color:var(--red);font-size:12.5px;margin-top:10px"></div>
+    </div>
+    <div class="modal-f">
+      <button class="btn btn-primary btn-sm" id="authSubmitBtn" style="width:100%;justify-content:center" onclick="submitAuth()">Sign In →</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="onboarding">
+  <div class="modal">
+    <div class="modal-h"><h3>Welcome to BrandPilot AI 👋</h3><span class="chip chip-blue">3-min setup</span></div>
+    <div class="modal-b">
+      <div class="ob-step on" data-step="1">
+        <h4 style="font-size:16px;margin-bottom:4px">Step 1 — Identity &amp; language mix</h4>
+        <p style="font-size:13px;color:var(--ink2);margin-bottom:18px">Yeh details aapki Voice DNA, Media Kit aur Rate Card banayengi.</p>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <div><label class="lbl">Your name</label><input class="inp" id="obName" placeholder="e.g. Ananya Deshmukh"></div>
+          <div><label class="lbl">Instagram handle</label><input class="inp mono" id="obHandle" placeholder="@yourname"></div>
+          <div><label class="lbl">Platform focus</label><select class="inp" id="obPlatform"><option>Instagram Reels</option><option>YouTube Shorts</option><option>Both</option></select></div>
+          <div><label class="lbl">Vertical</label><select class="inp" id="obVertical"><option>Beauty &amp; Skincare</option><option>Fashion &amp; Lifestyle</option><option>Personal Finance &amp; Tech</option><option>Edutainment / D2C Reviews</option><option>Food</option></select></div>
+          <div><label class="lbl">City</label><input class="inp" id="obCity" placeholder="e.g. Pune"></div>
+          <div><label class="lbl">Followers</label><input class="inp mono" type="number" id="obFollowers" placeholder="e.g. 38400"></div>
+        </div>
+        <label class="lbl" style="margin-top:16px">30-day avg Reel views (approx)</label>
+        <input class="inp mono" type="number" id="obViews" placeholder="e.g. 42000">
+        <label class="lbl" style="margin-top:16px">Spoken language mix — <b class="mono" id="mixVal">65% Roman Hinglish</b></label>
+        <div class="lang-slider"><span style="font-size:12px">English</span><input type="range" id="mixRange" min="0" max="100" value="65" style="flex:1"><span class="dev" style="font-size:12px">हिंग्लिश</span></div>
+      </div>
+      <div class="ob-step" data-step="2">
+        <h4 style="font-size:16px;margin-bottom:4px">Step 2 — Voice &amp; contact</h4>
+        <p style="font-size:13px;color:var(--ink2);margin-bottom:18px">Paste 1–2 past captions — AI aapki exact style copy karega. Collab email Media Kit pe dikhega.</p>
+        <textarea class="inp" id="obCaptions" rows="4" placeholder="Paste a past caption or script… e.g. 'sach mein, yeh serum ne meri skin bacha li. no bakwaas, seedhi baat —'"></textarea>
+        <div class="ob-preset" id="obVoicePresets"><button class="on">💬 Friendly educator</button><button>🔥 Contrarian hot-takes</button><button>📚 Calm explainer</button><button>😄 Meme-native</button></div>
+        <label class="lbl" style="margin-top:16px">Collab email (for Media Kit)</label>
+        <input class="inp mono" id="obEmail" placeholder="you@gmail.com">
+      </div>
+      <div class="ob-step" data-step="3">
+        <h4 style="font-size:16px;margin-bottom:4px">Step 3 — Your instant "aha!" ✨</h4>
+        <p style="font-size:13px;color:var(--ink2);margin-bottom:18px">Continue dabate hi BrandPilot AI aapke DNA se generate karega:</p>
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <div class="rail-card" style="background:var(--blue-soft);border-color:var(--blue)"><div class="rc-t">📇 Live Media Kit — public link, auto-synced with your verified stats</div><div class="rc-m">Fair-rate range pre-calculated from your niche + views</div></div>
+          <div class="rail-card"><div class="rc-t">💡 4 high-hook Reel ideas in YOUR voice</div><div class="rc-m">Generated by AI from your niche + language mix</div></div>
+          <div class="rail-card"><div class="rc-t">🧠 Creator Brain — ready for your first Insights screenshot</div><div class="rc-m">Patterns nikalna shuru karega pehle snap se</div></div>
+        </div>
+      </div>
+      <div class="dots"><i class="on"></i><i></i><i></i></div>
+    </div>
+    <div class="modal-f">
+      <button class="btn btn-ghost btn-sm" id="obBack" style="visibility:hidden" onclick="obStep(-1)">Back</button>
+      <button class="btn btn-primary btn-sm" id="obNext" onclick="obStep(1)">Continue →</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="cmdkOv">
+  <div class="modal">
+    <div class="modal-b">
+      <input class="inp" id="cmdkInp" placeholder="Type a command…" style="box-shadow:none;font-size:15px;padding:12px 14px;border:none">
+      <div class="cmdk-list" id="cmdkList"></div>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="modalOv">
+  <div class="modal wide" id="modalBox">
+    <div class="modal-h"><h3 id="modalTitle"></h3><button class="x" onclick="closeModal()">✕</button></div>
+    <div class="modal-b" id="modalBody"></div>
+    <div class="modal-f" id="modalFoot"></div>
+  </div>
+</div>
+
+<div id="toasts"></div>
+
+<script>
+/* ================= BrandPilot AI MVP — real frontend ================= */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const inr = n => '₹' + Math.round(n).toLocaleString('en-IN');
+const escA = x => esc(x).replace(/"/g, '&quot;');
+const score10 = v => { const n = Math.round(+v || 0); return n > 10 ? Math.min(10, Math.round(n / 10)) : n; };
+
+let S = null;
+const API = {
+  token: localStorage.getItem('bp_token') || '',
+  async call(path, opts = {}) {
+    const r = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', ...(this.token ? { Authorization: 'Bearer ' + this.token } : {}) } });
+    if (r.status === 401) { showLogin(); throw new Error('unauthorized'); }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || ('error ' + r.status));
+    return j;
+  }
+};
+async function save() {
+  const r = await API.call('/api/state', { method: 'PUT', body: JSON.stringify(S) });
+  showStorageState(r && r.storage);
+}
+function showStorageState(mode) {
+  let b = document.getElementById('storageWarn');
+  if (mode === 'degraded') {
+    if (!b) {
+      b = document.createElement('div');
+      b.id = 'storageWarn';
+      b.style.cssText = 'position:fixed;bottom:' + (window.matchMedia('(max-width:860px)').matches ? '84px' : '18px') + ';left:50%;transform:translateX(-50%);background:#8a1c1c;color:#fff;padding:10px 18px;border-radius:10px;font-size:13px;z-index:9999;pointer-events:none;box-shadow:0 4px 20px rgba(0,0,0,.35);max-width:min(92vw,520px);text-align:center';
+      b.textContent = '\u26a0 Server save is temporarily unavailable \u2014 your latest changes may not persist. Screenshot kar lo important kaam.';
+      document.body.appendChild(b);
+    }
+  } else if (b) { b.remove(); }
+}
+async function ai(action, payload) {
+  if ((S.creditsUsed || 0) >= (S.creditsTotal || 200)) throw new Error('AI credits khatam ho gaye. Reading, exports aur links hamesha free hain.');
+  const r = await API.call('/api/ai', { method: 'POST', body: JSON.stringify({ action, payload }) });
+  return r.result;
+}
+const spin = t => `<span style="color:var(--ink2)"><span class="spin"></span>${t}</span>`;
+const errRetry = (fn, msg) => `<span style="color:var(--red);font-size:13px">AI error: ${esc(msg)}</span> <button class="btn btn-ghost btn-sm" style="margin-left:8px" onclick="${fn}()">↻ Retry</button>`;
+
+/* ================= AUTH ================= */
+let authMode = 'login';
+function switchAuthMode(mode) {
+  authMode = mode === 'register' ? 'register' : 'login';
+  document.querySelectorAll('#authTabs button').forEach(b => b.classList.toggle('on', b.dataset.auth === authMode));
+  $('authTitle').textContent = authMode === 'register' ? '✨ Create your BrandPilot AI account' : '🔐 Sign in to BrandPilot AI';
+  $('authNameWrap').style.display = authMode === 'register' ? 'block' : 'none';
+  $('authSubmitBtn').textContent = authMode === 'register' ? 'Create Account →' : 'Sign In →';
+  $('passInp').setAttribute('autocomplete', authMode === 'register' ? 'new-password' : 'current-password');
+  $('loginErr').textContent = '';
+}
+function showLogin(mode) {
+  if (mode) switchAuthMode(mode);
+  $('loginOv').classList.add('on');
+  setTimeout(() => (authMode === 'register' ? $('authNameInp') : $('emailInp')).focus(), 80);
+}
+async function submitAuth() {
+  const email = $('emailInp').value.trim();
+  const password = $('passInp').value;
+  const name = $('authNameInp').value.trim();
+  $('loginErr').textContent = '';
+  const endpoint = authMode === 'register' ? '/api/register' : '/api/login';
+  const payload = authMode === 'register' ? { name, email, password } : { email, password };
+  $('authSubmitBtn').disabled = true;
+  try {
+    const r = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { $('loginErr').textContent = j.error || 'Authentication failed'; return; }
+    API.token = j.token; localStorage.setItem('bp_token', j.token);
+    $('loginOv').classList.remove('on'); $('passInp').value = '';
+    enterApp();
+  } catch (e) { $('loginErr').textContent = 'Network error — try again.'; }
+  finally { $('authSubmitBtn').disabled = false; }
+}
+function logout() { localStorage.removeItem('bp_token'); API.token = ''; location.reload(); }
+
+/* ================= NAV ================= */
+function go(scr) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('on'));
+  $('scr-' + scr).classList.add('on');
+  document.querySelectorAll('#mainNav button').forEach(b => b.classList.toggle('on', b.dataset.screen === scr));
+  $('app').classList.toggle('video-mode', scr === 'video');
+  renderRail(scr);
+  $('canvas').scrollTop = 0;
+  if (scr === 'video') {
+    const fr = $('videoStudioFrame');
+    if (fr && !fr.getAttribute('src')) fr.setAttribute('src', '/studio?embed=1');
+  }
+  if (scr === 'pipeline') renderKanban();
+  if (scr === 'deals') renderDeals();
+  if (scr === 'brain') { renderRules(); renderLedger(); }
+  if (scr === 'kit') renderKit();
+  if (scr === 'today') initToday();
+  if (scr === 'trends') loadTrends();
+  if (scr === 'instagram') loadInstagram();
+}
+function sendToVideoStudio(payload) {
+  localStorage.setItem('kalaos_video_handoff', JSON.stringify(payload));
+  const badge = $('videoHandoffBadge');
+  if (badge) { badge.style.display = 'inline'; setTimeout(() => { badge.style.display = 'none'; }, 5000); }
+  go('video');
+  const fr = $('videoStudioFrame');
+  if (fr && fr.contentWindow) {
+    try { fr.contentWindow.postMessage({ type: 'kalaos_handoff', payload }, '*'); } catch {}
+  }
+  toast('Script sent to AI Director Video Studio 🎬');
+}
+function sendCurrentScriptToVideo() {
+  if (!currentScript || !currentScript.script) { toast('Pehle script generate karo'); return; }
+  if ($('scriptOut').getAttribute('contenteditable') === 'true') syncScriptFromDOM();
+  const sc = currentScript.script;
+  const spoken = [sc.hook, sc.body, sc.cta].filter(Boolean).join('\n\n');
+  const lang = (S.creator?.hinglish ?? 65) >= 35 ? 'hinglish' : 'english-in';
+  const plat = (S.creator?.platform || '').toLowerCase().includes('youtube') ? 'youtube_shorts' : 'instagram_reels';
+  const dur = currentScript.dur <= 20 ? '15' : (currentScript.dur <= 36 ? '30' : (currentScript.dur <= 52 ? '45' : '60'));
+  sendToVideoStudio({
+    title: currentScript.t,
+    brief: spoken,
+    audience: `${S.creator?.niche || 'Indian'} audience (${S.creator?.city || 'India'})`,
+    language: lang,
+    platform: plat,
+    length: dur,
+    skill_id: 'creator_editing_os',
+    caption_style: 'stack',
+    scriptIndex: currentScript._idx ?? null,
+  });
+}
+async function enterApp(scr) {
+  if (!API.token) { showLogin(); return; }
+  try { S = await API.call('/api/state'); showStorageState(S && S._storage); delete S._storage; } catch (e) { return; }
+  $('landing').style.display = 'none'; $('app').classList.add('on');
+  document.querySelector('.grain').style.display = 'none';
+  if (!S.onboarded) {
+    if (S.creator?.name && !$('obName').value) $('obName').value = S.creator.name;
+    if (S.creator?.email && !$('obEmail').value) $('obEmail').value = S.creator.email;
+    $('onboarding').classList.add('on');
+  }
+  refreshAll();
+  if (scr) go(scr);
+}
+function refreshAll() {
+  initToday(); renderIdeas(); renderRules(); renderLedger(); renderKit(); calcRate(); renderRail('today'); renderCredits(); renderVoiceDNA();
+}
+function renderCredits() {
+  const left = Math.max(0, S.creditsTotal - S.creditsUsed);
+  $('creditNum').textContent = left + ' / ' + S.creditsTotal;
+  $('creditBar').style.width = Math.round(left / S.creditsTotal * 100) + '%';
+}
+async function spendCredit() {
+  S.creditsUsed = Math.min(S.creditsTotal || 200, (S.creditsUsed || 0) + 1);
+  renderCredits(); save().catch(() => {});
+}
+
+/* ================= ONBOARDING ================= */
+let obCur = 1;
+let obVoice = 'Friendly educator';
+function obStep(d) {
+  obCur += d;
+  if (obCur === 2 && !$('obName').value.trim()) { obCur = 1; toast('Apna naam toh batao 🙂'); return; }
+  if (obCur === 2 && !$('obHandle').value.trim()) { obCur = 1; toast('Instagram handle chahiye'); return; }
+  document.querySelectorAll('.ob-step').forEach(s => s.classList.toggle('on', +s.dataset.step === obCur));
+  document.querySelectorAll('.dots i').forEach((dot, i) => dot.classList.toggle('on', i < obCur));
+  $('obBack').style.visibility = obCur > 1 ? 'visible' : 'hidden';
+  $('obNext').textContent = obCur === 3 ? 'Build my Creator Brain 🧠' : 'Continue →';
+  if (obCur > 3) finishOnboarding();
+}
+async function finishOnboarding() {
+  obCur = 3;
+  S.creator = {
+    name: $('obName').value.trim(), handle: $('obHandle').value.trim().replace(/^@/, ''),
+    platform: $('obPlatform').value, niche: $('obVertical').value, city: $('obCity').value,
+    followers: +$('obFollowers').value || 0, avgViews: +$('obViews').value || 0,
+    hinglish: +$('mixRange').value, wpm: 145, slang: $('obCaptions').value.trim().slice(0, 400),
+    banlist: 'textbook Hindi, corporate speak', email: $('obEmail').value.trim(), voice: obVoice
+  };
+  S.onboarded = true;
+  $('obNext').textContent = 'Building…';
+  try {
+    await save();
+    await genIdeas(true);
+    $('onboarding').classList.remove('on');
+    refreshAll();
+    toast('Creator Brain initialized — welcome aboard, ' + esc(S.creator.name.split(' ')[0]) + ' 🧠');
+  } catch (e) { toast('Error: ' + e.message); $('onboarding').classList.remove('on'); refreshAll(); }
+}
+document.querySelectorAll('#obVoicePresets button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#obVoicePresets button').forEach(x => x.classList.remove('on'));
+  b.classList.add('on'); obVoice = b.textContent.replace(/^[^\s]+\s/, '');
+});
+$('mixRange').addEventListener('input', e => $('mixVal').textContent = e.target.value + '% Roman Hinglish');
+
+/* ================= TODAY ================= */
+function renderFlow() {
+  const el = $('flowSteps'); if (!el || !S) return;
+  const hasIdeas = (S.ideas || []).length > 0;
+  const hasDraft = S.scripts.length > 0;
+  const hasLive = S.scripts.some(x => x.stage === 'live' || x.stage === 'paid');
+  const hasMetrics = S.scripts.some(x => x.metrics);
+  const steps = [
+    ['💡', 'Idea pick karo', hasIdeas ? S.ideas.length + ' ready in Brain' : 'generate 4 fresh', hasIdeas, "go('studio')"],
+    ['✍️', 'Script draft karo', hasDraft ? S.scripts.length + ' in pipeline' : 'Voice DNA se likho', hasDraft, "go('studio')"],
+    ['🔴', 'Reel live karo', hasLive ? 'live hai — nice' : 'post + mark live', hasLive, "go('pipeline')"],
+    ['📸', 'Insights snap karo', hasMetrics ? 'Brain learning ✓' : '48h baad screenshot', hasMetrics, "go('brain')"],
+    ['💰', 'Rate check karo', 'brand reply se pehle', false, "go('deals')"]
+  ];
+  el.innerHTML = steps.map(([i, t, sub, done, act]) => `<div class="fstep${done ? ' done' : ''}" onclick="${act}">
+    ${done ? '<span class="fs-check">✓</span>' : ''}<div class="fs-i">${i}</div><div class="fs-t">${t}</div><div class="fs-s">${sub}</div></div>`).join('');
+}
+function initToday() {
+  renderFlow();
+  const h = new Date().getHours();
+  const name = S.creator.name ? S.creator.name.split(' ')[0] : 'Creator';
+  $('todayGreet').textContent = (h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening') + ', ' + esc(name);
+  $('todayDate').textContent = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
+  const needsSnap = S.scripts.filter(s => s.stage === 'live' && !s.metrics).length;
+  const ideas = S.ideas && S.ideas.length;
+  $('bannerT').textContent = needsSnap ? `${needsSnap} live Reel${needsSnap > 1 ? 's' : ''} waiting for Insights` : (ideas ? `Brain has ${S.ideas.length} fresh ideas in your voice` : 'Generate your first script');
+  $('bannerS').textContent = needsSnap ? 'Snap-to-Brain updates your verified stats + media kit' : (ideas ? 'Top pick: "' + (S.ideas[0]?.t || '') + '"' : 'Script Studio mein topic daalo — AI likhega aapki voice mein');
+  $('bannerBtn').textContent = needsSnap ? 'Snap Insights →' : 'Open Script Studio →';
+  $('weekStrip').innerHTML = S.scripts.filter(s => s.stage !== 'paid').slice(0, 3).map(s => `<div class="mini-card" onclick="go('pipeline')">
+    <div class="mc-t">"${esc(s.t.slice(0, 42))}"</div><div class="mc-m">${esc(s.stage)}${s.score ? ' · hook ' + s.score : ''}</div></div>`).join('') || '<div class="mini-card"><div class="mc-t">No scripts yet</div><div class="mc-m">Studio se shuru karo →</div></div>';
+  $('dealPulse').innerHTML = S.deals.map(d => `<div class="mini-card" onclick="go('deals')">
+    <div class="mc-t">${esc(d.brand)}</div><div class="mc-m">${esc(d.status)}${d.agreed ? ' · ₹' + d.agreed.toLocaleString('en-IN') : ''}</div></div>`).join('') || '<div class="mini-card"><div class="mc-t">No deals yet</div><div class="mc-m">Deal Desk se first pitch banao →</div></div>';
+  $('brainWhisper').innerHTML = S.rules.length ? S.rules[0].t : 'Pehla Insights screenshot snap karo — Brain aapke real numbers se patterns nikalega.';
+  const n = S.scripts.filter(s => s.metrics).length;
+  $('brainWhisperMeta').textContent = n ? `From your last ${n} screenshot-verified Reel${n > 1 ? 's' : ''}` : 'Creator Brain waiting for first screenshot';
+}
+function bannerAction() {
+  const needsSnap = S.scripts.filter(s => s.stage === 'live' && !s.metrics).length;
+  if (needsSnap) { go('brain'); setTimeout(() => $('snapFile').click(), 300); }
+  else { go('studio'); $('topicInp').focus(); }
+}
+
+/* ================= SCRIPT STUDIO ================= */
+function renderIdeas() {
+  const list = S.ideas || [];
+  $('ideaList').innerHTML = list.map((i, x) => `<div class="idea" id="idea${x}" onclick="pickIdea(${x})">
+    <div class="i-t">"${esc(i.t)}"</div><div class="i-m">${esc(i.arch)}${i.why ? ' · ' + esc(i.why) : ''}</div></div>`).join('') ||
+    `<div style="padding:14px;font-size:13px;color:var(--ink2)">Brain ideas yahan aayenge. <a href="#" onclick="genIdeas();return false" style="color:var(--blue)">Generate now →</a></div>`;
+}
+async function genIdeas(silent) {
+  if (!S.creator.name) return;
+  try {
+    const r = await ai('ideas', { dna: S.creator, rules: S.rules });
+    S.ideas = (r.ideas || []).slice(0, 4); renderIdeas(); save().catch(() => {});
+    if (!silent) toast('Brain ideas refreshed ✨');
+  } catch (e) {
+    if (!silent) toast('AI error: ' + e.message);
+    if (!S.ideas || !S.ideas.length) $('ideaList').innerHTML = `<div style="padding:14px;font-size:13px;color:var(--ink2)">Ideas load nahi hue — <a href="#" onclick="genIdeas();return false" style="color:var(--blue)">retry →</a></div>`;
+  }
+}
+function pickIdea(x) {
+  document.querySelectorAll('.idea').forEach(el => el.classList.remove('on'));
+  const el = $('idea' + x); if (el) el.classList.add('on');
+  $('topicInp').value = S.ideas[x].t;
+}
+function newScript() {
+  $('topicInp').value = ''; $('topicInp').focus();
+  $('scriptOut').innerHTML = '<span style="color:var(--ink3)">Topic likho aur Generate dabao — script aapki Hinglish voice mein aayegi.</span>';
+  $('scriptOut').setAttribute('contenteditable', 'false'); $('editScriptBtn').textContent = '✏️ Edit';
+  $('scriptActions').style.display = 'none'; $('hookPanel').style.display = 'none'; $('repurpPanel').style.display = 'none';
+  currentScript = null;
+}
+let currentScript = null;
+function scriptText(sc) { return `HOOK (0-3s): ${sc.hook}\n\nBODY: ${sc.body}\n\nCTA: ${sc.cta}\n\nCAPTION: ${sc.caption}\n\nHASHTAGS: ${(sc.hashtags || []).join(' ')}`; }
+async function genScript() {
+  const topic = $('topicInp').value.trim();
+  if (!topic) { toast('Topic likho pehle'); return; }
+  $('scriptActions').style.display = 'none';
+  $('scriptOut').innerHTML = spin('Script likhi jaa rahi hai — Voice DNA apply ho rahi hai…');
+  try {
+    const r = await ai('script', { dna: S.creator, topic, archetype: $('archInp').value, tag: $('tagInp').value, rules: S.rules });
+    currentScript = { t: topic, arch: $('archInp').value, tag: $('tagInp').value, script: r, score: score10(r.hookScore), dur: Math.round((r.estWords || 90) / 2.4) };
+    typeOut(scriptText(r), () => { $('scriptActions').style.display = 'flex'; updateScriptMeta(); });
+    spendCredit();
+  } catch (e) { $('scriptOut').innerHTML = errRetry('genScript', e.message); }
+}
+function typeOut(text, done) {
+  const el = $('scriptOut'); el.innerHTML = '';
+  const cur = '<span class="script-cursor"></span>';
+  let i = 0;
+  const step = () => { i = Math.min(text.length, i + 3); el.innerHTML = esc(text.slice(0, i)).replace(/\n/g, '<br>') + (i < text.length ? cur : ''); if (i < text.length) setTimeout(step, 8); else if (done) done(); };
+  step();
+}
+function copyScriptOut() { navigator.clipboard?.writeText($('scriptOut').innerText).then(() => toast('Script copied 📋')); }
+function toggleEditScript() {
+  const el = $('scriptOut');
+  const on = el.getAttribute('contenteditable') === 'true';
+  el.setAttribute('contenteditable', on ? 'false' : 'true');
+  $('editScriptBtn').textContent = on ? '✏️ Edit' : '✓ Done editing';
+  if (on) { syncScriptFromDOM(); updateScriptMeta(); toast('Edits saved to current script'); }
+  else el.focus();
+}
+function syncScriptFromDOM() {
+  if (!currentScript) return;
+  const txt = $('scriptOut').innerText;
+  const grab = (label, next) => { const m = txt.match(new RegExp(label + '\\s*([\\s\\S]*?)' + next)); return m ? m[1].trim() : null; };
+  const hook = grab('HOOK \\(0-3s\\):', '\\n\\nBODY:'), body = grab('BODY:', '\\n\\nCTA:'), cta = grab('CTA:', '\\n\\nCAPTION:'), cap = grab('CAPTION:', '\\n\\nHASHTAGS:');
+  if (hook) currentScript.script.hook = hook; if (body) currentScript.script.body = body;
+  if (cta) currentScript.script.cta = cta; if (cap) currentScript.script.caption = cap;
+  const ht = txt.match(/HASHTAGS:\s*([\s\S]*)$/); if (ht) currentScript.script.hashtags = ht[1].trim().split(/\s+/).filter(Boolean);
+}
+function updateScriptMeta() {
+  if (!currentScript) return;
+  const words = scriptText(currentScript.script).split(/\s+/).length;
+  const secs = Math.round(words / 2.4);
+  $('scriptMeta').textContent = words + ' words · ~' + secs + 's' + (currentScript.score ? ' · hook ' + score10(currentScript.score) + '/10' : '');
+}
+async function hookSurgeon() {
+  const topic = $('topicInp').value.trim();
+  const hook = currentScript?.script?.hook || topic;
+  if (!hook) { toast('Pehle script generate karo ya topic likho'); return; }
+  $('hookPanel').style.display = 'block';
+  $('hookPanel').innerHTML = spin('Hook audit chal raha hai…');
+  try {
+    const r = await ai('hook', { dna: S.creator, topic: topic || hook, hook, rules: S.rules });
+    $('hookPanel').innerHTML = `<div style="display:flex;gap:14px;align-items:center;margin-bottom:12px">
+      <div class="score-ring" style="--p:${(r.score || 0) * 10}"><b>${r.score ?? '—'}</b></div>
+      <div><div style="font-weight:700;font-size:14px">Hook score / 10</div>
+      <div style="font-size:12.5px;color:var(--ink2);margin-top:3px">${(r.issues || []).map(esc).join(' · ') || 'Solid hook'}</div></div></div>
+      ${(r.alternates || []).map((a, ai2) => `<div class="hook-alt" style="cursor:pointer" onclick="useAltHook(${ai2})" title="Click to use this hook"><div class="ha-t">"${esc(a.hook)}"</div><div class="ha-m">${esc(a.archetype)} · click to use →</div></div>`).join('')}`;
+    window._hookAlts = r.alternates || [];
+    spendCredit();
+  } catch (e) { $('hookPanel').innerHTML = errRetry('hookSurgeon', e.message); }
+}
+async function runShield() {
+  const text = currentScript ? scriptText(currentScript.script) : $('topicInp').value.trim();
+  if (!text) { toast('Pehle script generate karo'); return; }
+  openModal('🛡️ Pre-Flight Shield', spin('ASCI / CCPA / SEBI checks chal rahe hain…'), '');
+  try {
+    const dur = currentScript?.dur || 40, tag = $('tagInp').value;
+    const r = await ai('shield', { script: text, tag, niche: S.creator.niche, duration: dur });
+    const lvl = { red: 'chip-red', amber: 'chip-amber', green: 'chip-green' };
+    openModal('🛡️ Pre-Flight Shield', `
+      <div style="display:flex;gap:12px;align-items:center;margin-bottom:16px">
+        <span class="chip ${lvl[(r.risk || 'green').toLowerCase()]}" style="font-size:12px">${esc(r.risk || 'GREEN')} RISK</span>
+        <span style="font-size:12.5px;color:var(--ink2)">Required disclosure overlay: <b class="mono">${r.requiredOverlaySec ?? (dur <= 15 ? 3 : Math.ceil(dur / 3))}s</b> · tag: ${esc(tag)}</span>
+      </div>
+      ${(r.flags || []).map(f => `<div class="rail-card" style="border-left:4px solid var(--${f.ok ? 'green' : (f.level === 'red' ? 'red' : 'amber')});margin-bottom:8px">
+        <div class="rc-t">${f.ok ? '✓ ' : '⚠️ '}${esc(f.issue)}</div>${f.fix ? `<div class="rc-m">Fix: ${esc(f.fix)}</div>` : ''}</div>`).join('')}
+      ${r.suggestedDisclosure ? `<div class="rail-card" style="background:var(--blue-soft);border-color:var(--blue)"><div class="rc-t">Suggested disclosure</div><div class="rc-m">${esc(r.suggestedDisclosure)}</div></div>` : ''}
+      <div style="font-size:11px;color:var(--ink3);margin-top:12px">${esc(r.disclaimer || 'Compliance assistant, not legal advice.')}</div>`,
+      `<button class="btn btn-ghost btn-sm" onclick="copyText('modalBody')">Copy report</button>
+       <button class="btn btn-blue btn-sm" onclick="closeModal();toast('Disclosure note script ke saath save kar diya')">Done</button>`);
+    spendCredit();
+  } catch (e) { openModal('🛡️ Pre-Flight Shield', errRetry('runShield', e.message), ''); }
+}
+async function openRepurpose() {
+  const text = currentScript ? scriptText(currentScript.script) : $('topicInp').value.trim();
+  if (!text) { toast('Pehle script generate karo'); return; }
+  $('repurpPanel').style.display = 'block';
+  $('repurpPanel').innerHTML = spin('4 formats mein convert ho raha hai…');
+  try {
+    const r = await ai('repurpose', { text, dna: S.creator });
+    const block = (label, body) => `<div class="rail-card" style="margin-bottom:10px"><div class="rc-t">${label}</div>
+      <div class="rc-m" style="white-space:pre-wrap;font-size:12.5px;line-height:1.6">${esc(body)}</div>
+      <button class="btn btn-ghost btn-sm" style="margin-top:8px" onclick="navigator.clipboard?.writeText(this.previousElementSibling.innerText).then(()=>toast('Copied'))">Copy</button></div>`;
+    $('repurpPanel').innerHTML = block('📺 YouTube Community post', r.youtube || '') + block('💼 LinkedIn post', r.linkedin || '') +
+      block('𝕏 Thread', (r.x || []).join('\n\n')) + block('📸 IG caption', r.igCaption || '');
+    spendCredit();
+  } catch (e) { $('repurpPanel').innerHTML = errRetry('openRepurpose', e.message); }
+}
+function useAltHook(i) {
+  const a = (window._hookAlts || [])[i]; if (!a || !currentScript) { toast('Pehle script generate karo'); return; }
+  currentScript.script.hook = a.hook; currentScript.arch = a.archetype || currentScript.arch;
+  typeOut(scriptText(currentScript.script), () => updateScriptMeta());
+  toast('Hook swapped ✓');
+}
+function saveDraft() {
+  if (!currentScript) { toast('Pehle script generate karo'); return; }
+  if ($('scriptOut').getAttribute('contenteditable') === 'true') syncScriptFromDOM();
+  if (currentScript._idx != null && S.scripts[currentScript._idx]) {
+    Object.assign(S.scripts[currentScript._idx], { t: currentScript.t, arch: currentScript.arch, tag: currentScript.tag, score: currentScript.score, dur: currentScript.dur, script: currentScript.script });
+    toast('Draft updated 💾');
+  } else {
+    S.scripts.unshift({ t: currentScript.t, stage: 'scripted', arch: currentScript.arch, tag: currentScript.tag, score: currentScript.score, dur: currentScript.dur, script: currentScript.script, metrics: null, postedAt: new Date().toISOString().slice(0, 10) });
+    currentScript._idx = 0;
+    toast('Draft saved 💾 · Pipeline mein Scripted stage pe hai');
+  }
+  save().catch(() => {}); initToday(); renderLedger();
+}
+function markPublished() {
+  if (!currentScript) { toast('Pehle script generate karo'); return; }
+  if ($('scriptOut').getAttribute('contenteditable') === 'true') syncScriptFromDOM();
+  if (currentScript._marked) { toast('Ye script already Live marked hai'); return; }
+  if (currentScript._idx != null && S.scripts[currentScript._idx]) {
+    S.scripts[currentScript._idx].stage = 'live';
+    S.scripts[currentScript._idx].postedAt = new Date().toISOString().slice(0, 10);
+  } else {
+    S.scripts.unshift({ t: currentScript.t, stage: 'live', arch: currentScript.arch, tag: currentScript.tag, score: currentScript.score, dur: currentScript.dur, script: currentScript.script, metrics: null, postedAt: new Date().toISOString().slice(0, 10) });
+    currentScript._idx = 0;
+  }
+  currentScript._marked = true;
+  save().catch(() => {});
+  toast('Marked Live 🔴 · 48h baad Insights snap karna — Brain update hoga');
+  initToday(); renderLedger();
+}
+
+/* ================= CREATOR BRAIN ================= */
+function renderVoiceDNA() {
+  if (!S || !S.creator) return;
+  $('vdMix').textContent = (S.creator.hinglish || 65) + '% Roman Hinglish · ' + (100 - (S.creator.hinglish || 65)) + '% English';
+  $('vdWpm').textContent = (S.creator.wpm || 145) + ' wpm';
+  $('vdSlang').textContent = S.creator.slang ? '"' + S.creator.slang.slice(0, 60) + '"' : '—';
+  $('vdBan').textContent = S.creator.banlist || 'textbook Hindi';
+  const hint = $('studioDnaHint');
+  if (hint) hint.textContent = (S.creator.hinglish || 65) + '% Roman Hinglish · ' + (100 - (S.creator.hinglish || 65)) + '% English · ' + (S.creator.wpm || 145) + ' wpm';
+}
+$('snapFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) runSnap(f); e.target.value = ''; });
+$('dropZone').onclick = () => $('snapFile').click();
+$('dropZone').ondragover = e => { e.preventDefault(); $('dropZone').classList.add('over'); };
+$('dropZone').ondragleave = () => $('dropZone').classList.remove('over');
+$('dropZone').ondrop = e => { e.preventDefault(); $('dropZone').classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) runSnap(f); };
+function runSnap(file) {
+  const rd = new FileReader();
+  rd.onload = async () => {
+    const b64 = String(rd.result).split(',')[1];
+    $('dropZone').innerHTML = spin('Screenshot padha jaa raha hai… (vision AI)');
+    try {
+      const m = await ai('parse', { imageB64: b64 });
+      showSnapResult(m);
+    } catch (e) { $('dropZone').innerHTML = '<div style="color:var(--red);font-size:13px">Parse failed: ' + esc(e.message) + '</div><button class="btn btn-ghost btn-sm" style="margin-top:10px" onclick="event.stopPropagation();$(\'snapFile\').click()">↻ Try another screenshot</button>'; }
+  };
+  rd.readAsDataURL(file);
+}
+function showSnapResult(m) {
+  $('dropZone').innerHTML = '<div style="font-size:14px">📸 Drop your next Insights screenshot<br><span style="font-size:12px;color:var(--ink2)">or click to browse</span></div>';
+  $('snapResult').style.display = 'block';
+  window._snapM = m;
+  $('snapResult').innerHTML = `<div style="font-weight:700;font-size:14px;margin-bottom:10px">Parsed from screenshot ✓ (${esc(m.platform || 'insights')})</div>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">
+      ${[['Views', m.views], ['Reach', m.reach], ['Non-follower', m.nonFollowerPct != null ? m.nonFollowerPct + '%' : null], ['Avg watch', m.avgWatchSec != null ? m.avgWatchSec + 's' : null], ['Likes', m.likes], ['Comments', m.comments], ['Shares', m.shares], ['Saves', m.saves]]
+        .map(([l, v]) => `<div class="rail-card" style="margin:0"><div class="rc-m">${l}</div><div class="rc-t">${v != null ? Number(v).toLocaleString('en-IN') : '—'}</div></div>`).join('')}
+    </div>
+    <div style="display:flex;gap:8px;margin-top:14px"><button class="btn btn-blue btn-sm" onclick="commitSnap()">✓ Confirm &amp; update Brain</button>
+    <button class="btn btn-ghost btn-sm" onclick="$('snapResult').style.display='none'">Discard</button></div>`;
+}
+async function commitSnap() {
+  const m = window._snapM; if (!m) return;
+  S.scripts.unshift({ t: (m.platform || 'Reel') + ' · ' + new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }), stage: 'live', arch: '—', score: null, dur: m.avgWatchSec || null, metrics: { views: m.views || 0, reach: m.reach || 0, nf: m.nonFollowerPct || 0, watch: m.avgWatchSec || 0, likes: m.likes || 0, comments: m.comments || 0, shares: m.shares || 0, saves: m.saves || 0 }, postedAt: m.postedAt || new Date().toISOString().slice(0, 10) });
+  $('snapResult').style.display = 'none';
+  toast('Brain updated 🧠 · patterns recompute ho rahe hain');
+  try {
+    const r = await ai('insights', { dna: S.creator, metrics: S.scripts.filter(s => s.metrics).map(s => ({ arch: s.arch, ...s.metrics })) });
+    if (r.rules) S.rules = r.rules;
+  } catch (e) {}
+  await save().catch(() => {});
+  renderRules(); renderLedger(); renderKit(); initToday();
+}
+function simulateSnap() {
+  const c = document.createElement('canvas'); c.width = 1080; c.height = 1500;
+  const x = c.getContext('2d');
+  x.fillStyle = '#000'; x.fillRect(0, 0, 1080, 1500);
+  x.fillStyle = '#fff'; x.font = '700 54px Inter, sans-serif';
+  x.fillText('Insights', 60, 110);
+  x.font = '500 40px Inter, sans-serif';
+  const views = 20000 + Math.round(Math.random() * 60000), reach = Math.round(views * (0.6 + Math.random() * 0.3));
+  const likes = Math.round(views * 0.08), comments = Math.round(views * 0.006), shares = Math.round(views * 0.035), saves = Math.round(views * 0.04);
+  const watch = 22 + Math.round(Math.random() * 15), nf = 55 + Math.round(Math.random() * 25);
+  const rows = [['Views', views], ['Reach', reach], ['Likes', likes], ['Comments', comments], ['Shares', shares], ['Saves', saves], ['Avg watch time', watch + 's'], ['Non-followers', nf + '%']];
+  rows.forEach(([l, v], i) => { x.fillStyle = '#9AA0AA'; x.font = '500 38px Inter'; x.fillText(l, 60, 240 + i * 140); x.fillStyle = '#fff'; x.font = '700 46px Inter'; x.fillText(String(v.toLocaleString ? v.toLocaleString('en-IN') : v), 60, 300 + i * 140); });
+  c.toBlob(b => { b.name = 'sample-insights.png'; runSnap(b); }, 'image/png');
+  toast('Sample screenshot banaya — vision parse test ho raha hai');
+}
+function renderRules() {
+  $('ruleCards').innerHTML = S.rules.map(r => `<div class="rail-card"><div class="rc-t">${r.t}</div><div class="rc-m">${r.m || ''}</div></div>`).join('') ||
+    '<div style="font-size:13px;color:var(--ink2);padding:8px">Pehla screenshot snap karo — Brain yahan winning patterns dikhayega.</div>';
+}
+function renderLedger() {
+  const rows = S.scripts.filter(s => s.metrics).map(s => {
+    const m = s.metrics;
+    return `<tr><td style="font-size:12.5px">"${esc(s.t.slice(0, 34))}"</td><td class="mono">${(m.views / 1000).toFixed(1)}K</td><td class="mono">${m.watch}s</td><td class="mono">${m.nf}%</td><td class="mono">${m.shares.toLocaleString('en-IN')}</td><td class="mono">${m.saves.toLocaleString('en-IN')}</td><td style="font-size:11px;color:var(--ink3)">${esc(s.postedAt || '')}</td></tr>`;
+  }).join('');
+  $('ledgerTable').innerHTML = rows ? `<tr><th>Reel</th><th>Views</th><th>Watch</th><th>Non-fol</th><th>Shares</th><th>Saves</th><th>Posted</th></tr>` + rows :
+    `<tr><td style="padding:18px;font-size:13px;color:var(--ink2)">Archive khaali hai — first Insights screenshot se shuru hoga.</td></tr>`;
+}
+
+/* ================= DEAL DESK ================= */
+const CPMS = { 'Beauty & Skincare': 320, 'Fashion & Lifestyle': 260, 'Personal Finance & Tech': 420, 'Edutainment / D2C Reviews': 210, 'Food': 210 };
+function renderDeals() { calcRate();
+  $('dealCountChip').textContent = S.deals.filter(d => !d.status.includes('Paid')).length + ' active';
+  $('dealTable').innerHTML = `<tr><th>Brand</th><th>Status</th><th>Quoted</th><th>Agreed</th><th>Notes</th></tr>` +
+    (S.deals.map((d, i) => `<tr style="cursor:pointer" onclick="openDeal(${i})"><td>${esc(d.brand)}</td><td><span class="chip ${d.status.includes('due') ? 'chip-red' : d.status.includes('locked') ? 'chip-green' : d.status.includes('Paid') ? 'chip-green' : 'chip-amber'}" style="font-size:10px">${esc(d.status)}</span></td><td>₹${(d.quoted || 0).toLocaleString('en-IN')}</td><td>${d.agreed ? '₹' + d.agreed.toLocaleString('en-IN') : '—'}</td><td style="font-family:var(--ui);font-size:12px">${esc(d.note || '')}</td></tr>`).join('') || '<tr><td colspan="5" style="padding:16px;font-size:13px;color:var(--ink2)">No deals yet — Brief parse ya Pitch se shuru karo.</td></tr>');
+}
+document.querySelectorAll('#dealTabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#dealTabs button').forEach(x => x.classList.remove('on'));
+  b.classList.add('on');
+  document.querySelectorAll('[id^="dtab-"]').forEach(t => t.style.display = 'none');
+  $('dtab-' + b.dataset.tab).style.display = 'block';
+});
+document.querySelectorAll('#usageBtns button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#usageBtns button').forEach(x => x.classList.remove('on'));
+  b.classList.add('on'); S.usageMult = parseFloat(b.dataset.u); calcRate();
+});
+function calcRate() {
+  if (!S) return;
+  const ns = $('nicheSel');
+  if (ns && !ns.dataset.touched && S.creator.niche && [...ns.options].some(o => o.value === S.creator.niche)) ns.value = S.creator.niche;
+  const views = +($('viewsRange')?.value || S.creator.avgViews || 42000);
+  if ($('viewsRange') && !$('viewsRange').dataset.touched && S.creator.avgViews) { $('viewsRange').value = Math.min(200000, Math.max(5000, S.creator.avgViews)); }
+  if ($('viewsVal')) $('viewsVal').textContent = views.toLocaleString('en-IN');
+  const cpm = CPMS[$('nicheSel')?.value || S.creator.niche] || 320;
+  const reels = +($('reelsInp')?.value || 1), stories = +($('storiesInp')?.value || 2);
+  let base = views / 1000 * cpm * reels + stories * 1500;
+  base = Math.max(2500, base) * (1 + (S.usageMult || 0));
+  const r = x => '₹' + (Math.round(x / 500) * 500).toLocaleString('en-IN');
+  if ($('rateLow')) { $('rateLow').textContent = r(base * 0.85); $('rateTarget').textContent = r(base); $('rateAnchor').textContent = r(base * 1.3); }
+}
+$('viewsRange')?.addEventListener('input', () => { $('viewsRange').dataset.touched = 1; calcRate(); });
+$('nicheSel')?.addEventListener('input', () => { $('nicheSel').dataset.touched = 1; });
+['nicheSel', 'reelsInp', 'storiesInp'].forEach(id => { const el = $(id); if (el) el.addEventListener('input', calcRate); });
+async function genCounter() {
+  $('counterOut').innerHTML = spin('Draft ho raha hai…');
+  try {
+    const r = await ai('counter', { dna: S.creator, low: $('rateLow').textContent, target: $('rateTarget').textContent, anchor: $('rateAnchor').textContent, views: $('viewsVal').textContent });
+    $('counterOut').innerHTML = esc(r.message || r).replace(/\n/g, '<br>');
+    spendCredit();
+  } catch (e) { $('counterOut').innerHTML = errRetry('genCounter', e.message); }
+}
+async function parseBrief() {
+  const brief = $('briefInp').value.trim();
+  if (!brief) { toast('Brief paste karo pehle'); return; }
+  $('scopeOut').style.display = 'block';
+  $('scopeOut').innerHTML = '<div class="card card-p">' + spin('Brief parse ho raha hai…') + '</div>';
+  try {
+    const r = await ai('brief', { brief, rate: { low: $('rateLow').textContent, target: $('rateTarget').textContent, anchor: $('rateAnchor').textContent }, dna: S.creator });
+    window._briefR = r;
+    $('scopeOut').innerHTML = `<div class="card card-p">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px">
+        <div style="font-weight:700;font-size:14.5px">${esc(r.brand || 'Brand')} — extracted from brief</div>
+        ${r.underpriced ? '<span class="chip chip-red" style="font-size:10px">⚠ Underpriced</span>' : '<span class="chip chip-green" style="font-size:10px">Fair range</span>'}
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div class="rail-card" style="margin:0"><div class="rc-m">Deliverables</div><div class="rc-t">${esc((r.deliverables || []).map(d => d.count + ' ' + d.type).join(' + ') || '—')}</div></div>
+        <div class="rail-card" style="margin:0"><div class="rc-m">Deadline</div><div class="rc-t">${esc(r.deadline || '—')}</div></div>
+        <div class="rail-card" style="margin:0"><div class="rc-m">Brand budget</div><div class="rc-t">${r.budgetINR ? inr(r.budgetINR) : '—'}${r.underpriced ? ' · fair ' + inr(r.fairCounterINR || 0) : ''}</div></div>
+        <div class="rail-card" style="margin:0;${r.usageRights === 'whitelisting' ? 'border-left:4px solid var(--amber)' : ''}"><div class="rc-m">Usage rights</div><div class="rc-t">${esc(r.usageRights || 'unknown')}</div></div>
+      </div>
+      ${(r.missingTerms || []).length ? `<div style="font-size:12px;color:var(--amber);margin-top:12px">Missing terms: ${r.missingTerms.map(esc).join(' · ')}</div>` : ''}
+      <div class="rail-card" style="margin-top:12px;background:var(--blue-soft)"><div class="rc-m">Counter message (WhatsApp)</div><div class="rc-t" style="font-weight:500;font-size:13px;line-height:1.6">${esc(r.counterMessage || '')}</div></div>
+      <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
+        <button class="btn btn-primary btn-sm" onclick="scopeLock()">🔒 Generate Scope-Lock Sheet</button>
+        <button class="btn btn-ghost btn-sm" onclick="copyText('scopeOut')">Copy all</button>
+      </div></div>`;
+    spendCredit();
+  } catch (e) { $('scopeOut').innerHTML = '<div class="card card-p">' + errRetry('parseBrief', e.message) + '</div>'; }
+}
+async function scopeLock() {
+  const r = window._briefR || {};
+  openModal('🔒 Scope-Lock', '<div style="font-size:13px;color:var(--ink2)">Scope-lock ban raha hai…</div>', '');
+  try {
+    const today = new Date(), net30 = new Date(Date.now() + 30 * 864e5);
+    const scope = r.scopeSheet || { deliverables: (r.deliverables || []).map(d => d.count + ' ' + d.type).join(' + '), fee: inr(r.fairCounterINR || r.budgetINR || 0), revisions: 2, usageRights: 'Organic repost 30 days · whitelisting licensed separately', exclusivity: 'None beyond campaign window', paymentTerms: 'Net-30 · due ' + net30.toLocaleDateString('en-IN') };
+    const res = await API.call('/api/scope', { method: 'POST', body: JSON.stringify({ brand: r.brand || 'Brand Partner', creatorName: S.creator.name, creatorHandle: S.creator.handle, date: today.toLocaleDateString('en-IN'), scope }) });
+    const url = location.origin + res.url;
+    openModal('🔒 Scope-Lock Confirmation', `<div class="rail-card" style="background:var(--green-soft);border-color:var(--green)"><div class="rc-t">Live scope-lock page ready ✓</div><div class="rc-m" style="word-break:break-all">${esc(url)}</div></div>
+      <table style="margin-top:14px">
+        <tr><td style="font-weight:600">Brand</td><td>${esc(r.brand || '—')}</td></tr>
+        <tr><td style="font-weight:600">Deliverables</td><td>${esc(scope.deliverables)}</td></tr>
+        <tr><td style="font-weight:600">Fee</td><td>${esc(scope.fee)}</td></tr>
+        <tr><td style="font-weight:600">Payment</td><td>${esc(scope.paymentTerms)}</td></tr>
+      </table>`,
+      `<button class="btn btn-blue btn-sm" onclick="navigator.clipboard?.writeText('${url}').then(()=>toast('Scope-lock link copied'))">🔗 Copy live link</button>
+       <button class="btn btn-ghost btn-sm" onclick="closeModal()">Done</button>`);
+    S.deals.unshift({ brand: r.brand || 'Brand Partner', cat: S.creator.niche, status: 'Scope-locked', quoted: r.budgetINR || 0, agreed: r.fairCounterINR || r.budgetINR || 0, note: (scope.deliverables || '') + ' · Net-30' });
+    save().catch(() => {}); renderDeals(); initToday();
+  } catch (e) { openModal('🔒 Scope-Lock', '<span style="color:var(--red)">Error: ' + esc(e.message) + '</span>', ''); }
+}
+async function genPitch() {
+  const brand = $('pitchBrand').value.trim(), prod = $('pitchProd').value.trim();
+  if (!brand) { toast('Brand ka naam likho'); return; }
+  $('pitchOut').style.display = 'block';
+  $('pitchOut').innerHTML = '<div class="card card-p">' + spin('Pitch likhi jaa rahi hai…') + '</div>';
+  try {
+    const r = await ai('pitch', { creator: S.creator, brand, product: prod, kitUrl: location.origin + '/kit?h=' + S.creator.handle, stats: kitStats() });
+    window._pitchR = { brand, cat: S.creator.niche, status: 'Quote sent', quoted: r.suggestedQuoteINR || 0, agreed: null, note: 'Outbound pitch · ' + (prod || '') };
+    $('pitchOut').innerHTML = `<div class="card card-p" style="margin-bottom:14px">
+      <div style="font-weight:700;font-size:14px;margin-bottom:10px">📧 Email pitch</div>
+      <div style="font-size:13px;line-height:1.7;color:var(--ink2);white-space:pre-wrap"><b>Subject: ${esc(r.email?.subject || '')}</b>\n\n${esc(r.email?.body || '')}</div></div>
+      <div class="card card-p">
+      <div style="font-weight:700;font-size:14px;margin-bottom:10px">💬 WhatsApp / IG DM version</div>
+      <div style="font-size:13.5px;line-height:1.7;color:var(--ink2)">${esc(r.dm || '')}</div>
+      <div style="display:flex;gap:8px;margin-top:14px"><button class="btn btn-ghost btn-sm" onclick="copyText('pitchOut')">Copy both</button><button class="btn btn-ghost btn-sm" onclick="logPitch()">Log in tracker</button></div></div>`;
+    spendCredit();
+  } catch (e) { $('pitchOut').innerHTML = '<div class="card card-p">' + errRetry('genPitch', e.message) + '</div>'; }
+}
+function logPitch() { if (window._pitchR) { S.deals.unshift(window._pitchR); window._pitchR = null; save().catch(() => {}); renderDeals(); toast('Logged in Deal Tracker'); } }
+
+function openDeal(i) {
+  const d = S.deals[i]; if (!d) return;
+  const statuses = ['Quote sent', 'Negotiating', 'Scope-locked', 'Filming', 'Invoice due', 'Paid'];
+  openModal('💼 ' + (d.brand || 'Deal'), `<div class="mgrid">
+    <div><label class="lbl">Brand</label><input class="inp" id="dealBrand" value="${escA(d.brand || '')}"></div>
+    <div><label class="lbl">Status</label><select class="inp" id="dealStatus">${statuses.map(x => `<option${x === d.status ? ' selected' : ''}>${x}</option>`).join('')}</select></div>
+    <div><label class="lbl">Quoted (₹)</label><input class="inp mono" type="number" id="dealQuoted" value="${d.quoted || 0}"></div>
+    <div><label class="lbl">Agreed (₹)</label><input class="inp mono" type="number" id="dealAgreed" value="${d.agreed || ''}"></div>
+    <div class="full"><label class="lbl">Notes</label><input class="inp" id="dealNote" value="${escA(d.note || '')}"></div>
+  </div>`,
+  `<button class="btn btn-ghost btn-sm danger-link" id="delDealBtn" onclick="deleteDeal(${i},this)">Delete</button><button class="btn btn-ghost btn-sm" onclick="closeModal()">Cancel</button><button class="btn btn-primary btn-sm" onclick="saveDeal(${i})">💾 Save</button>`);
+}
+async function saveDeal(i) {
+  const d = S.deals[i]; if (!d) return;
+  d.brand = $('dealBrand').value.trim(); d.status = $('dealStatus').value;
+  d.quoted = +$('dealQuoted').value || 0; d.agreed = +$('dealAgreed').value || null; d.note = $('dealNote').value.trim();
+  try { await save(); closeModal(); renderDeals(); initToday(); toast('Deal updated ✓'); } catch (e) { toast('Save failed: ' + e.message); }
+}
+function deleteDeal(i, btn) {
+  if (btn.dataset.arm !== '1') { btn.dataset.arm = '1'; btn.textContent = 'Pakka delete?'; return; }
+  S.deals.splice(i, 1); save().catch(() => {}); closeModal(); renderDeals(); initToday(); toast('Deal deleted');
+}
+
+/* ================= MEDIA KIT ================= */
+function kitStats() {
+  const ms = S.scripts.filter(s => s.metrics).map(s => s.metrics);
+  if (!ms.length) return { avgViews: S.creator.avgViews ? (S.creator.avgViews / 1000).toFixed(1) + 'K' : '—', watch: '—', shareRate: '—', nf: '—', updated: null };
+  const avg = k => Math.round(ms.reduce((a, m) => a + (m[k] || 0), 0) / ms.length);
+  return { avgViews: (avg('views') / 1000).toFixed(1) + 'K', watch: avg('watch') + 's', shareRate: (avg('shares') / Math.max(1, avg('views')) * 1000).toFixed(1) + '/1K', nf: avg('nf') + '%', updated: 'today', raw: { avgViews: avg('views'), avgWatch: avg('watch'), shareRate: +(avg('shares') / Math.max(1, avg('views')) * 100).toFixed(1), nfPct: avg('nf') } };
+}
+function kitRates() {
+  const base = S.creator.avgViews ? S.creator.avgViews / 1000 * (CPMS[S.creator.niche] || 320) : 12000;
+  const r = x => '₹' + (Math.round(x / 500) * 500).toLocaleString('en-IN');
+  return [['1 Reel', r(base * 0.85) + ' – ' + r(base)], ['1 Reel + 2 Stories', r(base + 3000) + ' – ' + r(base * 1.2 + 3000)], ['Paid-ad whitelisting', '+60% on base'], ['60-day exclusivity', '+40% on base']];
+}
+function renderKit() {
+  const c = S.creator, st = kitStats();
+  $('kitAva').textContent = (c.name || 'K').slice(0, 2).toUpperCase();
+  $('kitName').textContent = c.name || 'Your Name';
+  $('kitMeta').innerHTML = '@' + esc(c.handle || 'handle') + ' · ' + esc(c.niche || '') + ' · ' + esc(c.city || 'India');
+  $('kitChips').innerHTML = `<span class="chip" style="background:rgba(255,255,255,.14);color:#fff">${(c.followers || 0).toLocaleString('en-IN')} followers</span>
+    <span class="chip" style="background:rgba(255,255,255,.14);color:#fff">${esc(c.platform || 'Instagram Reels')}</span>
+    <span class="chip chip-green" style="background:rgba(15,157,88,.25);color:#B7F5D4">✓ ASCI-ready</span>`;
+  $('kitViews').textContent = st.avgViews;
+  $('kitSubSlug').innerHTML = location.host + '/kit?h=<b>@' + esc(c.handle || 'you') + '</b>';
+  $('kitFootSlug').textContent = location.host + '/kit?h=@' + (c.handle || 'you');
+  $('kitStats').innerHTML = [['Avg views', st.avgViews], ['Avg watch', st.watch], ['Share rate', st.shareRate], ['Non-follower', st.nf]].map(([l, v]) => `<div class="kit-stat"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('');
+  $('kitAbout').textContent = S.kit?.about || (c.name ? `${c.name} — ${c.niche} creator from ${c.city || 'India'}. Honest, Hinglish-first content for Indian audiences. Stats on this page are screenshot-verified via BrandPilot AI Creator Brain.` : 'Complete onboarding to generate your kit.');
+  $('kitTop').innerHTML = S.scripts.filter(s => s.metrics).sort((a, b) => b.metrics.views - a.metrics.views).slice(0, 3).map(s => `
+    <div class="rail-card" style="display:flex;justify-content:space-between;align-items:center"><div class="rc-t" style="font-weight:500">"${esc(s.t.slice(0, 40))}"</div><div class="rc-m" style="flex:none">${(s.metrics.views / 1000).toFixed(1)}K views</div></div>`).join('') || '<div style="font-size:13px;color:var(--ink2)">Top Reels yahan aayenge jab aap Insights snap karoge.</div>';
+  $('kitRates').innerHTML = kitRates().map(([l, v]) => `
+    <div style="display:flex;justify-content:space-between;padding:10px 2px;border-bottom:1px solid var(--border);font-size:13.5px"><span style="color:var(--ink2)">${l}</span><b class="mono" style="font-size:13px">${v}</b></div>`).join('');
+  $('kitCollab').innerHTML = `📩 ${esc(c.email || 'DM on ' + (c.platform || 'Instagram'))}<br>📋 Scope-locked confirmations only<br>⏱ Net-30 payment terms<br>🛡️ Pre-flight compliance PDF on request`;
+}
+function editKitAbout() {
+  const cur = $('kitAbout').textContent;
+  $('kitAboutEdit').innerHTML = `<textarea class="inp" id="kitAboutTa" rows="4" style="margin-top:8px">${esc(cur)}</textarea>
+    <div style="display:flex;gap:8px;margin-top:8px"><button class="btn btn-primary btn-sm" onclick="saveKitAbout()">💾 Save</button><button class="btn btn-ghost btn-sm" onclick="$('kitAboutEdit').innerHTML=''">Cancel</button></div>`;
+}
+async function saveKitAbout() {
+  S.kit = S.kit || {}; S.kit.about = $('kitAboutTa').value.trim();
+  try { await save(); $('kitAboutEdit').innerHTML = ''; renderKit(); toast('About updated — Publish dabao live kit pe reflect karne ke liye'); } catch (e) { toast('Save failed: ' + e.message); }
+}
+async function publishKit() {
+  try {
+    const st = kitStats();
+    await API.call('/api/publish-kit', { method: 'POST', body: JSON.stringify({ creator: S.creator, metrics: st, about: $('kitAbout').textContent, rates: kitRates() }) });
+    const url = location.origin + '/kit?h=' + S.creator.handle;
+    navigator.clipboard?.writeText(url).then(() => toast('Live kit link copied ✓ ' + url));
+  } catch (e) { toast('Publish failed: ' + e.message); }
+}
+function exportKit() { window.print(); }
+
+/* ================= PIPELINE ================= */
+const STAGES = [['idea', '💡 Idea'], ['scripted', '✍️ Scripted'], ['filmed', '🎬 Filmed'], ['live', '🔴 Live'], ['paid', '💰 Paid']];
+function renderKanban() {
+  $('kanban').innerHTML = STAGES.map(([key, label]) => {
+    const cards = S.scripts.map((sc, i) => [sc, i]).filter(([sc]) => sc.stage === key).map(([sc, i]) => `
+      <div class="kcard" onclick="openScriptCard(${i})"><div class="h">"${esc(sc.t.slice(0, 46))}"</div><div class="m">${esc(sc.arch)}${sc.metrics ? ' · ' + (sc.metrics.views / 1000).toFixed(1) + 'K views' : ''}</div></div>`).join('');
+    return `<div class="kcol"><div class="kc-h"><span>${label}</span><span>${S.scripts.filter(x => x.stage === key).length}</span></div>${cards || '<div style="font-size:11px;color:var(--ink3);padding:4px 6px">—</div>'}</div>`;
+  }).join('');
+}
+function openScriptCard(i) {
+  const sc = S.scripts[i]; if (!sc) return;
+  const order = STAGES.map(x => x[0]);
+  const stageLabel = (STAGES.find(x => x[0] === sc.stage) || [])[1] || sc.stage;
+  const body = `
+    <div style="margin-bottom:12px"><span class="chip chip-blue" style="font-size:10px">${stageLabel}</span>${sc.tag ? ` <span class="chip chip-gray" style="font-size:10px">${esc(sc.tag)}</span>` : ''}${sc.score ? ` <span class="chip chip-amber" style="font-size:10px">hook ${score10(sc.score)}/10</span>` : ''}</div>
+    ${sc.script ? `<div style="font-size:13.5px;line-height:1.75;white-space:pre-wrap;color:var(--ink2);max-height:300px;overflow-y:auto;padding:14px;background:var(--bg);border-radius:10px" id="cardScriptText">${esc(scriptText(sc.script))}</div>` : '<div style="font-size:13px;color:var(--ink2)">Script text isi entry mein saved nahi hai (snapshot entry).</div>'}
+    ${sc.metrics ? `<div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:12px;font-family:var(--mono);font-size:12px"><span>👁 ${(sc.metrics.views || 0).toLocaleString('en-IN')}</span><span>⏱ ${sc.metrics.watch}s</span><span>↗ ${sc.metrics.shares || 0}</span><span>🔖 ${sc.metrics.saves || 0}</span></div>` : ''}`;
+  const nextIdx = order.indexOf(sc.stage) + 1;
+  openModal('🗂️ ' + sc.t.slice(0, 40), body,
+    (nextIdx < order.length ? `<button class="btn btn-blue btn-sm" onclick="advanceIdx(${i})">Move to ${STAGES[nextIdx][1]} →</button>` : '') +
+    (sc.script ? ` <button class="btn btn-primary btn-sm" onclick="sendPipelineCardToVideo(${i})">🎬 Make Video</button> <button class="btn btn-ghost btn-sm" onclick="openInStudio(${i})">Open in Studio</button> <button class="btn btn-ghost btn-sm" onclick="copyText('cardScriptText')">Copy</button>` : '') +
+    ` <button class="btn btn-ghost btn-sm danger-link" id="delScriptBtn" onclick="deleteIdx(${i},this)">Delete</button>`);
+}
+function advanceIdx(i) {
+  const sc = S.scripts[i]; if (!sc) return;
+  const order = STAGES.map(x => x[0]);
+  const cur = order.indexOf(sc.stage);
+  if (cur < order.length - 1) { sc.stage = order[cur + 1]; save().catch(() => {}); closeModal(); renderKanban(); initToday(); toast('Moved to ' + STAGES[cur + 1][1]); }
+}
+function deleteIdx(i, btn) {
+  if (btn.dataset.arm !== '1') { btn.dataset.arm = '1'; btn.textContent = 'Pakka delete?'; return; }
+  S.scripts.splice(i, 1); save().catch(() => {}); closeModal(); renderKanban(); initToday(); renderLedger(); toast('Deleted');
+}
+function openInStudio(i) {
+  const sc = S.scripts[i]; if (!sc || !sc.script) return;
+  closeModal(); go('studio');
+  $('topicInp').value = sc.t; if (sc.arch) $('archInp').value = sc.arch; if (sc.tag) $('tagInp').value = sc.tag;
+  currentScript = { t: sc.t, arch: sc.arch, tag: sc.tag, script: sc.script, score: sc.score, dur: sc.dur, _idx: i, _marked: sc.stage === 'live' || sc.stage === 'paid' };
+  typeOut(scriptText(sc.script), () => { $('scriptActions').style.display = 'flex'; updateScriptMeta(); });
+}
+function sendPipelineCardToVideo(i) {
+  const sc = S.scripts[i]; if (!sc || !sc.script) return;
+  closeModal();
+  const spoken = [sc.script.hook, sc.script.body, sc.script.cta].filter(Boolean).join('\n\n');
+  const lang = (S.creator?.hinglish ?? 65) >= 35 ? 'hinglish' : 'english-in';
+  sendToVideoStudio({ title: sc.t, brief: spoken, language: lang, platform: 'instagram_reels', length: '30', scriptIndex: i });
+}
+
+/* ================= RAIL ================= */
+function renderRail(scr) {
+  const r = $('rail'); if (!r || !S) return;
+  if (scr === 'today' || scr === 'brain') {
+    r.innerHTML = `<h4>🧠 Creator Brain · live</h4>` + (S.rules.slice(0, 3).map(x => `<div class="rail-card"><div class="rc-t">${x.t}</div><div class="rc-m">${x.m || ''}</div></div>`).join('') || '<div class="rail-card"><div class="rc-t">First screenshot snap karo — Brain patterns nikalega</div></div>');
+  } else if (scr === 'studio') {
+    r.innerHTML = `<h4>🛡️ Safety Shield · live rail</h4>
+      <div class="rail-card"><div class="rc-t">Tag: <b>${esc($('tagInp')?.value || 'Organic')}</b> — ${($('tagInp')?.value || 'Organic') === 'Organic' ? 'no disclosure required' : 'disclosure armed'}</div><div class="rc-m">ASCI disclosure checklist</div></div>
+      <div class="rail-card"><div class="rc-t">ASCI overlay timer</div><div class="rc-m">≥3s (≤15s videos) · 1/3 length (15s–2m) · full mention (≥2m)</div></div>
+      <h4 style="margin-top:20px">🗣️ Voice DNA</h4>
+      <div class="rail-card"><div class="rc-t">${S.creator.hinglish || 65}% Roman Hinglish · ${S.creator.wpm || 145} wpm</div><div class="rc-m">banlist: ${esc(S.creator.banlist || 'textbook Hindi')}</div></div>`;
+  } else if (scr === 'deals') {
+    r.innerHTML = `<h4>💰 Rate intelligence</h4>
+      <div class="rail-card"><div class="rc-t">Micro-creator Reel range: <b>₹2.5K – ₹80K</b></div><div class="rc-m">niche CPM × avg views × usage multiplier</div></div>
+      <div class="rail-card" style="border-left:4px solid var(--amber)"><div class="rc-t">Whitelisting = +50–100%, never free</div><div class="rc-m">48% of creators now negotiate usage rights</div></div>
+      <div class="rail-card"><div class="rc-t">Payment reality: 45–90 day delays are common</div><div class="rc-m">Scope-Lock + Net-30 in writing is your defense</div></div>`;
+  } else if (scr === 'kit') {
+    r.innerHTML = `<h4>📇 Kit status</h4>
+      <div class="rail-card"><div class="rc-t">Every metric screenshot-verified</div><div class="rc-m">brands see verified stats, not claims</div></div>
+      <div class="rail-card" style="background:var(--blue-soft);border-color:var(--blue)"><div class="rc-t">Publish karo — live public link milta hai</div><div class="rc-m">brands ko DM mein bhejo</div></div>`;
+  } else {
+    r.innerHTML = `<h4>🗂️ Pipeline health</h4>
+      <div class="rail-card"><div class="rc-t">${S.scripts.filter(s => s.stage === 'live' && !s.metrics).length} Reels awaiting screenshots</div><div class="rc-m">snap insights to feed the Brain</div></div>
+      <div class="rail-card"><div class="rc-t">${S.deals.filter(d => d.status.includes('due')).length} invoices past Net-30</div><div class="rc-m">Deal Desk tracker dekho</div></div>`;
+  }
+}
+
+/* ================= SETTINGS / PROFILE ================= */
+function openSettings() {
+  const c = S.creator;
+  const niches = ['Beauty & Skincare', 'Fashion & Lifestyle', 'Personal Finance & Tech', 'Edutainment / D2C Reviews', 'Food'];
+  const voices = ['Friendly educator', 'Contrarian hot-takes', 'Calm explainer', 'Meme-native'];
+  openModal('⚙️ Profile & Voice DNA', `<div class="mgrid">
+    <div><label class="lbl">Name</label><input class="inp" id="setName" value="${escA(c.name || '')}"></div>
+    <div><label class="lbl">Instagram handle</label><input class="inp mono" id="setHandle" value="${escA(c.handle || '')}"></div>
+    <div><label class="lbl">Platform</label><select class="inp" id="setPlatform">${['Instagram Reels', 'YouTube Shorts', 'Both'].map(p => `<option${p === c.platform ? ' selected' : ''}>${p}</option>`).join('')}</select></div>
+    <div><label class="lbl">Niche</label><select class="inp" id="setNiche">${niches.map(n => `<option${n === c.niche ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
+    <div><label class="lbl">City</label><input class="inp" id="setCity" value="${escA(c.city || '')}"></div>
+    <div><label class="lbl">Collab email</label><input class="inp mono" id="setEmail" value="${escA(c.email || '')}"></div>
+    <div><label class="lbl">Followers</label><input class="inp mono" type="number" id="setFollowers" value="${c.followers || 0}"></div>
+    <div><label class="lbl">30-day avg views</label><input class="inp mono" type="number" id="setViews" value="${c.avgViews || 0}"></div>
+    <div class="full"><label class="lbl">Language mix — <b class="mono" id="setMixVal">${c.hinglish || 65}% Roman Hinglish</b></label>
+      <div class="lang-slider"><span style="font-size:12px">English</span><input type="range" id="setMix" min="0" max="100" value="${c.hinglish || 65}" style="flex:1" oninput="$('setMixVal').textContent=this.value+'% Roman Hinglish'"><span class="dev" style="font-size:12px">हिंग्लिश</span></div></div>
+    <div><label class="lbl">Speaking pace (wpm)</label><input class="inp mono" type="number" id="setWpm" value="${c.wpm || 145}"></div>
+    <div><label class="lbl">Voice style</label><select class="inp" id="setVoice">${voices.map(v => `<option${v === c.voice ? ' selected' : ''}>${v}</option>`).join('')}</select></div>
+    <div class="full"><label class="lbl">Slang bank / style notes</label><textarea class="inp" id="setSlang" rows="2">${esc(c.slang || '')}</textarea></div>
+    <div class="full"><label class="lbl">Banlist (words AI kabhi use nahi karega)</label><input class="inp" id="setBan" value="${escA(c.banlist || '')}"></div>
+  </div>`,
+  `<button class="btn btn-ghost btn-sm" onclick="closeModal()">Cancel</button><button class="btn btn-primary btn-sm" onclick="saveSettings()">💾 Save changes</button>`);
+}
+async function saveSettings() {
+  const c = S.creator;
+  c.name = $('setName').value.trim(); c.handle = $('setHandle').value.trim().replace(/^@/, '');
+  c.platform = $('setPlatform').value; c.niche = $('setNiche').value; c.city = $('setCity').value.trim();
+  c.email = $('setEmail').value.trim(); c.followers = +$('setFollowers').value || 0; c.avgViews = +$('setViews').value || 0;
+  c.hinglish = +$('setMix').value; c.wpm = +$('setWpm').value || 145; c.voice = $('setVoice').value;
+  c.slang = $('setSlang').value.trim().slice(0, 400); c.banlist = $('setBan').value.trim();
+  try { await save(); closeModal(); refreshAll(); toast('Profile & Voice DNA updated ✓ — agle scripts isi se likhenge'); }
+  catch (e) { toast('Save failed: ' + e.message); }
+}
+
+/* ================= CMDK ================= */
+const CMDS = [
+  ['✨ Generate new script', 'studio', () => { go('studio'); $('topicInp').focus(); }],
+  ['🪝 Run Hook Surgeon', 'studio', () => { go('studio'); hookSurgeon(); }],
+  ['🛡️ Run Pre-Flight Shield', 'studio', () => { go('studio'); runShield(); }],
+  ['📸 Snap Insights screenshot', 'brain', () => { go('brain'); setTimeout(() => $('snapFile').click(), 250); }],
+  ['💰 Open Fair-Rate Calculator', 'deals', () => go('deals')],
+  ['🔒 Parse WhatsApp brief', 'deals', () => { go('deals'); document.querySelector('[data-tab=scope]').click(); }],
+  ['📣 Generate brand pitch', 'deals', () => { go('deals'); document.querySelector('[data-tab=pitch]').click(); }],
+  ['📇 Open Media Kit', 'kit', () => go('kit')],
+  ['🗂️ Open Pipeline', 'pipeline', () => go('pipeline')],
+  ['⚙️ Edit profile & Voice DNA', '', () => openSettings()],
+  ['📇 View live Media Kit', 'kit', () => window.open('/kit', '_blank')],
+  ['🚪 Log out', '', () => logout()]
+];
+function openCmdk() { $('cmdkOv').classList.add('on'); $('cmdkInp').value = ''; renderCmdk(''); setTimeout(() => $('cmdkInp').focus(), 60); }
+function renderCmdk(q) {
+  $('cmdkList').innerHTML = CMDS.filter(c => c[0].toLowerCase().includes(q.toLowerCase())).map((c, i) => `<div class="cmdk-item" onclick="CMDS.find(x=>x[0]==='${c[0]}')[2]();$('cmdkOv').classList.remove('on')">${c[0]}<span class="kbd">${c[1]}</span></div>`).join('') || '<div style="padding:18px;color:var(--ink3);font-size:13px">No commands match.</div>';
+}
+$('cmdkInp').addEventListener('input', e => renderCmdk(e.target.value));
+document.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); openCmdk(); } if (e.key === 'Escape') { $('cmdkOv').classList.remove('on'); closeModal(); } });
+
+/* ================= MISC ================= */
+function toast(msg) {
+  const t = document.createElement('div'); t.className = 'toast'; t.innerHTML = `<span class="tdot"></span>${msg}`;
+  $('toasts').appendChild(t); setTimeout(() => { t.style.opacity = '0'; t.style.transition = 'opacity .4s'; setTimeout(() => t.remove(), 400); }, 3400);
+}
+function copyText(id) { navigator.clipboard?.writeText($(id).innerText).then(() => toast('Copied to clipboard')); }
+function openModal(title, body, foot) {
+  $('modalTitle').textContent = title; $('modalBody').innerHTML = body; $('modalFoot').innerHTML = foot || '';
+  $('modalOv').classList.add('on');
+}
+function closeModal() { $('modalOv').classList.remove('on'); }
+$('modalOv').addEventListener('click', e => { if (e.target === $('modalOv')) closeModal(); });
+
+/* landing animations */
+const io = new IntersectionObserver(es => { es.forEach(en => { if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); } }); }, { threshold: .12 });
+document.querySelectorAll('.rv').forEach(el => io.observe(el));
+const mqt = $('mqt'); if (mqt) mqt.innerHTML += mqt.innerHTML;
+document.querySelectorAll('[data-count]').forEach(el => {
+  const target = +el.dataset.count, suf = el.dataset.suffix || '', comma = el.dataset.comma;
+  const io2 = new IntersectionObserver(es => { if (!es[0].isIntersecting) return; io2.disconnect();
+    let t0 = null; const anim = ts => { if (!t0) t0 = ts; const p = Math.min(1, (ts - t0) / 1400); const v = target * (1 - Math.pow(1 - p, 3));
+      el.textContent = (comma ? Math.round(v).toLocaleString('en-IN') : (target % 1 ? v.toFixed(1) : Math.round(v))) + suf;
+      if (p < 1) requestAnimationFrame(anim); };
+    requestAnimationFrame(anim);
+  }, { threshold: .4 }); io2.observe(el);
+});
+['emailInp', 'passInp', 'authNameInp'].forEach(id => {
+  const el = $(id);
+  if (el) el.addEventListener('keydown', e => { if (e.key === 'Enter') submitAuth(); });
+});
+
+/* auto-enter app if a session token exists */
+if (API.token) enterApp();
+
+
+/* ================= TREND RADAR ================= */
+let TRENDS = null, trendsLoading = false;
+window._trendItems = [];
+async function loadTrends(force) {
+  if (trendsLoading) return; trendsLoading = true;
+  const g = $('trendGrid');
+  if (g && (!TRENDS || force)) g.innerHTML = '<div class="card card-p">' + spin('Live trends fetch ho rahe hain — pehli load pe free server cold start ~30s lag sakta hai…') + '</div>';
+  try {
+    const d = await API.call('/api/trends' + (force ? '?fresh=1' : ''));
+    TRENDS = d; renderTrends();
+  } catch (e) { if (g) g.innerHTML = '<div class="card card-p">' + errRetry('loadTrends', e.message) + '</div>'; }
+  trendsLoading = false;
+}
+function trendAge(pubDate) {
+  const t = Date.parse(pubDate || '');
+  if (!t) return '';
+  const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+  if (m < 60) return m + 'm ago';
+  if (m < 1440) return Math.round(m / 60) + 'h ago';
+  return Math.round(m / 1440) + 'd ago';
+}
+function renderTrends() {
+  const g = $('trendGrid'); if (!g || !TRENDS) return;
+  window._trendItems = [];
+  const fetched = new Date(TRENDS.fetchedAt);
+  $('trendMeta').textContent = 'fetched ' + fetched.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) + (TRENDS.cached ? ' · cached ' + Math.round((TRENDS.cacheAgeSec || 0) / 60) + 'm' : '') + (TRENDS.stale ? ' · stale (sources down)' : '');
+  let html = '';
+  for (const s of TRENDS.sources) {
+    html += '<div class="card card-p" style="margin-bottom:16px"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b style="font-size:15px">' + s.icon + ' ' + esc(s.label) + '</b>'
+      + (s.ok ? '<span class="chip chip-green">LIVE</span>' : '<span class="chip chip-red">unavailable</span>')
+      + '<span class="lbl" style="margin:0">' + esc(s.signal) + '</span></div>';
+    if (!s.ok) {
+      html += '<div style="font-size:13px;color:var(--ink2);margin-top:10px">' + esc(s.error || 'fetch failed') + ' — Refresh se retry karo.</div>';
+    } else if (!s.items.length) {
+      html += '<div style="font-size:13px;color:var(--ink2);margin-top:10px">Abhi koi item nahi mila.</div>';
+    } else {
+      s.items.forEach((it) => {
+        const idx = window._trendItems.length;
+        window._trendItems.push({ topic: it.title, news: (it.news || []).map(n => n.title) });
+        html += '<div style="padding:10px 0;border-top:1px solid var(--border);margin-top:10px">'
+          + '<div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><b style="font-size:14px">' + esc(it.title) + '</b>'
+          + (it.traffic ? '<span class="chip chip-amber">' + esc(it.traffic) + ' searches</span>' : '')
+          + (it.views ? '<span class="chip chip-amber">' + esc(it.views) + '</span>' : '')
+          + (it.country ? '<span class="chip chip-gray">' + esc(it.country) + '</span>' : '')
+          + (it.channel ? '<span style="font-size:12px;color:var(--ink2)">' + esc(it.channel) + '</span>' : '')
+          + '<span class="mono" style="font-size:11px;color:var(--ink3)">' + esc(it.age || trendAge(it.pubDate)) + '</span></div>';
+        if (it.news && it.news.length) {
+          html += '<div style="font-size:12.5px;color:var(--ink2);margin-top:4px;line-height:1.6">' + it.news.map(n => '<a href="' + escA(n.url) + '" target="_blank" rel="noopener" style="color:var(--blue,#2563eb);text-decoration:none">' + esc(n.title) + '</a> <span style="color:var(--ink3)">· ' + esc(n.source) + '</span>').join('<br>') + '</div>';
+        }
+        if (it.url) html += '<div style="font-size:12.5px;margin-top:4px"><a href="' + escA(it.url) + '" target="_blank" rel="noopener" style="color:var(--blue,#2563eb);text-decoration:none">Watch on YouTube ↗</a></div>';
+        html += '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn btn-primary btn-sm" onclick="trendAngles(' + idx + ')">✨ Angles + structure · 1 credit</button><button class="btn btn-ghost btn-sm" onclick="useTrend(' + idx + ')">→ Script banao</button></div>'
+          + '<div id="trendAngle' + idx + '"></div></div>';
+      });
+    }
+    html += '</div>';
+  }
+  for (const u of (TRENDS.unavailable || [])) {
+    html += '<div class="card card-p" style="margin-bottom:16px;opacity:.85"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b style="font-size:15px">' + esc(u.platform) + '</b><span class="chip chip-gray">manual</span></div>'
+      + '<div style="font-size:13px;color:var(--ink2);margin-top:8px">' + esc(u.reason) + '</div>'
+      + '<a class="btn btn-ghost btn-sm" style="margin-top:10px;display:inline-block;text-decoration:none" href="' + escA(u.link) + '" target="_blank" rel="noopener">Open ' + esc(u.platform) + ' ↗</a></div>';
+  }
+  g.innerHTML = html;
+}
+async function trendAngles(idx) {
+  const it = window._trendItems[idx]; if (!it) return;
+  const el = $('trendAngle' + idx);
+  el.innerHTML = '<div style="margin-top:8px">' + spin('Angles + structures ban rahe hain — Voice DNA apply ho raha hai…') + '</div>';
+  try {
+    const r = await ai('trend', { topic: it.topic, news: it.news, dna: S.creator, niche: S.creator.niche });
+    if (!r || ((!r.angles || !r.angles.length) && (!r.structures || !r.structures.length))) throw new Error('AI response incomplete aaya — free model ne partial output diya. Retry karo.');
+    spendCredit();
+    let html = '<div style="margin-top:10px;padding:12px;background:var(--bg,#f6f7f9);border-radius:12px">'
+      + '<div style="font-size:11.5px;color:var(--ink3);margin-bottom:8px">AI suggestions from public topic + your Voice DNA · measured engagement data nahi</div>';
+    (r.angles || []).forEach((a, ai2) => {
+      html += '<div style="margin-bottom:8px"><b style="font-size:13.5px">🎯 ' + esc(a.title) + '</b> <button class="linkish" onclick="useTrendAngle(' + idx + ',' + ai2 + ')">use →</button><div style="font-size:12.5px;color:var(--ink2)">' + esc(a.why || '') + '</div></div>';
+    });
+    (r.structures || []).forEach(st => {
+      html += '<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)"><b style="font-size:13px">' + esc(st.platform) + '</b> <span class="mono" style="font-size:11px;color:var(--ink3)">' + esc(st.format || '') + '</span>'
+        + '<div style="font-size:12.5px;margin-top:4px;line-height:1.7">' + (st.beats || []).map(b => '• ' + esc(b)).join('<br>') + '</div>'
+        + (st.hook ? '<div style="font-size:12.5px;margin-top:6px"><b>Hook:</b> "' + esc(st.hook) + '"</div>' : '') + '</div>';
+    });
+    if (r.sensitivity) html += '<div style="font-size:12px;color:var(--amber,#b45309);margin-top:10px">⚠ ' + esc(r.sensitivity) + '</div>';
+    el.innerHTML = html + '</div>';
+    window._trendItems[idx].angles = (r.angles || []).map(a => a.title);
+  } catch (e) { el.innerHTML = '<div style="margin-top:8px">' + errRetry('trendAngles', e.message).replace('trendAngles()', 'trendAngles(' + idx + ')') + '</div>'; }
+}
+function useTrend(idx) { const it = window._trendItems[idx]; if (!it) return; go('studio'); $('topicInp').value = it.topic; $('topicInp').focus(); }
+function useTrendAngle(idx, ai2) { const it = window._trendItems[idx]; if (!it || !it.angles) return; go('studio'); $('topicInp').value = it.angles[ai2]; $('topicInp').focus(); }
+
+/* ================= INSTAGRAM CONNECT ================= */
+let IG = null, igLoading = false;
+async function loadInstagram() {
+  if (igLoading) return; igLoading = true;
+  const box = $('igBody');
+  box.innerHTML = '<div class="card card-p">' + spin('Instagram status check ho raha hai…') + '</div>';
+  try { IG = await API.call('/api/instagram/status'); await renderInstagram(); }
+  catch (e) { box.innerHTML = '<div class="card card-p">' + errRetry('loadInstagram', e.message) + '</div>'; }
+  igLoading = false;
+}
+async function renderInstagram() {
+  const box = $('igBody');
+  if (!IG.configured) {
+    box.innerHTML = '<div class="card card-p"><b>🔌 Connect setup pending</b>'
+      + '<div style="font-size:13.5px;color:var(--ink2);margin-top:8px;line-height:1.7">Instagram Connect ke liye ek one-time Meta developer app setup chahiye (official Instagram API — read-only). Yeh abhi configure nahi hua hai. Setup complete hote hi yahan Connect button aa jayega.</div></div>';
+    return;
+  }
+  if (!IG.connected) {
+    box.innerHTML = '<div class="card card-p" style="text-align:center;padding:34px 20px"><div style="font-size:34px">📸</div>'
+      + '<b style="font-size:16px">Apna Instagram connect karo</b>'
+      + '<div style="font-size:13.5px;color:var(--ink2);margin:10px 0 16px;line-height:1.7">Professional (Creator/Business) account chahiye. Instagram khud login + permission puchega — BrandPilot AI sirf read karta hai: posts, likes/comments, reach/saves/shares. Koi posting ya DM nahi.<br>Genre/niche caption keywords se auto-classify hota hai — AI inference, measured fact nahi.</div>'
+      + '<button class="btn btn-primary" onclick="window.location.href=IG.connectUrl">Connect Instagram →</button></div>';
+    return;
+  }
+  let posts = { syncedAt: null, posts: [] };
+  try { posts = await API.call('/api/instagram/posts'); } catch {}
+  const p = IG.profile || {};
+  let html = '<div class="card card-p" style="margin-bottom:16px"><div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">'
+    + (p.profile_picture_url ? '<img src="' + escA(p.profile_picture_url) + '" style="width:54px;height:54px;border-radius:16px;object-fit:cover">' : '')
+    + '<div style="flex:1;min-width:180px"><b style="font-size:16px">@' + esc(IG.username || (p.username || '')) + '</b>'
+    + '<div style="font-size:12.5px;color:var(--ink2);margin-top:3px">' + esc(p.account_type || '') + (p.followers_count != null ? ' · ' + p.followers_count.toLocaleString('en-IN') + ' followers' : '') + (p.media_count != null ? ' · ' + p.media_count + ' posts' : '') + '</div></div>'
+    + '<div style="text-align:right"><div class="mono" style="font-size:11.5px;color:var(--ink3)">' + (posts.syncedAt ? 'synced ' + new Date(posts.syncedAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'not synced yet') + '</div>'
+    + '<button class="linkish" style="margin-top:6px" onclick="igDisconnect()">Disconnect</button></div></div></div>';
+  if (!posts.posts.length) {
+    html += '<div class="card card-p" style="text-align:center;color:var(--ink2);font-size:13.5px">Abhi tak sync nahi hua — upar <b>↻ Sync posts</b> dabao. Latest 25 posts + unke real metrics aa jayenge.</div>';
+  } else {
+    html += '<div class="grid2">' + posts.posts.map(renderIgPost).join('') + '</div>';
+  }
+  box.innerHTML = html;
+}
+function renderIgPost(p) {
+  const ins = p.insights || {};
+  const m = (label, v) => (v == null) ? '' : '<div style="text-align:center;padding:8px 4px"><b class="mono" style="font-size:14px">' + Number(v).toLocaleString('en-IN') + '</b><div style="font-size:10px;color:var(--ink3)">' + label + '</div></div>';
+  const typeBadge = { VIDEO: 'Reel/Video', IMAGE: 'Photo', CAROUSEL_ALBUM: 'Carousel' }[p.type] || p.type;
+  return '<div class="card card-p">'
+    + '<div style="display:flex;gap:12px">'
+    + (p.thumb ? '<a href="' + escA(p.permalink) + '" target="_blank" rel="noopener"><img src="' + escA(p.thumb) + '" style="width:84px;height:84px;border-radius:10px;object-fit:cover"></a>' : '')
+    + '<div style="flex:1;min-width:0"><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px"><span class="chip chip-blue">' + typeBadge + '</span><span class="chip chip-gray" title="Auto-classified from caption keywords — AI inference">🏷 ' + esc(p.genre) + '</span>'
+    + '<span class="mono" style="font-size:11px;color:var(--ink3)">' + (p.timestamp ? new Date(p.timestamp).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '') + '</span></div>'
+    + '<div style="font-size:12.5px;color:var(--ink2);line-height:1.55;max-height:60px;overflow:hidden">' + esc((p.caption || '').slice(0, 180)) + '</div>'
+    + '<a href="' + escA(p.permalink) + '" target="_blank" rel="noopener" style="font-size:12px;color:var(--blue,#2563eb);text-decoration:none">Open post ↗</a></div></div>'
+    + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(64px,1fr));gap:2px;margin-top:10px;border-top:1px solid var(--border);padding-top:6px">'
+    + m('likes', p.likes) + m('comments', p.comments) + m('reach', ins.reach) + m('saves', ins.saved) + m('shares', ins.shares) + m('views', ins.views)
+    + '</div></div>';
+}
+async function igSync() {
+  if (!IG || !IG.connected) { toast('Pehle Instagram connect karo'); return; }
+  const box = $('igBody');
+  box.insertAdjacentHTML('afterbegin', '<div class="card card-p" id="igSyncNote">' + spin('Posts sync ho rahe hain — latest 25 posts + metrics…') + '</div>');
+  try {
+    const r = await API.call('/api/instagram/sync', { method: 'POST', body: '{}' });
+    toast(r.count + ' posts synced ✅');
+    await loadInstagram();
+  } catch (e) { const n = $('igSyncNote'); if (n) n.innerHTML = errRetry('igSync', e.message); toast('Sync failed: ' + e.message); }
+}
+async function igDisconnect() {
+  if (!confirm('Instagram disconnect kar do? Saved posts/metrics hat jayenge.')) return;
+  await API.call('/api/instagram/disconnect', { method: 'POST', body: '{}' });
+  IG = null; toast('Instagram disconnected');
+  loadInstagram();
+}
+CMDS.push(['🎬 Open Video Studio', 'video', () => go('video')], ['📡 Trend Radar', '', () => go('trends')], ['📸 My Instagram', '', () => go('instagram')]);
+
+/* Live Multi-AI Pool status + AI Director render completion listener */
+fetch('/api/providers/status').then(r => r.json()).then(d => {
+  const el = $('aiPoolText');
+  if (el && d && d.total_keys) {
+    const p = d.providers || {};
+    el.textContent = `${d.total_keys} AI keys · Groq(${p.groq?.keys||0}) Gemini(${p.google?.keys||0}) NVIDIA(${p.nvidia?.keys||0})`;
+  }
+}).catch(() => {});
+
+window.addEventListener('message', ev => {
+  if (!ev || !ev.data || ev.data.type !== 'ai_director_rendered') return;
+  const idx = ev.data.scriptIndex;
+  if (S && typeof idx === 'number' && S.scripts && S.scripts[idx]) {
+    if (S.scripts[idx].stage === 'idea' || S.scripts[idx].stage === 'scripted') S.scripts[idx].stage = 'filmed';
+    S.scripts[idx].videoUrl = ev.data.mp4Url || '';
+    save().catch(() => {});
+    if (typeof renderKanban === 'function') renderKanban();
+    toast('Rendered MP4 saved to Pipeline (Filmed) 🎬');
+  }
+});
+
+/* OAuth return note */
+(function igBootNote() {
+  const q = new URLSearchParams(location.search);
+  const ig = q.get('ig');
+  if (!ig) return;
+  history.replaceState({}, '', '/');
+  if (ig === 'connected') { setTimeout(() => { toast('Instagram connected ✅ Ab Sync posts dabao'); if (window.S) go('instagram'); }, 800); }
+  else if (ig === 'error') setTimeout(() => toast('Instagram connect failed: ' + (q.get('why') || 'unknown')), 800);
+})();
+
+</script>
+</body>
+</html>
