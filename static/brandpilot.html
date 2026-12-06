@@ -529,7 +529,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
       <button onclick="go('video')" data-screen="video"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="14" height="14" rx="2"/><path d="M16 10l6-3v10l-6-3z"/></svg>Video Studio</button>
       <button onclick="go('brain')" data-screen="brain"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M7 7l2 2M15 15l2 2M7 17l2-2M15 9l2-2"/></svg>Creator Brain</button>
       <button onclick="go('trends')" data-screen="trends"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2"/><path d="M12 2a10 10 0 019.54 7M12 2a10 10 0 00-9.54 7M12 22a10 10 0 009.54-7M12 22a10 10 0 01-9.54-7"/></svg>Trend Radar</button>
-      <button onclick="go('instagram')" data-screen="instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r="1"/></svg>My Instagram</button>
+      <button onclick="go('instagram')" data-screen="instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r="1"/></svg>Social Accounts</button>
       <button onclick="go('deals')" data-screen="deals"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 12h8M12 8v8"/><circle cx="12" cy="12" r="9"/></svg>Deal Desk</button>
       <button onclick="go('kit')" data-screen="kit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v5"/></svg>Media Kit</button>
       <button onclick="go('pipeline')" data-screen="pipeline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="4" height="16" rx="1"/><rect x="10" y="4" width="4" height="10" rx="1"/><rect x="17" y="4" width="4" height="13" rx="1"/></svg>Pipeline</button>
@@ -671,11 +671,11 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
       <div id="trendGrid"></div>
     </section>
 
-    <!-- INSTAGRAM -->
+    <!-- SOCIAL ACCOUNTS (COMPOSIO + INSTAGRAM) -->
     <section class="screen" id="scr-instagram">
       <div class="page-head">
-        <div><h2>My Instagram</h2><div class="sub">Official Instagram API · read-only · real metrics from Instagram, genre auto-classified from captions</div></div>
-        <button class="btn btn-blue btn-sm" onclick="igSync()">↻ Sync posts</button>
+        <div><h2>Connected Social Accounts</h2><div class="sub">Composio Multi-User OAuth · Connect Instagram, YouTube, TikTok, LinkedIn &amp; X for live A-to-Z insights</div></div>
+        <button class="btn btn-blue btn-sm" onclick="loadInstagram()">↻ Refresh Status</button>
       </div>
       <div id="igBody"></div>
     </section>
@@ -1903,8 +1903,15 @@ let IG = null, igLoading = false;
 async function loadInstagram() {
   if (igLoading) return; igLoading = true;
   const box = $('igBody');
-  box.innerHTML = '<div class="card card-p">' + spin('Instagram status check ho raha hai…') + '</div>';
-  try { IG = await API.call('/api/instagram/status'); await renderInstagram(); }
+  box.innerHTML = '<div class="card card-p">' + spin('Connected social accounts status check ho raha hai…') + '</div>';
+  try {
+    if (window.renderComposioSocialHub) {
+      await window.renderComposioSocialHub(box);
+      igLoading = false;
+      return;
+    }
+    IG = await API.call('/api/instagram/status'); await renderInstagram();
+  }
   catch (e) { box.innerHTML = '<div class="card card-p">' + errRetry('loadInstagram', e.message) + '</div>'; }
   igLoading = false;
 }
@@ -2003,10 +2010,25 @@ window.addEventListener('message', ev => {
 (function igBootNote() {
   const q = new URLSearchParams(location.search);
   const ig = q.get('ig');
-  if (!ig) return;
+  const comp = q.get('composio');
+  const tk = q.get('tk') || 'instagram';
+  if (!ig && !comp) return;
   history.replaceState({}, '', '/');
-  if (ig === 'connected') { setTimeout(() => { toast('Instagram connected ✅ Ab Sync posts dabao'); if (window.S) go('instagram'); }, 800); }
-  else if (ig === 'error') setTimeout(() => toast('Instagram connect failed: ' + (q.get('why') || 'unknown')), 800);
+  if (comp === 'connected') {
+    setTimeout(() => {
+      toast(`${tk.toUpperCase()} connected via Composio ✅ Syncing insights…`);
+      if (window.S) {
+        go('instagram');
+        if (window._composioSync && (tk === 'instagram' || tk === 'youtube')) window._composioSync(tk);
+      }
+    }, 800);
+  } else if (comp === 'error') {
+    setTimeout(() => toast('Composio connect failed: ' + (q.get('why') || 'cancelled')), 800);
+  } else if (ig === 'connected') {
+    setTimeout(() => { toast('Instagram connected ✅ Ab Sync posts dabao'); if (window.S) go('instagram'); }, 800);
+  } else if (ig === 'error') {
+    setTimeout(() => toast('Instagram connect failed: ' + (q.get('why') || 'unknown')), 800);
+  }
 })();
 
 </script>

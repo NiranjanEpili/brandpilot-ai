@@ -12,6 +12,7 @@ import threading
 import urllib.parse
 from typing import Any, Dict, List, Optional
 
+import composio_service
 import intel_calendar
 import intel_db
 import intel_sources
@@ -60,9 +61,19 @@ def _map_legacy_niche_to_genre(niche: str) -> str:
 
 
 def handle_intel_get(handler: Any, path: str, query: Dict[str, List[str]]) -> bool:
-    """Handle GET /api/intel/* requests. Return True if handled."""
-    if not path.startswith("/api/intel/"):
+    """Handle GET /api/intel/* and /api/composio/* requests. Return True if handled."""
+    if not path.startswith(("/api/intel/", "/api/composio/")):
         return False
+
+    if path == "/api/composio/callback":
+        tk = str((query.get("tk") or ["instagram"])[0] or "instagram")
+        err = str((query.get("error") or [""])[0] or "")
+        loc = "/?composio=error&why=" + urllib.parse.quote(err[:120]) if err else "/?composio=connected&tk=" + urllib.parse.quote(tk)
+        handler.send_response(302)
+        handler.send_header("Location", loc)
+        handler.send_header("Content-Length", "0")
+        handler.end_headers()
+        return True
 
     if path == "/api/intel/genres":
         handler.send_json({"ok": True, "genres": intel_db.list_genres()})
@@ -74,6 +85,10 @@ def handle_intel_get(handler: Any, path: str, query: Dict[str, List[str]]) -> bo
 
     uid = handler._require_kalaos_auth()
     if not uid:
+        return True
+
+    if path == "/api/composio/status":
+        handler.send_json({"ok": True, **composio_service.get_full_status(uid)})
         return True
 
     if path == "/api/intel/profiles":
@@ -147,8 +162,8 @@ def handle_intel_get(handler: Any, path: str, query: Dict[str, List[str]]) -> bo
 
 
 def handle_intel_write(handler: Any, method: str, path: str, query: Dict[str, List[str]]) -> bool:
-    """Handle POST/PUT/PATCH/DELETE /api/intel/* requests. Return True if handled."""
-    if not path.startswith("/api/intel/"):
+    """Handle POST/PUT/PATCH/DELETE /api/intel/* and /api/composio/* requests. Return True if handled."""
+    if not path.startswith(("/api/intel/", "/api/composio/")):
         return False
 
     uid = handler._require_kalaos_auth()
@@ -178,6 +193,48 @@ def handle_intel_write(handler: Any, method: str, path: str, query: Dict[str, Li
         data = handler._read_json_body() if int(handler.headers.get("Content-Length", "0") or 0) > 0 else {}
     except Exception as exc:
         handler.send_json({"error": f"Invalid JSON: {exc}"}, 400)
+        return True
+
+    if path == "/api/composio/setup":
+        try:
+            ok = composio_service.set_server_api_key(str(data.get("api_key") or ""))
+            if not ok:
+                handler.send_json({"error": "Please enter a valid Composio API key."}, 400)
+                return True
+            handler.send_json({"ok": True, "configured": True, **composio_service.get_full_status(uid)})
+        except Exception as exc:
+            handler.send_json({"error": str(exc)}, 400)
+        return True
+
+    if path == "/api/composio/connect":
+        tk = str(data.get("toolkit") or "instagram").strip().lower()
+        host = str(handler.headers.get("Host") or "localhost:8000")
+        proto = str(handler.headers.get("X-Forwarded-Proto") or ("https" if "vercel.app" in host or "railway.app" in host else "http"))
+        cb_url = str(data.get("callback_url") or f"{proto}://{host}/api/composio/callback?tk={urllib.parse.quote(tk)}")
+        try:
+            res = composio_service.initiate_connection(uid, tk, callback_url=cb_url)
+            handler.send_json(res)
+        except Exception as exc:
+            handler.send_json({"error": str(exc)}, 400)
+        return True
+
+    if path == "/api/composio/sync":
+        tk = str(data.get("toolkit") or "instagram").strip().lower()
+        try:
+            if tk == "youtube":
+                res = composio_service.sync_youtube_account(uid)
+            else:
+                res = composio_service.sync_instagram_account(uid)
+            handler.send_json({"ok": True, "toolkit": tk, **res})
+        except Exception as exc:
+            handler.send_json({"error": str(exc)}, 400)
+        return True
+
+    if path == "/api/composio/disconnect":
+        tk = str(data.get("toolkit") or "").strip().lower()
+        ca_id = str(data.get("connected_account_id") or "").strip()
+        removed = composio_service.disconnect_account(uid, toolkit_slug=tk, connected_account_id=ca_id)
+        handler.send_json({"ok": True, "removed": removed, **composio_service.get_full_status(uid)})
         return True
 
     if path == "/api/intel/profiles":

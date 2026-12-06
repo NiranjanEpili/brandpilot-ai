@@ -82,6 +82,13 @@ def get_provider_capabilities() -> Dict[str, Any]:
         ],
         "optional_integrations": [
             {
+                "id": "composio_oauth",
+                "name": "Composio Multi-User Social OAuth (IG / YT / TikTok / LinkedIn / X)",
+                "configured": bool(os.environ.get("COMPOSIO_API_KEY", "").strip() or os.path.isfile(os.path.join(intel_db.DATA_DIR, ".composio_key"))),
+                "env_vars": ["COMPOSIO_API_KEY"],
+                "impact": "Lets every user sign into their own Instagram Business/Creator, YouTube, TikTok, LinkedIn & X accounts for A-to-Z insights sync, hashtag Reels discovery & publishing.",
+            },
+            {
                 "id": "youtube_data_api",
                 "name": "YouTube Data API v3",
                 "configured": yt_key,
@@ -997,47 +1004,63 @@ def discover_trending_videos(
     top_k = 10 if int(top_n) <= 10 else (50 if int(top_n) >= 40 else 20)
     days_map = {"24h": 2, "7d": 7, "30d": 30}
     days_back = days_map.get(str(time_range).lower(), 7)
-    cache_key = f"videos_disc:{platform.lower()}:{cinfo['geo']}:{genre.lower()}:{sub_niche.lower()}:{language.lower()}:{time_range}:{top_k}"
+    query_parts = [genre, sub_niche, cinfo["name"] if cinfo["name"] != "USA" else "", region, language if language not in ("All", "Hinglish") else ""]
+    search_q = " ".join(p for p in query_parts if p).strip() or f"{genre} trending"
+    want_yt = platform.lower() in ("both", "youtube", "youtube shorts", "youtube_shorts")
+    want_ig = platform.lower() in ("both", "instagram", "instagram reels", "instagram_reels")
+    comp_ig: List[Dict[str, Any]] = []
+    comp_yt: List[Dict[str, Any]] = []
+    has_comp = False
+    if user_id:
+        try:
+            import composio_service
+            if composio_service.is_configured():
+                conns = {c["toolkit"] for c in composio_service.list_user_connections(user_id) if c["status"] == "ACTIVE"}
+                has_comp = bool(conns)
+                if want_ig and "instagram" in conns:
+                    comp_ig = composio_service.discover_instagram_reels_authenticated(user_id, genre, sub_niche, limit=min(20, top_k))
+                if want_yt and "youtube" in conns:
+                    comp_yt = composio_service.discover_youtube_shorts_authenticated(user_id, search_q, max_res=min(25, top_k))
+        except Exception:
+            pass
 
-    if not force_refresh:
+    cache_key = f"videos_disc:{platform.lower()}:{cinfo['geo']}:{genre.lower()}:{sub_niche.lower()}:{language.lower()}:{time_range}:{top_k}"
+    if not force_refresh and not has_comp:
         cached = intel_db.cache_get(cache_key)
         if cached:
             intel_db.log_api_usage("video_cache", "videos/discover", user_id=user_id, cached=True)
             return _filter_video_results(cached, creator_size, max_duration_sec, trend_status, top_k, cached_flag=True)
 
-    query_parts = [genre, sub_niche, cinfo["name"] if cinfo["name"] != "USA" else "", region, language if language not in ("All", "Hinglish") else ""]
-    search_q = " ".join(p for p in query_parts if p).strip() or f"{genre} trending"
-
     videos: List[Dict[str, Any]] = []
     limitations: List[str] = []
 
-    want_yt = platform.lower() in ("both", "youtube", "youtube shorts", "youtube_shorts")
-    want_ig = platform.lower() in ("both", "instagram", "instagram reels", "instagram_reels")
-
     if want_yt:
-        yt_rows = _search_youtube_shorts_api(search_q, cinfo["geo"], days_back, min(35, top_k + 10))
-        if yt_rows is None:
+        yt_rows = comp_yt if comp_yt else _search_youtube_shorts_api(search_q, cinfo["geo"], days_back, min(35, top_k + 10))
+        if not yt_rows:
             yt_rows = _search_youtube_shorts_ytdlp(search_q, min(35, top_k + 10))
         videos.extend(yt_rows)
 
     if want_ig:
-        ig_token = os.environ.get("INSTAGRAM_ACCESS_TOKEN", "").strip()
-        if not ig_token and user_id:
-            try:
-                import kalaos_backend
-                auth = kalaos_backend.store.get(f"ig-auth:{user_id}")
-                if isinstance(auth, dict):
-                    ig_token = str(auth.get("accessToken") or "")
-            except Exception:
-                pass
-        if not ig_token:
-            limitations.append(
-                "Instagram does not provide a public unauthenticated API for global trending Reels discovery. Showing verified YouTube Shorts; connect Instagram OAuth or configure INSTAGRAM_ACCESS_TOKEN for eligible Graph API discovery."
-            )
+        if comp_ig:
+            videos = comp_ig + videos
         else:
-            limitations.append(
-                "Instagram Graph API restricts global hashtag media queries to 30 unique hashtags per 7 days on approved Business apps. Connect a Business Discovery / Hashtag ID or inspect connected account Reels in My Instagram."
-            )
+            ig_token = os.environ.get("INSTAGRAM_ACCESS_TOKEN", "").strip()
+            if not ig_token and user_id:
+                try:
+                    import kalaos_backend
+                    auth = kalaos_backend.store.get(f"ig-auth:{user_id}")
+                    if isinstance(auth, dict):
+                        ig_token = str(auth.get("accessToken") or "")
+                except Exception:
+                    pass
+            if not ig_token:
+                limitations.append(
+                    "Connect your Instagram Business/Creator or YouTube account via Composio in Social Accounts to unlock authenticated Instagram hashtag Reels discovery & personal analytics (Meta does not expose global IG Explore Reels without OAuth)."
+                )
+            else:
+                limitations.append(
+                    "Instagram Graph API restricts hashtag queries to 30 hashtags per 7 days. Inspect your synced Reels & insights inside Social Accounts."
+                )
 
     now_iso = datetime.now(timezone.utc).isoformat()
     final_videos: List[Dict[str, Any]] = []

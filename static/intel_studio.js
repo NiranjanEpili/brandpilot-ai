@@ -402,7 +402,7 @@
         <div class="mono" style="font-size:11px;color:var(--ink3)">Detected ${new Date(trData.fetched_at).toLocaleString()} ${trData.cached ? '· cached' : '· fresh'}</div></div>
         <div style="display:flex;gap:6px;flex-wrap:wrap">${(ai.trending_hashtags || []).slice(0, 5).map(h => `<span class="chip chip-blue">${esc(h)}</span>`).join('')}</div>
       </div>
-      ${lims.length ? `<div class="priv-note" style="margin-bottom:10px"><span>ℹ️</span><span>${lims.map(esc).join(' ')}</span></div>` : ''}
+      ${lims.length ? `<div class="priv-note" style="margin-bottom:10px"><span>ℹ️</span><span style="flex:1">${lims.map(esc).join(' ')}</span><button class="btn btn-ghost btn-sm" style="flex:none" onclick="go('instagram')">🔗 Connect Socials</button></div>` : ''}
       <div class="grid2" style="gap:10px">
         ${items.map((t, i) => `<div style="border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:var(--bg)">
           <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">
@@ -900,7 +900,7 @@
     const limEl = $('reelsLimitsBox'), box = $('reelsCardsList');
     if (!box) return;
     if (limEl) {
-      limEl.innerHTML = (res.limitations || []).map(l => `<div class="priv-note"><span>📡</span><span><b>Data Scope:</b> ${esc(l)}</span></div>`).join('');
+      limEl.innerHTML = (res.limitations || []).map(l => `<div class="priv-note"><span>📡</span><span style="flex:1"><b>Data Scope:</b> ${esc(l)}</span><button class="btn btn-ghost btn-sm" style="flex:none" onclick="go('instagram')">🔗 Connect via Composio</button></div>`).join('');
     }
     const q = ($('vidSearch')?.value || '').trim().toLowerCase();
     const sortBy = $('vidSort')?.value || 'rank';
@@ -1049,6 +1049,103 @@
     const optHtml = (d.optional_integrations || []).map(p => `<div style="padding:8px 0;border-bottom:1px solid var(--border);font-size:12.5px"><b>${esc(p.name)}</b> <span class="chip ${p.configured ? 'chip-green' : 'chip-amber'}">${p.configured ? 'Configured' : 'Missing Key'}</span><div style="color:var(--ink2);font-size:11.5px;margin-top:3px">Env: <code>${esc((p.env_vars || []).join(', '))}</code> — ${esc(p.impact)}</div></div>`).join('');
     $('modalBody').innerHTML = `<div class="sec-h" style="margin-top:0">Live Providers</div>${liveHtml}<div class="sec-h">Optional Credential-Gated APIs</div>${optHtml}`;
     $('modalFoot').innerHTML = '<button class="btn btn-primary btn-sm" onclick="closeModal()">Close</button>';
+  };
+
+  /* =========================================================================
+   * COMPOSIO MULTI-USER SOCIAL CONNECT HUB (IG, YT, TIKTOK, LINKEDIN, X)
+   * ========================================================================= */
+  window.renderComposioSocialHub = async function (box) {
+    const [st, postsRes] = await Promise.all([
+      _authFetch('/api/composio/status'),
+      _authFetch('/api/instagram/posts').catch(() => ({ syncedAt: null, posts: [] })),
+    ]);
+
+    let html = '';
+    if (!st.configured) {
+      html += `<div class="card card-p" style="margin-bottom:16px;border-color:var(--amber);background:var(--amber-soft)">
+        <b style="font-size:14.5px">🔑 Enable Multi-User Social OAuth via Composio</b>
+        <p style="font-size:12.5px;color:var(--ink2);margin:6px 0 10px;line-height:1.55">
+          Add your Composio Project API Key once on the server so <b>every user</b> can log into their own Instagram Business/Creator, YouTube, TikTok, LinkedIn &amp; X accounts directly for live A-to-Z insights &amp; discovery.
+        </p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <input class="inp mono" type="password" id="composioKeyInp" style="max-width:340px;background:#fff" placeholder="Paste Composio API key (comp_... / ak_...)">
+          <button class="btn btn-primary btn-sm" onclick="window._saveComposioKey()">Save &amp; Enable Composio ✓</button>
+          <a href="https://app.composio.dev/settings" target="_blank" rel="noopener" style="font-size:12px;color:var(--blue);font-weight:600">Get Composio Key ↗</a>
+        </div>
+      </div>`;
+    } else {
+      html += `<div class="priv-note" style="background:var(--green-soft);border-color:rgba(15,157,88,.3);color:#0a6b3b">
+        <span>✅</span><span><b>Composio OAuth Active:</b> Connect your personal accounts below — each BrandPilot user maintains isolated tokens, insights &amp; best posting windows.</span>
+      </div>`;
+    }
+
+    const cards = (st.toolkits || []).map(tk => {
+      const statsLine = tk.slug === 'instagram' && tk.username
+        ? `@${esc(tk.username)} · ${tk.followers != null ? Number(tk.followers).toLocaleString() + ' followers · ' : ''}${tk.post_count || 0} synced posts`
+        : (tk.slug === 'youtube' && tk.channel_title
+          ? `${esc(tk.channel_title)} · ${tk.subscribers != null ? Number(tk.subscribers).toLocaleString() + ' subs · ' : ''}${tk.video_count || 0} videos`
+          : tk.scope_note);
+      const timingNote = tk.best_posting_window ? `<div class="mono" style="font-size:11px;color:var(--green);margin-top:4px">⏱ Best time: ${esc(tk.best_posting_window)}</div>` : '';
+      return `<div class="card card-p" style="display:flex;flex-direction:column;gap:10px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+          <b style="font-size:14.5px">${tk.icon} ${esc(tk.name)}</b>
+          <span class="chip ${tk.connected ? 'chip-green' : 'chip-gray'}">${tk.connected ? 'Connected' : 'Not Connected'}</span>
+        </div>
+        <div style="font-size:12.5px;color:var(--ink2);line-height:1.5;flex:1">${statsLine}${timingNote}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--border)">
+          ${!tk.connected
+            ? `<button class="btn btn-primary btn-sm" ${!st.configured ? 'disabled title="Add COMPOSIO_API_KEY above first"' : ''} onclick="window._composioConnect('${escA(tk.slug)}')">🔗 Connect ${esc(tk.slug.toUpperCase())} →</button>`
+            : `${(tk.slug === 'instagram' || tk.slug === 'youtube') ? `<button class="btn btn-primary btn-sm" onclick="window._composioSync('${escA(tk.slug)}')">↻ Sync A–Z Insights</button>` : ''}
+               <button class="btn btn-ghost btn-sm" style="color:var(--red)" onclick="window._composioDisconnect('${escA(tk.slug)}','${escA(tk.connected_account_id)}')">Disconnect</button>`
+          }
+        </div>
+      </div>`;
+    }).join('');
+    html += `<div class="grid2" style="margin-bottom:18px">${cards}</div>`;
+
+    const igPosts = postsRes.posts || [];
+    if (igPosts.length && typeof renderIgPost === 'function') {
+      html += `<div class="sec-h">Synced Instagram Reels &amp; Post Analytics (${igPosts.length})</div><div class="grid2">${igPosts.map(renderIgPost).join('')}</div>`;
+    }
+    box.innerHTML = html;
+  };
+
+  window._saveComposioKey = async function () {
+    const val = ($('composioKeyInp')?.value || '').trim();
+    if (!val) { toast('Please paste your Composio API key'); return; }
+    try {
+      await _authFetch('/api/composio/setup', { method: 'POST', body: JSON.stringify({ api_key: val }) });
+      toast('Composio enabled ✓ Now connect Instagram or YouTube below!');
+      loadInstagram();
+    } catch (e) { toast('Composio key error: ' + e.message); }
+  };
+
+  window._composioConnect = async function (tk) {
+    toast(`Preparing ${tk.toUpperCase()} OAuth link via Composio…`);
+    try {
+      const r = await _authFetch('/api/composio/connect', { method: 'POST', body: JSON.stringify({ toolkit: tk }) });
+      if (r.redirect_url) {
+        window.location.href = r.redirect_url;
+      } else {
+        throw new Error('No OAuth redirect URL returned');
+      }
+    } catch (e) { toast(e.message); }
+  };
+
+  window._composioSync = async function (tk) {
+    toast(`Syncing ${tk.toUpperCase()} profile, media & A–Z insights…`);
+    try {
+      const r = await _authFetch('/api/composio/sync', { method: 'POST', body: JSON.stringify({ toolkit: tk }) });
+      toast(`${tk.toUpperCase()} insights synced ✓ (${r.post_count ?? r.video_count ?? 0} items)`);
+      loadInstagram();
+    } catch (e) { toast('Sync error: ' + e.message); }
+  };
+
+  window._composioDisconnect = async function (tk, caId) {
+    if (!confirm(`Disconnect ${tk.toUpperCase()} from your BrandPilot account?`)) return;
+    await _authFetch('/api/composio/disconnect', { method: 'POST', body: JSON.stringify({ toolkit: tk, connected_account_id: caId }) });
+    toast(`${tk.toUpperCase()} disconnected`);
+    loadInstagram();
   };
 
   // Register Command Palette shortcuts cleanly

@@ -1,0 +1,606 @@
+"""Composio Multi-User Social OAuth, Insights Sync & Authenticated Discovery Service.
+
+Allows every BrandPilot AI user to connect their own Instagram Business/Creator,
+YouTube, TikTok, LinkedIn, and X accounts via Composio v3.1 Hosted Auth (`connected_accounts/link`),
+sync A-to-Z account & post insights, query authenticated hashtag Reels / YouTube metrics,
+and publish content when authorized.
+
+Strict Security & Honesty Contract:
+- Server-side `x-api-key` only; never exposes `COMPOSIO_API_KEY` to browser clients.
+- Enforces `user_id` isolation on every connected_account lookup, execution, and disconnect.
+- Never fabricates connected insights or metrics if `COMPOSIO_API_KEY` or user OAuth is absent.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional, Tuple
+
+import intel_db
+import kalaos_backend
+from brief_pipeline import load_env_config
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR = os.path.join(BASE_DIR, "data")
+os.makedirs(DATA_DIR, exist_ok=True)
+_COMPOSIO_KEY_FILE = os.path.join(DATA_DIR, ".composio_key")
+_COMPOSIO_API_BASE = "https://backend.composio.dev/api/v3.1"
+
+SUPPORTED_TOOLKITS: List[Dict[str, str]] = [
+    {
+        "slug": "instagram",
+        "name": "Instagram (Business / Creator)",
+        "icon": "📸",
+        "scope_note": "Profile stats, Reels/posts & insights (reach, saves, shares, views), hashtag discovery & publishing.",
+    },
+    {
+        "slug": "youtube",
+        "name": "YouTube Studio & Data",
+        "icon": "▶️",
+        "scope_note": "Channel statistics, video insights, Shorts discovery via official quota & publishing.",
+    },
+    {
+        "slug": "tiktok",
+        "name": "TikTok",
+        "icon": "🎵",
+        "scope_note": "Creator stats, video list & short-form cross-posting where regionally available.",
+    },
+    {
+        "slug": "linkedin",
+        "name": "LinkedIn",
+        "icon": "💼",
+        "scope_note": "Profile & company/personal B2B post & carousel publishing.",
+    },
+    {
+        "slug": "twitter",
+        "name": "X (Twitter)",
+        "icon": "𝕏",
+        "scope_note": "Account connection, threads & short video posting.",
+    },
+]
+
+
+def _get_api_key() -> str:
+    env_k = os.environ.get("COMPOSIO_API_KEY", "").strip()
+    if env_k:
+        return env_k
+    cfg = load_env_config()
+    cfg_k = str(cfg.get("COMPOSIO_API_KEY") or "").strip()
+    if cfg_k:
+        return cfg_k
+    if os.path.isfile(_COMPOSIO_KEY_FILE):
+        try:
+            return open(_COMPOSIO_KEY_FILE, "r", encoding="utf-8").read().strip()
+        except OSError:
+            pass
+    return ""
+
+
+def set_server_api_key(api_key: str) -> bool:
+    """Persist server-level Composio API key securely in data/.composio_key (never returned to UI)."""
+    clean = str(api_key or "").strip()
+    if len(clean) < 10:
+        return False
+    # Verify key validity against /auth_configs?limit=1 before persisting
+    ok, code, _ = _composio_req("GET", "/auth_configs?limit=1", api_key_override=clean)
+    if not ok and code in (401, 403):
+        raise ValueError("Invalid Composio API key (rejected by backend.composio.dev)")
+    with open(_COMPOSIO_KEY_FILE, "w", encoding="utf-8") as fh:
+        fh.write(clean)
+    os.environ["COMPOSIO_API_KEY"] = clean
+    return True
+
+
+def is_configured() -> bool:
+    return bool(_get_api_key())
+
+
+def _composio_req(
+    method: str,
+    path: str,
+    body: Optional[Dict[str, Any]] = None,
+    timeout: float = 14.0,
+    api_key_override: str = "",
+) -> Tuple[bool, int, Any]:
+    key = api_key_override or _get_api_key()
+    if not key:
+        return False, 401, {"error": "COMPOSIO_API_KEY not configured"}
+    url = _COMPOSIO_API_BASE + path
+    raw_body = json.dumps(body).encode("utf-8") if body is not None else None
+    req = urllib.request.Request(
+        url,
+        data=raw_body,
+        headers={
+            "x-api-key": key,
+            "Content-Type": "application/json",
+            "User-Agent": "BrandPilotAI/2.0",
+        },
+        method=method.upper(),
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            txt = resp.read().decode("utf-8", "replace")
+            intel_db.log_api_usage("composio", path.split("?")[0], status_code=int(resp.status or 200))
+            return True, int(resp.status or 200), json.loads(txt) if txt else {}
+    except urllib.error.HTTPError as exc:
+        err_txt = exc.read().decode("utf-8", "replace")
+        intel_db.log_api_usage("composio", path.split("?")[0], status_code=int(exc.code or 500))
+        try:
+            err_json = json.loads(err_txt)
+        except Exception:
+            err_json = {"error": err_txt[:300]}
+        return False, int(exc.code or 500), err_json
+    except Exception as exc:
+        return False, 0, {"error": str(exc)}
+
+
+def get_or_create_auth_config(toolkit_slug: str) -> str:
+    """Resolve explicit env auth_config, existing Composio auth_config, or auto-create a managed one."""
+    slug = str(toolkit_slug or "").strip().lower()
+    env_ac = os.environ.get(f"COMPOSIO_AUTH_CONFIG_{slug.upper()}", "").strip()
+    if env_ac:
+        return env_ac
+
+    cache_k = f"composio_ac:{slug}"
+    cached_ac = intel_db.cache_get(cache_k)
+    if cached_ac:
+        return str(cached_ac)
+
+    ok, _, data = _composio_req("GET", f"/auth_configs?toolkit_slug={urllib.parse.quote(slug)}&limit=10")
+    if ok and isinstance(data, dict):
+        items = data.get("items") or data.get("data") or []
+        for it in items:
+            if isinstance(it, dict) and it.get("id"):
+                ac_id = str(it["id"])
+                intel_db.cache_set(cache_k, ac_id, ttl_sec=3600)
+                return ac_id
+
+    # Auto-create a Composio-managed OAuth config for seamless zero-setup user login
+    meta = next((t for t in SUPPORTED_TOOLKITS if t["slug"] == slug), {"name": slug.title()})
+    ok2, code2, res2 = _composio_req(
+        "POST",
+        "/auth_configs",
+        {
+            "toolkit": {"slug": slug},
+            "auth_config": {"type": "use_composio_managed_auth", "name": f"BrandPilot {meta['name']}"},
+        },
+    )
+    if ok2 and isinstance(res2, dict):
+        ac = res2.get("auth_config") or res2
+        ac_id = str(ac.get("id") or "")
+        if ac_id:
+            intel_db.cache_set(cache_k, ac_id, ttl_sec=3600)
+            return ac_id
+
+    err_msg = (res2.get("message") or res2.get("error") or f"HTTP {code2}") if isinstance(res2, dict) else str(res2)
+    raise RuntimeError(f"Could not find or create Composio Auth Config for '{slug}': {err_msg}")
+
+
+def list_user_connections(user_id: str) -> List[Dict[str, Any]]:
+    """Fetch live active/pending connected accounts for a specific BrandPilot user_id."""
+    if not is_configured() or not user_id:
+        return []
+    qs = urllib.parse.urlencode({"user_ids": user_id, "limit": "50"})
+    ok, _, data = _composio_req("GET", f"/connected_accounts?{qs}")
+    if not ok or not isinstance(data, dict):
+        return []
+    items = data.get("items") or data.get("data") or []
+    out: List[Dict[str, Any]] = []
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        tk = (it.get("toolkit") or {}).get("slug") or it.get("toolkit_slug") or ""
+        out.append({
+            "id": str(it.get("id") or ""),
+            "toolkit": str(tk).lower(),
+            "status": str(it.get("status") or "ACTIVE").upper(),
+            "created_at": it.get("created_at") or it.get("createdAt") or "",
+        })
+    return out
+
+
+def initiate_connection(user_id: str, toolkit_slug: str, callback_url: str = "") -> Dict[str, Any]:
+    """Generate hosted Composio OAuth URL (`redirect_url`) for the given user_id and toolkit."""
+    if not is_configured():
+        raise RuntimeError("COMPOSIO_API_KEY is not configured on the server.")
+    slug = str(toolkit_slug or "").strip().lower()
+    if slug not in [t["slug"] for t in SUPPORTED_TOOLKITS]:
+        raise ValueError(f"Unsupported social toolkit: {slug}")
+    ac_id = get_or_create_auth_config(slug)
+    payload: Dict[str, Any] = {
+        "auth_config_id": ac_id,
+        "user_id": user_id,
+    }
+    if callback_url:
+        payload["callback_url"] = callback_url
+    ok, code, res = _composio_req("POST", "/connected_accounts/link", payload)
+    if not ok or not isinstance(res, dict) or not res.get("redirect_url"):
+        err_msg = (res.get("message") or res.get("error") or f"HTTP {code}") if isinstance(res, dict) else str(res)
+        raise RuntimeError(f"Composio link failed for {slug}: {err_msg}")
+    return {
+        "ok": True,
+        "toolkit": slug,
+        "redirect_url": res["redirect_url"],
+        "connection_request_id": res.get("id") or res.get("connection_request_id") or "",
+    }
+
+
+def disconnect_account(user_id: str, toolkit_slug: str = "", connected_account_id: str = "") -> bool:
+    """Disconnect a user's Composio account after verifying strict ownership."""
+    conns = list_user_connections(user_id)
+    targets = [
+        c for c in conns
+        if (connected_account_id and c["id"] == connected_account_id)
+        or (toolkit_slug and c["toolkit"] == toolkit_slug.lower())
+    ]
+    removed = False
+    for c in targets:
+        ok, _, _ = _composio_req("DELETE", f"/connected_accounts/{urllib.parse.quote(c['id'])}")
+        if ok:
+            removed = True
+    if toolkit_slug.lower() == "instagram":
+        kalaos_backend.store.set(f"composio-ig:{user_id}", None)
+        kalaos_backend.store.set(f"ig-posts:{user_id}", None)
+    elif toolkit_slug.lower() == "youtube":
+        kalaos_backend.store.set(f"composio-yt:{user_id}", None)
+    return removed
+
+
+def _resolve_tool_slug(toolkit_slug: str, candidates: List[str]) -> str:
+    """Find best matching active tool slug in Composio's registry for this toolkit."""
+    cache_k = f"composio_tools:{toolkit_slug}"
+    slugs = intel_db.cache_get(cache_k)
+    if not isinstance(slugs, list):
+        ok, _, data = _composio_req("GET", f"/tools?toolkit_slug={urllib.parse.quote(toolkit_slug)}&limit=80")
+        slugs = []
+        if ok and isinstance(data, dict):
+            for it in (data.get("items") or data.get("data") or []):
+                if isinstance(it, dict) and it.get("slug"):
+                    slugs.append(str(it["slug"]))
+        if slugs:
+            intel_db.cache_set(cache_k, slugs, ttl_sec=6 * 3600)
+    upper_map = {s.upper(): s for s in (slugs or [])}
+    for cand in candidates:
+        if cand.upper() in upper_map:
+            return upper_map[cand.upper()]
+    return candidates[0]
+
+
+def execute_tool(
+    user_id: str,
+    toolkit_slug: str,
+    candidate_slugs: List[str],
+    arguments: Optional[Dict[str, Any]] = None,
+) -> Tuple[bool, Any]:
+    """Execute a Composio action on behalf of a specific user's active connected_account."""
+    conns = [c for c in list_user_connections(user_id) if c["toolkit"] == toolkit_slug.lower() and c["status"] == "ACTIVE"]
+    if not conns:
+        return False, {"error": f"No active Composio {toolkit_slug} connection for this user."}
+    ca_id = conns[0]["id"]
+    tool_slug = _resolve_tool_slug(toolkit_slug, candidate_slugs)
+    ok, code, res = _composio_req(
+        "POST",
+        f"/tools/execute/{urllib.parse.quote(tool_slug)}",
+        {"connected_account_id": ca_id, "arguments": arguments or {}},
+        timeout=18.0,
+    )
+    if not ok:
+        return False, res
+    # Composio wraps payload inside {"data": ..., "successful": ...}
+    if isinstance(res, dict) and "data" in res:
+        return bool(res.get("successful", True)), res.get("data")
+    return True, res
+
+
+def get_full_status(user_id: str) -> Dict[str, Any]:
+    """Return Composio configuration status + connected social platforms + synced summaries."""
+    configured = is_configured()
+    conns = list_user_connections(user_id) if configured else []
+    conn_by_tk: Dict[str, Dict[str, Any]] = {}
+    for c in conns:
+        tk = c["toolkit"]
+        if tk not in conn_by_tk or c["status"] == "ACTIVE":
+            conn_by_tk[tk] = c
+
+    ig_data = kalaos_backend.store.get(f"composio-ig:{user_id}") or {}
+    yt_data = kalaos_backend.store.get(f"composio-yt:{user_id}") or {}
+
+    toolkits_out: List[Dict[str, Any]] = []
+    for meta in SUPPORTED_TOOLKITS:
+        slug = meta["slug"]
+        c = conn_by_tk.get(slug)
+        extra = {}
+        if slug == "instagram" and isinstance(ig_data, dict):
+            extra = {
+                "username": ig_data.get("username"),
+                "followers": ig_data.get("followers_count"),
+                "post_count": len((kalaos_backend.store.get(f"ig-posts:{user_id}") or {}).get("posts") or []),
+                "synced_at": ig_data.get("synced_at"),
+                "best_posting_window": ig_data.get("best_posting_window"),
+            }
+        elif slug == "youtube" and isinstance(yt_data, dict):
+            extra = {
+                "channel_title": yt_data.get("channel_title"),
+                "subscribers": yt_data.get("subscriber_count"),
+                "video_count": yt_data.get("video_count"),
+                "synced_at": yt_data.get("synced_at"),
+            }
+        toolkits_out.append({
+            **meta,
+            "connected": bool(c and c["status"] == "ACTIVE"),
+            "status": c["status"] if c else "DISCONNECTED",
+            "connected_account_id": c["id"] if c else "",
+            **extra,
+        })
+
+    return {
+        "configured": configured,
+        "toolkits": toolkits_out,
+        "setup_hint": (
+            "" if configured
+            else "Set COMPOSIO_API_KEY in Railway / .env (or save it in the Setup box) so every user can log in with their Instagram, YouTube, TikTok, LinkedIn & X accounts via Composio OAuth."
+        ),
+    }
+
+
+def _compute_best_posting_window(posts: List[Dict[str, Any]]) -> str:
+    """Estimate user's top-performing IST posting hour from real engagement across synced posts."""
+    hour_scores: Dict[int, List[float]] = {}
+    for p in posts:
+        ts = str(p.get("timestamp") or "")
+        if len(ts) < 13:
+            continue
+        try:
+            dt = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+            ist_hour = (dt.hour + 5 + (1 if dt.minute >= 30 else 0)) % 24
+            ins = p.get("insights") or {}
+            score = float(p.get("likes") or 0) + float(p.get("comments") or 0) * 3.0 + float(ins.get("saved") or 0) * 4.0 + float(ins.get("shares") or 0) * 4.0
+            hour_scores.setdefault(ist_hour, []).append(score)
+        except Exception:
+            continue
+    if not hour_scores:
+        return ""
+    best_h = max(hour_scores.keys(), key=lambda h: sum(hour_scores[h]) / max(1, len(hour_scores[h])))
+    return f"{best_h:02d}:00 IST (Derived from your synced account analytics)"
+
+
+def sync_instagram_account(user_id: str) -> Dict[str, Any]:
+    """Sync the user's connected Instagram Business/Creator profile, media & insights via Composio."""
+    ok_u, u_data = execute_tool(
+        user_id,
+        "instagram",
+        ["INSTAGRAM_GET_USER_INFO", "INSTAGRAM_GET_IG_USER_PROFILE", "INSTAGRAM_GET_ME"],
+        {},
+    )
+    if not ok_u or not isinstance(u_data, dict):
+        raise RuntimeError(f"Failed to read Instagram profile via Composio: {u_data}")
+
+    # Normalize nested Composio response
+    prof = u_data.get("user") or u_data.get("profile") or u_data
+    ig_uid = str(prof.get("id") or prof.get("user_id") or "me")
+
+    ok_m, m_data = execute_tool(
+        user_id,
+        "instagram",
+        ["INSTAGRAM_GET_IG_USER_MEDIA", "INSTAGRAM_LIST_ALL_IG_MEDIA", "INSTAGRAM_GET_USER_MEDIA"],
+        {"ig_user_id": ig_uid, "limit": 25},
+    )
+    raw_media = []
+    if ok_m and isinstance(m_data, dict):
+        raw_media = m_data.get("data") or m_data.get("media") or []
+    elif ok_m and isinstance(m_data, list):
+        raw_media = m_data
+
+    posts: List[Dict[str, Any]] = []
+    for m in raw_media[:25]:
+        if not isinstance(m, dict):
+            continue
+        mid = str(m.get("id") or "")
+        caption = str(m.get("caption") or "")[:500]
+        ins_map: Dict[str, Any] = {}
+        if mid:
+            ok_i, i_data = execute_tool(
+                user_id,
+                "instagram",
+                ["INSTAGRAM_GET_IG_MEDIA_INSIGHTS"],
+                {"ig_media_id": mid, "metric": "reach,saved,shares,views,total_interactions"},
+            )
+            if ok_i and isinstance(i_data, dict):
+                for row in i_data.get("data") or []:
+                    vals = row.get("values") or []
+                    if row.get("name"):
+                        ins_map[row["name"]] = vals[0].get("value") if vals else row.get("value")
+
+        posts.append({
+            "id": mid,
+            "type": m.get("media_type"),
+            "product": m.get("media_product_type"),
+            "caption": caption,
+            "permalink": m.get("permalink"),
+            "timestamp": m.get("timestamp"),
+            "thumb": m.get("thumbnail_url") if m.get("media_type") == "VIDEO" else (m.get("media_url") or ""),
+            "likes": m.get("like_count"),
+            "comments": m.get("comments_count"),
+            "genre": kalaos_backend._classify_genre(caption),
+            "insights": ins_map,
+        })
+
+    synced_at = datetime.now(timezone.utc).isoformat()
+    best_win = _compute_best_posting_window(posts)
+    summary = {
+        "username": prof.get("username"),
+        "name": prof.get("name"),
+        "followers_count": prof.get("followers_count"),
+        "follows_count": prof.get("follows_count"),
+        "media_count": prof.get("media_count"),
+        "account_type": prof.get("account_type"),
+        "profile_picture_url": prof.get("profile_picture_url"),
+        "best_posting_window": best_win,
+        "synced_at": synced_at,
+    }
+    kalaos_backend.store.set(f"composio-ig:{user_id}", summary)
+    kalaos_backend.store.set(f"ig-profile:{user_id}", summary)
+    kalaos_backend.store.set(f"ig-posts:{user_id}", {"syncedAt": synced_at, "posts": posts})
+    return {"ok": True, "profile": summary, "post_count": len(posts), "posts": posts}
+
+
+def sync_youtube_account(user_id: str) -> Dict[str, Any]:
+    """Sync the user's connected YouTube channel statistics & recent videos via Composio."""
+    ok_c, c_data = execute_tool(
+        user_id,
+        "youtube",
+        ["YOUTUBE_GET_CHANNEL_STATISTICS", "YOUTUBE_LIST_CHANNEL_VIDEOS"],
+        {"mine": True},
+    )
+    if not ok_c or not isinstance(c_data, dict):
+        raise RuntimeError(f"Failed to read YouTube channel via Composio: {c_data}")
+
+    items = c_data.get("items") or [c_data]
+    ch = items[0] if items and isinstance(items[0], dict) else c_data
+    sn = ch.get("snippet") or {}
+    st = ch.get("statistics") or ch
+    ch_id = ch.get("id") or ""
+
+    videos: List[Dict[str, Any]] = []
+    if ch_id:
+        ok_v, v_data = execute_tool(
+            user_id,
+            "youtube",
+            ["YOUTUBE_LIST_CHANNEL_VIDEOS", "YOUTUBE_SEARCH_YOU_TUBE"],
+            {"channelId": ch_id, "maxResults": 15},
+        )
+        if ok_v and isinstance(v_data, dict):
+            videos = (v_data.get("items") or [])[:15]
+
+    synced_at = datetime.now(timezone.utc).isoformat()
+    summary = {
+        "channel_id": ch_id,
+        "channel_title": sn.get("title") or ch.get("title") or "Connected YouTube Channel",
+        "subscriber_count": st.get("subscriberCount"),
+        "view_count": st.get("viewCount"),
+        "video_count": st.get("videoCount"),
+        "videos": videos,
+        "synced_at": synced_at,
+    }
+    kalaos_backend.store.set(f"composio-yt:{user_id}", summary)
+    return {"ok": True, **summary}
+
+
+def discover_instagram_reels_authenticated(user_id: str, genre: str, niche: str, limit: int = 12) -> List[Dict[str, Any]]:
+    """Use connected Composio Instagram account to discover real Hashtag Top Reels/Videos."""
+    conns = [c for c in list_user_connections(user_id) if c["toolkit"] == "instagram" and c["status"] == "ACTIVE"]
+    if not conns:
+        return []
+    tag = re.sub(r"[^a-zA-Z0-9]", "", f"{niche or genre}".split()[0]).lower() or "trending"
+    ok_u, u_data = execute_tool(user_id, "instagram", ["INSTAGRAM_GET_USER_INFO"], {})
+    prof = (u_data.get("user") or u_data) if (ok_u and isinstance(u_data, dict)) else {}
+    ig_uid = str(prof.get("id") or prof.get("user_id") or "")
+    if not ig_uid:
+        return []
+
+    ok_h, h_data = execute_tool(
+        user_id,
+        "instagram",
+        ["INSTAGRAM_GET_IG_HASHTAG_SEARCH", "INSTAGRAM_SEARCH_HASHTAGS"],
+        {"ig_user_id": ig_uid, "q": tag},
+    )
+    tag_items = (h_data.get("data") or []) if (ok_h and isinstance(h_data, dict)) else []
+    if not tag_items:
+        return []
+    tag_id = str(tag_items[0].get("id") or "")
+    if not tag_id:
+        return []
+
+    ok_m, m_data = execute_tool(
+        user_id,
+        "instagram",
+        ["INSTAGRAM_GET_IG_HASHTAG_TOP_MEDIA", "INSTAGRAM_GET_IG_HASHTAG_RECENT_MEDIA"],
+        {"ig_hashtag_id": tag_id, "ig_user_id": ig_uid},
+    )
+    media_rows = (m_data.get("data") or []) if (ok_m and isinstance(m_data, dict)) else []
+    out: List[Dict[str, Any]] = []
+    for idx, m in enumerate(media_rows[:limit], start=1):
+        if not isinstance(m, dict) or not m.get("permalink"):
+            continue
+        likes = m.get("like_count")
+        comments = m.get("comments_count")
+        out.append({
+            "platform": "Instagram Reels" if m.get("media_type") == "VIDEO" else "Instagram Post",
+            "title": str(m.get("caption") or f"#{tag} Trending Reel")[:120],
+            "creator_name": f"#{tag} Creator",
+            "creator_url": str(m.get("permalink") or ""),
+            "original_url": str(m.get("permalink") or ""),
+            "thumbnail_url": str(m.get("thumbnail_url") or m.get("media_url") or ""),
+            "published_at": str(m.get("timestamp") or "")[:10],
+            "duration_sec": 30,
+            "views": None,
+            "likes": int(likes) if likes is not None else None,
+            "comments": int(comments) if comments is not None else None,
+            "engagement_rate": None,
+            "creator_size": "unknown",
+            "reason": f"Live Instagram #{tag} hashtag discovery via connected Composio IG account",
+            "source": f"Composio Instagram Graph (#{tag})",
+        })
+    return out
+
+
+def discover_youtube_shorts_authenticated(user_id: str, query: str, max_res: int = 15) -> List[Dict[str, Any]]:
+    """Use connected Composio YouTube account to search & fetch verified video stats."""
+    conns = [c for c in list_user_connections(user_id) if c["toolkit"] == "youtube" and c["status"] == "ACTIVE"]
+    if not conns:
+        return []
+    ok_s, s_data = execute_tool(
+        user_id,
+        "youtube",
+        ["YOUTUBE_SEARCH_YOU_TUBE"],
+        {"q": f"{query} #shorts", "type": "video", "videoDuration": "short", "maxResults": min(25, max_res)},
+    )
+    items = (s_data.get("items") or []) if (ok_s and isinstance(s_data, dict)) else []
+    vid_ids = [str((it.get("id") or {}).get("videoId") or it.get("videoId") or "") for it in items if isinstance(it, dict)]
+    vid_ids = [v for v in vid_ids if v]
+    if not vid_ids:
+        return []
+
+    ok_d, d_data = execute_tool(
+        user_id,
+        "youtube",
+        ["YOUTUBE_GET_VIDEO_DETAILS_BATCH"],
+        {"id": ",".join(vid_ids[:20])},
+    )
+    det_rows = (d_data.get("items") or []) if (ok_d and isinstance(d_data, dict)) else []
+    out: List[Dict[str, Any]] = []
+    for row in det_rows:
+        if not isinstance(row, dict):
+            continue
+        sn = row.get("snippet") or {}
+        st = row.get("statistics") or {}
+        vid_id = str(row.get("id") or "")
+        views = int(st["viewCount"]) if st.get("viewCount") is not None else None
+        likes = int(st["likeCount"]) if st.get("likeCount") is not None else None
+        comments = int(st["commentCount"]) if st.get("commentCount") is not None else None
+        er = round(((likes or 0) + (comments or 0)) / views * 100.0, 2) if views and likes is not None else None
+        thumbs = sn.get("thumbnails") or {}
+        t_url = (thumbs.get("high") or thumbs.get("medium") or thumbs.get("default") or {}).get("url", "")
+        out.append({
+            "platform": "YouTube Shorts",
+            "title": str(sn.get("title") or ""),
+            "creator_name": str(sn.get("channelTitle") or ""),
+            "creator_url": f"https://www.youtube.com/channel/{sn.get('channelId','')}",
+            "original_url": f"https://www.youtube.com/shorts/{vid_id}",
+            "thumbnail_url": t_url,
+            "published_at": str(sn.get("publishedAt") or "")[:10],
+            "duration_sec": 45,
+            "views": views,
+            "likes": likes,
+            "comments": comments,
+            "engagement_rate": er,
+            "creator_size": "unknown",
+            "source": "Composio Authenticated YouTube OAuth",
+        })
+    return out
