@@ -935,10 +935,14 @@ def _search_youtube_shorts_api(query: str, geo: str, days_back: int, max_res: in
 
 
 def _search_youtube_shorts_ytdlp(query: str, max_res: int = 25) -> List[Dict[str, Any]]:
-    """Fetch genuine short-form YouTube Shorts using clean ytsearch queries (filtering to 11-char video IDs)."""
+    """Fetch genuine viral short-form YouTube Shorts sorted by views descending (never surfacing 5-view noise first)."""
     clean_q = re.sub(r"[#/|,&\"']+", " ", str(query or "")).strip()
     clean_q = re.sub(r"\s+", " ", clean_q)
-    queries = [f"ytsearch35:{clean_q} shorts", f"ytsearch25:{clean_q} viral short"]
+    words = [w for w in clean_q.split() if len(w) > 1 and w.lower() not in ("and", "the", "of", "for", "lifestyle")]
+    short_q = " ".join(words[:4]) if len(words) > 4 else (" ".join(words) or clean_q)
+    queries = [f"ytsearch30:{short_q} viral shorts", f"ytsearch25:{words[0] if words else clean_q} trending shorts"]
+    if short_q != clean_q:
+        queries.append(f"ytsearch20:{clean_q} shorts")
     entries: List[Dict[str, Any]] = []
     seen_ids = set()
     for target in queries:
@@ -954,7 +958,8 @@ def _search_youtube_shorts_ytdlp(query: str, max_res: int = 25) -> List[Dict[str
                         entries.append(it)
         except Exception:
             continue
-        if len([x for x in entries if 0 < int(x.get("duration") or 0) <= 95]) >= max_res:
+        high_view_shorts = [x for x in entries if 0 < int(x.get("duration") or 0) <= 95 and int(x.get("view_count") or 0) >= 1000]
+        if len(high_view_shorts) >= max_res:
             break
 
     shorts: List[Dict[str, Any]] = []
@@ -986,7 +991,11 @@ def _search_youtube_shorts_ytdlp(query: str, max_res: int = 25) -> List[Dict[str
             shorts.append(rec)
         else:
             long_fallback.append(rec)
-    combined = shorts if len(shorts) >= min(8, max_res) else (shorts + long_fallback)
+    # Prioritize genuine high-view trending Shorts over <1K view noise
+    shorts.sort(key=lambda r: int(r.get("views") or 0), reverse=True)
+    popular_shorts = [r for r in shorts if int(r.get("views") or 0) >= 1000]
+    ranked_shorts = popular_shorts if len(popular_shorts) >= min(6, max_res) else shorts
+    combined = ranked_shorts if len(ranked_shorts) >= min(8, max_res) else (ranked_shorts + long_fallback)
     return combined[:max_res]
 
 
@@ -1027,7 +1036,7 @@ def discover_trending_videos(
             if composio_service.is_configured(user_id):
                 conns = {c["toolkit"] for c in composio_service.list_user_connections(user_id) if c["status"] == "ACTIVE"}
                 has_comp = bool(conns)
-                if want_ig and "instagram" in conns:
+                if want_ig and ("instagram" in conns or "scrapecreators" in conns):
                     try:
                         comp_ig = composio_service.discover_instagram_reels_authenticated(user_id, genre, sub_niche, limit=min(20, top_k))
                     except Exception:
@@ -1088,7 +1097,7 @@ def discover_trending_videos(
             if not ig_token:
                 if has_comp and "instagram" in conns:
                     limitations.append(
-                        f"Your Instagram is connected via Composio IG Login (supports your own account insights & calendar personalization), but Meta restricts external Explore/Hashtag Reels discovery without Facebook Page Graph permissions or RAPIDAPI_TRENDS_KEY. Showing verified trending {genre} YouTube Shorts below as short-form creative references."
+                        f"Meta's IG Login OAuth restricts browsing other creators' Explore/Hashtag Reels. Connect 'Instagram Reels Index (ScrapeCreators)' in Social Accounts for direct instagram.com/reel/ results — meanwhile showing top verified {genre} YouTube Shorts below sorted by views."
                     )
                 elif has_comp and "youtube" in conns:
                     limitations.append(

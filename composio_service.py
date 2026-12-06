@@ -68,6 +68,12 @@ SUPPORTED_TOOLKITS: List[Dict[str, str]] = [
         "icon": "𝕏",
         "scope_note": "Account connection, threads & short video posting.",
     },
+    {
+        "slug": "scrapecreators",
+        "name": "Instagram Reels Index (ScrapeCreators)",
+        "icon": "🎞️",
+        "scope_note": "Public Instagram Reels keyword & hashtag search across external creators in your genre.",
+    },
 ]
 
 
@@ -478,13 +484,13 @@ def _extract_mcp_connections(res_obj: Any) -> Dict[str, Dict[str, Any]]:
 _MCP_PROBE_TOOLS: Dict[str, List[Tuple[str, Dict[str, Any]]]] = {
     "instagram": [("INSTAGRAM_GET_USER_INFO", {})],
     "youtube": [
-        ("YOUTUBE_LIST_USER_PLAYLISTS", {"mine": True, "maxResults": 1}),
-        ("YOUTUBE_LIST_USER_SUBSCRIPTIONS", {}),
         ("YOUTUBE_GET_CHANNEL_STATISTICS", {"id": "mine"}),
+        ("YOUTUBE_LIST_USER_PLAYLISTS", {"mine": True, "maxResults": 1}),
     ],
     "linkedin": [("LINKEDIN_GET_MY_INFO", {})],
     "twitter": [("TWITTER_USER_LOOKUP_ME", {})],
     "tiktok": [("TIKTOK_GET_USER_STATS", {})],
+    "scrapecreators": [("SCRAPECREATORS_SEARCH_INSTAGRAM_REELS", {"query": "trending"})],
 }
 
 
@@ -772,7 +778,7 @@ def list_user_connections(user_id: str, force_refresh: bool = False) -> List[Dic
             slugs = [t["slug"] for t in SUPPORTED_TOOLKITS]
             with ThreadPoolExecutor(max_workers=len(slugs)) as pool:
                 out = list(pool.map(lambda s: _probe_mcp_toolkit(key, s, user_id), slugs))
-            intel_db.cache_set(cache_k, out, ttl_sec=20)
+            intel_db.cache_set(cache_k, out, ttl_sec=120)
             return out
 
     qs = urllib.parse.urlencode({"user_ids": user_id, "limit": "50"})
@@ -1226,74 +1232,106 @@ def sync_youtube_account(user_id: str) -> Dict[str, Any]:
 
 
 def discover_instagram_reels_authenticated(user_id: str, genre: str, niche: str, limit: int = 12) -> List[Dict[str, Any]]:
-    """Use connected Composio Instagram account to discover real Hashtag Top Reels/Videos."""
-    conns = [c for c in list_user_connections(user_id) if c["toolkit"] == "instagram" and c["status"] == "ACTIVE"]
-    if not conns:
-        return []
-    ok_u, u_data = execute_tool(user_id, "instagram", ["INSTAGRAM_GET_USER_INFO"], {})
-    prof = (u_data.get("user") or u_data) if (ok_u and isinstance(u_data, dict)) else {}
-    ig_uid = str(prof.get("id") or prof.get("user_id") or "")
-    if not ig_uid:
+    """Use connected Composio Instagram / ScrapeCreators account to discover real public Reels."""
+    conns = {c["toolkit"] for c in list_user_connections(user_id) if c["status"] == "ACTIVE"}
+    if "instagram" not in conns and "scrapecreators" not in conns:
         return []
 
+    out: List[Dict[str, Any]] = []
     raw_niche = re.sub(r"[^a-zA-Z0-9]", "", f"{niche}".split()[0]).lower() if niche else ""
     raw_genre = re.sub(r"[^a-zA-Z0-9]", "", f"{genre}".split()[0]).lower() if genre else ""
     candidates: List[str] = []
     for c_tag in (raw_niche, raw_genre, "reels", "trending"):
         if c_tag and c_tag not in candidates:
             candidates.append(c_tag)
-
-    media_rows: List[Dict[str, Any]] = []
     chosen_tag = candidates[0] if candidates else "trending"
+    media_rows: List[Dict[str, Any]] = []
     last_ig_err = ""
-    for tag in candidates[:2]:
-        ok_h, h_data = execute_tool(
-            user_id,
-            "instagram",
-            ["INSTAGRAM_GET_IG_HASHTAG_SEARCH", "INSTAGRAM_SEARCH_HASHTAGS"],
-            {"ig_user_id": ig_uid, "q": tag},
-        )
-        if not ok_h:
-            ok_h, h_data = execute_tool(
-                user_id,
-                "instagram",
-                ["INSTAGRAM_GET_IG_HASHTAG_SEARCH", "INSTAGRAM_SEARCH_HASHTAGS"],
-                {"user_id": ig_uid, "q": tag},
-            )
-        tag_items = (h_data.get("data") or []) if (ok_h and isinstance(h_data, dict)) else []
-        if not tag_items:
-            last_ig_err = str(h_data)[:200] if h_data else "empty"
-            continue
-        tag_id = str(tag_items[0].get("id") or "")
-        if not tag_id:
-            continue
-        ok_m, m_data = execute_tool(
-            user_id,
-            "instagram",
-            ["INSTAGRAM_GET_IG_HASHTAG_TOP_MEDIA", "INSTAGRAM_GET_IG_HASHTAG_RECENT_MEDIA"],
-            {"ig_hashtag_id": tag_id, "ig_user_id": ig_uid},
-        )
-        rows = (m_data.get("data") or []) if (ok_m and isinstance(m_data, dict)) else []
-        if rows:
-            media_rows = rows
-            chosen_tag = tag
-            break
+
+    if "instagram" in conns:
+        ok_u, u_data = execute_tool(user_id, "instagram", ["INSTAGRAM_GET_USER_INFO"], {})
+        prof = (u_data.get("user") or u_data) if (ok_u and isinstance(u_data, dict)) else {}
+        ig_uid = str(prof.get("id") or prof.get("user_id") or "")
+        if ig_uid:
+            for tag in candidates[:2]:
+                ok_h, h_data = execute_tool(
+                    user_id,
+                    "instagram",
+                    ["INSTAGRAM_GET_IG_HASHTAG_SEARCH", "INSTAGRAM_SEARCH_HASHTAGS"],
+                    {"ig_user_id": ig_uid, "q": tag},
+                )
+                if not ok_h:
+                    ok_h, h_data = execute_tool(
+                        user_id,
+                        "instagram",
+                        ["INSTAGRAM_GET_IG_HASHTAG_SEARCH", "INSTAGRAM_SEARCH_HASHTAGS"],
+                        {"user_id": ig_uid, "q": tag},
+                    )
+                tag_items = (h_data.get("data") or []) if (ok_h and isinstance(h_data, dict)) else []
+                if not tag_items:
+                    last_ig_err = str(h_data)[:200] if h_data else "empty"
+                    continue
+                tag_id = str(tag_items[0].get("id") or "")
+                if not tag_id:
+                    continue
+                ok_m, m_data = execute_tool(
+                    user_id,
+                    "instagram",
+                    ["INSTAGRAM_GET_IG_HASHTAG_TOP_MEDIA", "INSTAGRAM_GET_IG_HASHTAG_RECENT_MEDIA"],
+                    {"ig_hashtag_id": tag_id, "ig_user_id": ig_uid},
+                )
+                rows = (m_data.get("data") or []) if (ok_m and isinstance(m_data, dict)) else []
+                if rows:
+                    media_rows = rows
+                    chosen_tag = tag
+                    break
+
     if not media_rows and _is_consumer_key(_get_api_key(user_id)):
-        # Check once whether Composio IG exposes any hashtag/discovery tools in this session
-        sr_cache_k = f"composio_ig_search_tools:{user_id}"
-        if not intel_db.cache_get(sr_cache_k):
-            ok_st, st_res = _mcp_tool_call(
-                _get_api_key(user_id),
-                "COMPOSIO_SEARCH_TOOLS",
-                {"queries": [{"use_case": "search instagram hashtag media or discover public instagram reels"}]},
-                user_id=user_id,
-            )
-            intel_db.cache_set(sr_cache_k, {"checked": True}, ttl_sec=3600)
-            print(f"[ComposioMCP] ig_search_tools ok={ok_st} preview={str(st_res)[:320]}", flush=True)
+        # Try ScrapeCreators via Composio MCP when user connected ScrapeCreators for public IG Reels search
+        sc_q = re.sub(r"[/|,&]+", " ", f"{genre} {niche}".strip()).strip() or genre or "trending"
+        ok_sc, sc_res = execute_tool(
+            user_id,
+            "scrapecreators",
+            ["SCRAPECREATORS_SEARCH_INSTAGRAM_REELS", "SCRAPECREATORS_SEARCH_INSTAGRAM_HASHTAG_POSTS"],
+            {"query": sc_q, "hashtag": chosen_tag},
+        )
+        if ok_sc and isinstance(sc_res, dict):
+            sc_items = sc_res.get("reels") or sc_res.get("posts") or sc_res.get("items") or sc_res.get("data") or []
+            if isinstance(sc_items, list):
+                for m in sc_items[:limit]:
+                    if not isinstance(m, dict):
+                        continue
+                    code_s = m.get("shortcode") or m.get("code") or ""
+                    p_url = str(m.get("permalink") or m.get("url") or (f"https://www.instagram.com/reel/{code_s}/" if code_s else "")).strip()
+                    if not p_url:
+                        continue
+                    owner = m.get("owner") if isinstance(m.get("owner"), dict) else {}
+                    uname_s = str(owner.get("username") or m.get("username") or "Creator").lstrip("@")
+                    cap_s = str((m.get("caption") or {}).get("text") if isinstance(m.get("caption"), dict) else (m.get("caption") or m.get("title") or f"{genre} Trending Reel"))[:120]
+                    raw_views = m.get("play_count") if m.get("play_count") is not None else m.get("view_count")
+                    out.append({
+                        "platform": "Instagram Reels",
+                        "title": cap_s,
+                        "creator_name": f"@{uname_s}",
+                        "creator_url": f"https://www.instagram.com/{uname_s}/",
+                        "original_url": p_url,
+                        "thumbnail_url": str(m.get("thumbnail_url") or m.get("display_url") or ""),
+                        "published_at": str(m.get("taken_at") or m.get("timestamp") or "")[:10],
+                        "duration_sec": int(m.get("video_duration") or 30),
+                        "views": int(raw_views) if raw_views is not None else None,
+                        "likes": int(m["like_count"]) if m.get("like_count") is not None else None,
+                        "comments": int(m["comment_count"]) if m.get("comment_count") is not None else None,
+                        "engagement_rate": None,
+                        "creator_size": "unknown",
+                        "reason": f"Public Instagram Reel discovered for {genre} {niche} via Composio ScrapeCreators",
+                        "source": "Composio ScrapeCreators Instagram Reels",
+                    })
+                if out:
+                    print(f"[ComposioMCP] discover_ig_reels scrapecreators found={len(out)}", flush=True)
+                    return out
     if last_ig_err:
         print(f"[ComposioMCP] discover_ig_hashtag err={last_ig_err}", flush=True)
 
-    out: List[Dict[str, Any]] = []
     for idx, m in enumerate(media_rows[:limit], start=1):
         if not isinstance(m, dict) or not m.get("permalink"):
             continue
