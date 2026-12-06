@@ -358,11 +358,12 @@ def get_or_create_auth_config(toolkit_slug: str) -> str:
 
 
 def _extract_mcp_connections(res_obj: Any) -> Dict[str, Dict[str, Any]]:
-    """Extract toolkit -> connection info from COMPOSIO_MANAGE_CONNECTIONS payload."""
+    """Extract toolkit -> connection info from COMPOSIO_MANAGE_CONNECTIONS payload (handles data.results & flat)."""
     out: Dict[str, Dict[str, Any]] = {}
     if not isinstance(res_obj, dict):
         return out
-    results = res_obj.get("results") or res_obj.get("connections") or res_obj.get("data") or {}
+    inner = res_obj.get("data") if isinstance(res_obj.get("data"), dict) else res_obj
+    results = inner.get("results") or inner.get("connections") or res_obj.get("results") or inner
     if isinstance(results, dict):
         for k, v in results.items():
             if isinstance(v, dict):
@@ -372,7 +373,6 @@ def _extract_mcp_connections(res_obj: Any) -> Dict[str, Dict[str, Any]]:
             if isinstance(v, dict) and (v.get("toolkit") or v.get("app")):
                 tk = str(v.get("toolkit") or v.get("app") or "").lower()
                 out[tk] = v
-    # Also check single-toolkit flat response
     if not out and (res_obj.get("toolkit") or res_obj.get("redirect_url")):
         tk = str(res_obj.get("toolkit") or "").lower()
         if tk:
@@ -381,31 +381,33 @@ def _extract_mcp_connections(res_obj: Any) -> Dict[str, Dict[str, Any]]:
 
 
 def list_user_connections(user_id: str) -> List[Dict[str, Any]]:
-    """Fetch live active/pending connected accounts for a specific BrandPilot user_id."""
+    """Fetch live active/pending connected accounts for a specific BrandPilot user_id (never stale-cached)."""
     key = _get_api_key(user_id)
     if not key or not user_id:
         return []
     if _is_consumer_key(key):
-        cache_k = f"ck_conns:{user_id}"
-        cached = intel_db.cache_get(cache_k)
-        if isinstance(cached, list):
-            return cached
         ok_m, res_m = _mcp_tool_call(key, "COMPOSIO_MANAGE_CONNECTIONS", {"toolkits": [t["slug"] for t in SUPPORTED_TOOLKITS]})
+        if not ok_m:
+            ok_m, res_m = _mcp_tool_call(key, "COMPOSIO_MANAGE_CONNECTIONS", {"toolkits": ["instagram", "youtube"]})
         out: List[Dict[str, Any]] = []
         if ok_m and isinstance(res_m, dict):
             parsed = _extract_mcp_connections(res_m)
             for t in SUPPORTED_TOOLKITS:
                 info = parsed.get(t["slug"]) or {}
-                st = str(info.get("status") or ("ACTIVE" if info.get("connected") or info.get("connection_id") or info.get("connected_account_id") else "DISCONNECTED")).upper()
+                ca_id = str(info.get("connectedAccountId") or info.get("connected_account_id") or info.get("connection_id") or info.get("id") or "")
+                raw_st = str(info.get("status") or "").upper()
+                is_active = (
+                    raw_st in ("ACTIVE", "CONNECTED", "ALREADY_CONNECTED", "INITIATED_ACTIVE")
+                    or info.get("connected") is True
+                    or (bool(ca_id) and not info.get("redirect_url"))
+                )
                 out.append({
-                    "id": str(info.get("connected_account_id") or info.get("connection_id") or info.get("id") or f"ck_{t['slug']}"),
+                    "id": ca_id or f"ck_{t['slug']}",
                     "toolkit": t["slug"],
-                    "status": "ACTIVE" if st in ("ACTIVE", "CONNECTED", "INITIATED_ACTIVE") or info.get("connected") is True else st,
+                    "status": "ACTIVE" if is_active else (raw_st or "DISCONNECTED"),
                     "redirect_url": str(info.get("redirect_url") or ""),
                     "created_at": "",
                 })
-        if out:
-            intel_db.cache_set(cache_k, out, ttl_sec=25)
         return out
 
     qs = urllib.parse.urlencode({"user_ids": user_id, "limit": "50"})
@@ -417,11 +419,19 @@ def list_user_connections(user_id: str) -> List[Dict[str, Any]]:
     for it in items:
         if not isinstance(it, dict):
             continue
-        tk = (it.get("toolkit") or {}).get("slug") or it.get("toolkit_slug") or ""
+        tk = (
+            (it.get("toolkit") or {}).get("slug")
+            or it.get("toolkit_slug")
+            or it.get("toolkitSlug")
+            or it.get("appName")
+            or it.get("appUniqueId")
+            or ""
+        )
+        raw_st = str(it.get("status") or "ACTIVE").upper()
         out.append({
             "id": str(it.get("id") or ""),
             "toolkit": str(tk).lower(),
-            "status": str(it.get("status") or "ACTIVE").upper(),
+            "status": "ACTIVE" if raw_st in ("ACTIVE", "CONNECTED") else raw_st,
             "created_at": it.get("created_at") or it.get("createdAt") or "",
         })
     return out
@@ -437,22 +447,22 @@ def initiate_connection(user_id: str, toolkit_slug: str, callback_url: str = "")
         raise ValueError(f"Unsupported social toolkit: {slug}")
 
     if _is_consumer_key(key):
-        intel_db.cache_set(f"ck_conns:{user_id}", [], ttl_sec=1)
         ok_m, res_m = _mcp_tool_call(key, "COMPOSIO_MANAGE_CONNECTIONS", {"toolkits": [slug]})
         if not ok_m:
             raise RuntimeError(f"Composio MCP manage connection failed for {slug}: {res_m}")
         parsed = _extract_mcp_connections(res_m)
         info = parsed.get(slug) or (list(parsed.values())[0] if parsed else {})
-        rurl = str(info.get("redirect_url") or res_m.get("redirect_url") or "")
-        # Regex fallback in case MCP returned plain text containing connect.composio.dev URL
+        ca_id = str(info.get("connectedAccountId") or info.get("connected_account_id") or "")
+        raw_st = str(info.get("status") or "").upper()
+        rurl = str(info.get("redirect_url") or "")
+        if raw_st in ("ACTIVE", "CONNECTED", "ALREADY_CONNECTED") or info.get("connected") is True or (ca_id and not rurl):
+            return {"ok": True, "toolkit": slug, "already_connected": True, "redirect_url": "", "connected_account_id": ca_id}
         if not rurl:
             m_url = re.search(r"https://[^\s\"'<>]+composio\.dev[^\s\"'<>]*", json.dumps(res_m))
             if m_url:
                 rurl = m_url.group(0)
         if rurl:
             return {"ok": True, "toolkit": slug, "redirect_url": rurl, "connection_request_id": ""}
-        if str(info.get("status") or "").upper() == "ACTIVE" or info.get("connected") is True:
-            return {"ok": True, "toolkit": slug, "already_connected": True, "redirect_url": ""}
         raise RuntimeError(f"No OAuth link returned for {slug}: {str(res_m)[:200]}")
 
     ac_id = get_or_create_auth_config(slug)
@@ -537,13 +547,16 @@ def execute_tool(
                 {"tools": [{"tool_slug": slug, "arguments": arguments or {}}]},
             )
             if ok_m and isinstance(res_m, dict):
-                results = res_m.get("results") or res_m.get("data") or res_m
+                inner = res_m.get("data") if isinstance(res_m.get("data"), dict) else res_m
+                results = inner.get("results") or inner.get("data") or res_m.get("results") or res_m
                 if isinstance(results, list) and results and isinstance(results[0], dict):
                     first = results[0]
                     if first.get("successful", True) and first.get("data") is not None:
                         return True, first.get("data")
                     if first.get("error"):
                         continue
+                if isinstance(inner, dict) and inner and "results" not in inner:
+                    return True, inner
                 return True, res_m
         return False, {"error": f"Composio MCP failed executing {candidate_slugs[0]}"}
 

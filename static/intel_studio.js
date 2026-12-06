@@ -1125,7 +1125,17 @@
     try {
       const r = await _authFetch('/api/composio/connect', { method: 'POST', body: JSON.stringify({ toolkit: tk }) });
       if (r.redirect_url) {
-        window.location.href = r.redirect_url;
+        const pop = window.open(r.redirect_url, '_blank', 'noopener');
+        if (!pop) {
+          window.location.href = r.redirect_url;
+          return;
+        }
+        toast(`Finish ${tk.toUpperCase()} login in the new tab — BrandPilot auto-refreshes when you return!`);
+        const onBack = () => {
+          window.removeEventListener('focus', onBack);
+          setTimeout(() => loadInstagram(), 600);
+        };
+        window.addEventListener('focus', onBack);
       } else if (r.already_connected) {
         toast(`${tk.toUpperCase()} already connected ✅`);
         loadInstagram();
