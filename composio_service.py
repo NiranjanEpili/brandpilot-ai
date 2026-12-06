@@ -1245,15 +1245,24 @@ def discover_instagram_reels_authenticated(user_id: str, genre: str, niche: str,
 
     media_rows: List[Dict[str, Any]] = []
     chosen_tag = candidates[0] if candidates else "trending"
-    for tag in candidates[:3]:
+    last_ig_err = ""
+    for tag in candidates[:2]:
         ok_h, h_data = execute_tool(
             user_id,
             "instagram",
             ["INSTAGRAM_GET_IG_HASHTAG_SEARCH", "INSTAGRAM_SEARCH_HASHTAGS"],
             {"ig_user_id": ig_uid, "q": tag},
         )
+        if not ok_h:
+            ok_h, h_data = execute_tool(
+                user_id,
+                "instagram",
+                ["INSTAGRAM_GET_IG_HASHTAG_SEARCH", "INSTAGRAM_SEARCH_HASHTAGS"],
+                {"user_id": ig_uid, "q": tag},
+            )
         tag_items = (h_data.get("data") or []) if (ok_h and isinstance(h_data, dict)) else []
         if not tag_items:
+            last_ig_err = str(h_data)[:200] if h_data else "empty"
             continue
         tag_id = str(tag_items[0].get("id") or "")
         if not tag_id:
@@ -1269,6 +1278,20 @@ def discover_instagram_reels_authenticated(user_id: str, genre: str, niche: str,
             media_rows = rows
             chosen_tag = tag
             break
+    if not media_rows and _is_consumer_key(_get_api_key(user_id)):
+        # Check once whether Composio IG exposes any hashtag/discovery tools in this session
+        sr_cache_k = f"composio_ig_search_tools:{user_id}"
+        if not intel_db.cache_get(sr_cache_k):
+            ok_st, st_res = _mcp_tool_call(
+                _get_api_key(user_id),
+                "COMPOSIO_SEARCH_TOOLS",
+                {"queries": [{"use_case": "search instagram hashtag media or discover public instagram reels"}]},
+                user_id=user_id,
+            )
+            intel_db.cache_set(sr_cache_k, {"checked": True}, ttl_sec=3600)
+            print(f"[ComposioMCP] ig_search_tools ok={ok_st} preview={str(st_res)[:320]}", flush=True)
+    if last_ig_err:
+        print(f"[ComposioMCP] discover_ig_hashtag err={last_ig_err}", flush=True)
 
     out: List[Dict[str, Any]] = []
     for idx, m in enumerate(media_rows[:limit], start=1):

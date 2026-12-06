@@ -1064,10 +1064,15 @@ def discover_trending_videos(
         else:
             # When IG-only is selected and Meta restricts public hashtag browse, pull verified genre-matching short-form references from YouTube Shorts so creators always see external genre trends (never their own uploaded Reels).
             if not want_yt:
-                ig_ref_q = f"{broad_q} viral reels"
+                ig_ref_q = f"{search_q}"
                 ref_rows = _search_youtube_shorts_api(ig_ref_q, cinfo["geo"], days_back, min(25, top_k)) or _search_youtube_shorts_ytdlp(ig_ref_q, min(25, top_k))
-                if not ref_rows:
-                    ref_rows = _search_youtube_shorts_ytdlp(broad_q, min(25, top_k))
+                if len(ref_rows) < 6 and broad_q != search_q:
+                    extra_r = _search_youtube_shorts_ytdlp(broad_q, min(25, top_k))
+                    seen_u = {r.get("original_url") for r in ref_rows}
+                    for xr in extra_r:
+                        if xr.get("original_url") not in seen_u:
+                            ref_rows.append(xr)
+                            seen_u.add(xr.get("original_url"))
                 for r in ref_rows:
                     r["source"] = f"{r.get('source', 'YouTube Shorts')} (Reels Format Reference · {genre})"
                 videos.extend(ref_rows)
@@ -1083,7 +1088,7 @@ def discover_trending_videos(
             if not ig_token:
                 if has_comp and "instagram" in conns:
                     limitations.append(
-                        f"Instagram connected via Composio, but Meta's IG Login API restricts browsing other creators' global hashtag/Explore Reels. Showing trending external {genre} short-form videos from YouTube Shorts below so you can study hooks & recreate for Reels."
+                        f"Your Instagram is connected via Composio IG Login (supports your own account insights & calendar personalization), but Meta restricts external Explore/Hashtag Reels discovery without Facebook Page Graph permissions or RAPIDAPI_TRENDS_KEY. Showing verified trending {genre} YouTube Shorts below as short-form creative references."
                     )
                 elif has_comp and "youtube" in conns:
                     limitations.append(
