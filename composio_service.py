@@ -191,25 +191,54 @@ def _extract_balanced_json(txt: str) -> Optional[Any]:
     return None
 
 
-def _mcp_tool_call(ck_key: str, tool_name: str, arguments: Dict[str, Any]) -> Tuple[bool, Any]:
-    ok_i, code_i, init_res, sid = _mcp_rpc(
-        ck_key,
-        "initialize",
-        {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "BrandPilotAI", "version": "2.0"}},
-    )
-    if not ok_i:
-        return False, init_res
-    # Send MCP initialized notification cleanly (ignored if stateless)
-    try:
-        _mcp_rpc(ck_key, "notifications/initialized", {}, session_id=sid)
-    except Exception:
-        pass
-    ok_c, code_c, call_res, _ = _mcp_rpc(
+def _mcp_tool_call(ck_key: str, tool_name: str, arguments: Dict[str, Any], user_id: str = "") -> Tuple[bool, Any]:
+    sid_key = f"composio-mcp-sid:{user_id}" if user_id else ""
+    sid = str(kalaos_backend.store.get(sid_key) or "") if sid_key else ""
+    if not sid:
+        ok_i, code_i, init_res, sid = _mcp_rpc(
+            ck_key,
+            "initialize",
+            {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "BrandPilotAI", "version": "2.0"}},
+        )
+        if not ok_i:
+            return False, init_res
+        try:
+            _mcp_rpc(ck_key, "notifications/initialized", {}, session_id=sid)
+        except Exception:
+            pass
+        if sid_key and sid:
+            kalaos_backend.store.set(sid_key, sid)
+
+    ok_c, code_c, call_res, new_sid = _mcp_rpc(
         ck_key,
         "tools/call",
         {"name": tool_name, "arguments": arguments},
         session_id=sid,
     )
+    # If cached MCP session expired (400/404), re-initialize once and retry cleanly
+    if not ok_c and code_c in (400, 404):
+        ok_i, code_i, init_res, sid = _mcp_rpc(
+            ck_key,
+            "initialize",
+            {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "BrandPilotAI", "version": "2.0"}},
+        )
+        if not ok_i:
+            return False, init_res
+        try:
+            _mcp_rpc(ck_key, "notifications/initialized", {}, session_id=sid)
+        except Exception:
+            pass
+        if sid_key and sid:
+            kalaos_backend.store.set(sid_key, sid)
+        ok_c, code_c, call_res, new_sid = _mcp_rpc(
+            ck_key,
+            "tools/call",
+            {"name": tool_name, "arguments": arguments},
+            session_id=sid,
+        )
+    elif sid_key and new_sid and new_sid != sid:
+        kalaos_backend.store.set(sid_key, new_sid)
+
     if not ok_c:
         return False, call_res
     result_obj = call_res.get("result") if isinstance(call_res, dict) else call_res
@@ -444,41 +473,44 @@ def list_user_connections(user_id: str) -> List[Dict[str, Any]]:
     if not key or not user_id:
         return []
     if _is_consumer_key(key):
-        ok_m, res_m = _mcp_tool_call(key, "COMPOSIO_MANAGE_CONNECTIONS", {"toolkits": [t["slug"] for t in SUPPORTED_TOOLKITS]})
+        ok_m, res_m = _mcp_tool_call(key, "COMPOSIO_MANAGE_CONNECTIONS", {"toolkits": [t["slug"] for t in SUPPORTED_TOOLKITS]}, user_id=user_id)
         if not ok_m:
-            ok_m, res_m = _mcp_tool_call(key, "COMPOSIO_MANAGE_CONNECTIONS", {"toolkits": ["instagram", "youtube"]})
-        print(f"[ComposioMCP] manage_connections ok={ok_m} preview={str(res_m)[:350]}", flush=True)
-        out: List[Dict[str, Any]] = []
+            ok_m, res_m = _mcp_tool_call(key, "COMPOSIO_MANAGE_CONNECTIONS", {"toolkits": ["instagram", "youtube"]}, user_id=user_id)
         parsed = _extract_mcp_connections(res_m) if (ok_m and isinstance(res_m, dict)) else {}
+        summary = {k: {"status": v.get("status"), "ca": v.get("connectedAccountId"), "err": v.get("error")} for k, v in parsed.items()}
+        print(f"[ComposioMCP] manage_connections ok={ok_m} summary={json.dumps(summary)} raw_msg={(res_m.get('data',{}).get('message') if isinstance(res_m,dict) else '')}", flush=True)
+        out: List[Dict[str, Any]] = []
 
-        # Also check attempted toolkits with direct tool probe if manage_connections didn't detect them active
+        # Also probe active user tools directly if manage_connections says initiated even after user completed OAuth
         attempted = kalaos_backend.store.get(f"composio-attempted:{user_id}") or []
         for t in SUPPORTED_TOOLKITS:
             slug = t["slug"]
             info = parsed.get(slug) or {}
             ca_id = str(info.get("connectedAccountId") or info.get("connected_account_id") or info.get("connection_id") or info.get("id") or "")
             raw_st = str(info.get("status") or "").upper()
+            err_msg = str(info.get("error") or "")
             is_active = (
                 raw_st in ("ACTIVE", "CONNECTED", "ALREADY_CONNECTED", "INITIATED_ACTIVE")
                 or info.get("connected") is True
                 or (bool(ca_id) and not info.get("redirect_url"))
             )
+            # If user already clicked Connect earlier and it didn't flip via manage_connections, test live tool execution!
             if not is_active and slug in attempted and slug in ("instagram", "youtube"):
-                # Live probe: call single-toolkit manage_connections first to re-check without stale batching
-                ok_s, res_s = _mcp_tool_call(key, "COMPOSIO_MANAGE_CONNECTIONS", {"toolkits": [slug]})
-                print(f"[ComposioMCP] single_probe {slug} ok={ok_s} preview={str(res_s)[:260]}", flush=True)
-                p_single = _extract_mcp_connections(res_s) if (ok_s and isinstance(res_s, dict)) else {}
-                s_info = p_single.get(slug) or {}
-                s_ca = str(s_info.get("connectedAccountId") or s_info.get("connected_account_id") or "")
-                s_st = str(s_info.get("status") or "").upper()
-                if s_st in ("ACTIVE", "CONNECTED", "ALREADY_CONNECTED") or s_info.get("connected") is True or (bool(s_ca) and not s_info.get("redirect_url")):
-                    is_active = True
-                    ca_id = s_ca or ca_id
+                probe_tool = "INSTAGRAM_GET_USER_INFO" if slug == "instagram" else "YOUTUBE_GET_CHANNEL_STATISTICS"
+                probe_args = {} if slug == "instagram" else {"mine": True}
+                ok_p, res_p = _mcp_tool_call(key, "COMPOSIO_MULTI_EXECUTE_TOOL", {"tools": [{"tool_slug": probe_tool, "arguments": probe_args}]}, user_id=user_id)
+                print(f"[ComposioMCP] direct_tool_probe {slug} ok={ok_p} preview={str(res_p)[:280]}", flush=True)
+                if ok_p and isinstance(res_p, dict):
+                    inner_p = res_p.get("data") if isinstance(res_p.get("data"), dict) else res_p
+                    rlist = inner_p.get("results") or inner_p.get("data") or []
+                    if isinstance(rlist, list) and rlist and isinstance(rlist[0], dict) and rlist[0].get("successful"):
+                        is_active = True
             out.append({
                 "id": ca_id or f"ck_{slug}",
                 "toolkit": slug,
                 "status": "ACTIVE" if is_active else (raw_st or "DISCONNECTED"),
                 "redirect_url": str(info.get("redirect_url") or ""),
+                "error": err_msg,
                 "created_at": "",
             })
         return out
@@ -524,7 +556,7 @@ def initiate_connection(user_id: str, toolkit_slug: str, callback_url: str = "")
         if slug not in att:
             att.append(slug)
             kalaos_backend.store.set(f"composio-attempted:{user_id}", att)
-        ok_m, res_m = _mcp_tool_call(key, "COMPOSIO_MANAGE_CONNECTIONS", {"toolkits": [slug]})
+        ok_m, res_m = _mcp_tool_call(key, "COMPOSIO_MANAGE_CONNECTIONS", {"toolkits": [slug]}, user_id=user_id)
         print(f"[ComposioMCP] initiate {slug} ok={ok_m} preview={str(res_m)[:350]}", flush=True)
         if not ok_m:
             raise RuntimeError(f"Composio MCP manage connection failed for {slug}: {res_m}")
@@ -623,6 +655,7 @@ def execute_tool(
                 key,
                 "COMPOSIO_MULTI_EXECUTE_TOOL",
                 {"tools": [{"tool_slug": slug, "arguments": arguments or {}}]},
+                user_id=user_id,
             )
             if ok_m and isinstance(res_m, dict):
                 inner = res_m.get("data") if isinstance(res_m.get("data"), dict) else res_m
@@ -696,6 +729,7 @@ def get_full_status(user_id: str) -> Dict[str, Any]:
             "connected": bool(c and c["status"] == "ACTIVE"),
             "status": c["status"] if c else "DISCONNECTED",
             "connected_account_id": c["id"] if c else "",
+            "error": c.get("error", "") if c else "",
             **extra,
         })
 

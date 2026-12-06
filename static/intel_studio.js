@@ -1086,12 +1086,13 @@
           ? `${esc(tk.channel_title)} · ${tk.subscribers != null ? Number(tk.subscribers).toLocaleString() + ' subs · ' : ''}${tk.video_count || 0} videos`
           : tk.scope_note);
       const timingNote = tk.best_posting_window ? `<div class="mono" style="font-size:11px;color:var(--green);margin-top:4px">⏱ Best time: ${esc(tk.best_posting_window)}</div>` : '';
+      const errNote = tk.error ? `<div style="font-size:11.5px;color:var(--red);margin-top:4px">${esc(tk.error)}</div>` : '';
       return `<div class="card card-p" style="display:flex;flex-direction:column;gap:10px">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
           <b style="font-size:14.5px">${tk.icon} ${esc(tk.name)}</b>
-          <span class="chip ${tk.connected ? 'chip-green' : 'chip-gray'}">${tk.connected ? 'Connected' : 'Not Connected'}</span>
+          <span class="chip ${tk.connected ? 'chip-green' : 'chip-gray'}">${tk.connected ? 'Connected' : esc(tk.status || 'Not Connected')}</span>
         </div>
-        <div style="font-size:12.5px;color:var(--ink2);line-height:1.5;flex:1">${statsLine}${timingNote}</div>
+        <div style="font-size:12.5px;color:var(--ink2);line-height:1.5;flex:1">${statsLine}${timingNote}${errNote}</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--border)">
           ${!tk.connected
             ? `<button class="btn btn-primary btn-sm" ${!st.configured ? 'disabled title="Add COMPOSIO_API_KEY above first"' : ''} onclick="window._composioConnect('${escA(tk.slug)}')">🔗 Connect ${esc(tk.slug.toUpperCase())} →</button>`
