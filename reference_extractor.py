@@ -140,10 +140,15 @@ def _classify_download_error(url: str, raw_err: str) -> str:
         "unable to download webpage",
     )
 
-    if is_instagram and (any(t in low_err for t in auth_tokens) or "instagram" in low_err):
+    if is_instagram and any(t in low_err for t in ("no video in this post", "no video formats found", "unable to extract video")):
         return (
-            "Instagram blocked unauthenticated download for this Reel/post (login or cookies required). "
-            "Tip: download the Reel and upload the reference .mp4/.mov file directly above, or paste a public YouTube/Shorts link."
+            "This Instagram post does not contain a video track (photo or image-only post). "
+            "Paste an Instagram Reel (/reel/...) or video link, a public YouTube/Shorts link, or upload an .mp4/.mov/.mp3 file directly."
+        )
+    if is_instagram and any(t in low_err for t in auth_tokens):
+        return (
+            "Instagram blocked unauthenticated download for this Reel/post (login or cookies required from this server). "
+            "Tip: download the Reel and upload the .mp4/.mov file directly above, or paste a public YouTube/Shorts link."
         )
     if is_youtube and any(t in low_err for t in auth_tokens):
         return (
