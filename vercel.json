@@ -1,19 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "cleanUrls": true,
   "rewrites": [
-    {
-      "source": "/",
-      "destination": "/static/brandpilot.html"
-    },
-    {
-      "source": "/studio",
-      "destination": "/static/index.html"
-    },
-    {
-      "source": "/studio/",
-      "destination": "/static/index.html"
-    },
     {
       "source": "/api/:path*",
       "destination": "https://brandpilot-ai-production-3d375cdc.up.railway.app/api/:path*"
