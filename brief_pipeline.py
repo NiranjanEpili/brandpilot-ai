@@ -1581,7 +1581,7 @@ Rules:
 1. Scene 1 MUST be beat_role="hook" with duration <= 2.6s and loud opening energy (effect="flash" works great on hook or payoff).
 2. Pace voiceover_text around ~2.4 words/second (concise COMPLETE sentences matching target_words — NEVER leave a dangling clause or unfinished quote!) strictly in {script_rule}.
 3. Creator Editing OS screen discipline: keep on_screen_text 2-5 spoken words MAX (numbers as digits, e.g. "3x", "42,000"; NEVER invent numbers not in voiceover_text), and keyword_highlight 1-2 impact words.
-4. Ration standout effects ("effect": "none" | "flash" | "filmburn" | "tear" | "circle"): use at most 2-3 effects across the entire video, spaced >=5s apart (flash on hook/payoff, filmburn/tear on section turns, circle on a key number). Never put effects on consecutive scenes.
+4. Ration standout effects ("effect": "none" | "flash" | "filmburn" | "tear" | "circle" | "cards" | "ring" | "highlight" | "burst"): use at most 2-3 effects across the entire video, spaced >=5s apart (flash on hook/payoff, filmburn/tear on section turns, circle on a key number, ring when listing multiple examples, highlight on real product callout, burst for rapid photo memories). Never put effects on consecutive scenes.
 5. Keep ui_callout clean & editorial ONLY when useful (e.g. "" on normal cuts, or a short chapter tag like "THE SHIFT" — NEVER debug labels like "3s hook", "-14 LUFS", "Live workflow").
 6. On EVERY scene (including motion_card scenes!), include:
    - "search_query": 3-4 concrete visual ENGLISH keywords for finding real stock B-roll footage (e.g. "stressed video editor laptop midnight", "coffee mug dark office desk", "modern neon creator studio"). NEVER use non-English words in search_query!
@@ -1704,7 +1704,7 @@ Return ONLY valid JSON:
             sfx = default_sfx
 
         raw_fx = str(raw.get("effect") or "none").strip().lower().replace("fx.", "")
-        if raw_fx not in ("none", "flash", "filmburn", "tear", "circle", "cards"):
+        if raw_fx not in ("none", "flash", "filmburn", "tear", "circle", "cards", "ring", "highlight", "burst"):
             raw_fx = "none"
         if raw_fx == "none" and idx == 0 and (skill and skill.get("id") in ("creator_editing_os", "documentary_os", "billboard")):
             raw_fx = "flash"

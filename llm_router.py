@@ -9,6 +9,8 @@ Supports:
 
 from __future__ import annotations
 
+import base64
+import io
 import json
 import os
 import re
@@ -16,6 +18,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import wave
 from typing import Any, Dict, List, Optional, Tuple
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -39,6 +42,12 @@ GOOGLE_VISION_MODELS = [
     "gemini-3.5-flash-lite",
     "gemini-3.1-flash-lite-preview",
     "gemma-4-26b-a4b-it",
+]
+GEMINI_TTS_MODELS = [
+    "gemini-3.8-flash-tts",
+    "gemini-3.8-flash-lite-tts",
+    "gemini-3.1-flash-tts-preview",
+    "gemini-2.5-flash-preview-tts",
 ]
 NVIDIA_TEXT_MODELS = [
     "nvidia/nemotron-3.5-lightning-30b-a3b",
@@ -455,7 +464,15 @@ def transcribe_audio_groq(
                 f'--{boundary}\r\nContent-Disposition: form-data; name="timestamp_granularities[]"\r\n\r\nword\r\n'.encode("utf-8"),
                 f'--{boundary}\r\nContent-Disposition: form-data; name="timestamp_granularities[]"\r\n\r\nsegment\r\n'.encode("utf-8"),
             ]
-            if language and language not in ("hinglish", "auto"):
+            if language == "hinglish":
+                parts.append(
+                    f'--{boundary}\r\nContent-Disposition: form-data; name="language"\r\n\r\nhi\r\n'.encode("utf-8")
+                )
+                parts.append(
+                    f'--{boundary}\r\nContent-Disposition: form-data; name="prompt"\r\n\r\n'
+                    f'Natural Hinglish conversation mixing Hindi and English words in clean Roman Latin script, e.g. Bhai aaj teen AI tools dekhte hain.\r\n'.encode("utf-8")
+                )
+            elif language and language != "auto":
                 parts.append(
                     f'--{boundary}\r\nContent-Disposition: form-data; name="language"\r\n\r\n{language}\r\n'.encode("utf-8")
                 )
@@ -485,6 +502,126 @@ def transcribe_audio_groq(
     return None
 
 
+def _pcm_l16_to_wav_bytes(pcm_bytes: bytes, sample_rate: int = 24000, channels: int = 1) -> bytes:
+    """Wrap raw PCM 16-bit LE samples into a standard RIFF/WAV byte stream."""
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(channels)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(pcm_bytes)
+    return buf.getvalue()
+
+
+def synthesize_gemini_tts(
+    text: str,
+    voice_name: str = "Charon",
+    language: str = "hinglish",
+    vibe: str = "energetic",
+    beat_role: str = "value",
+    timeout: float = 20.0,
+) -> Optional[Tuple[bytes, str]]:
+    """
+    Generate natural human-like speech audio using Gemini Native TTS across the Google key pool.
+    Returns (wav_bytes, model_used) or None on failure.
+    """
+    clean = str(text or "").strip()
+    if not clean:
+        return None
+    raw_keys = _next_keys("google")
+    if not raw_keys:
+        return None
+    # Prefer standard AIza keys first (generativelanguage.googleapis.com)
+    keys = [k for k in raw_keys if k.startswith("AIza")] + [k for k in raw_keys if not k.startswith("AIza")]
+
+    lang_norm = str(language or "hinglish").strip().lower()
+    vibe_norm = str(vibe or "energetic").strip().lower()
+    role_norm = str(beat_role or "value").strip().lower()
+
+    vibe_style = {
+        "energetic": "confident, warm, engaging, natural conversational creator pace",
+        "premium": "calm, grounded, authoritative founder storytelling pace",
+        "funny": "playful, expressive, witty human timing with natural emphasis",
+    }.get(vibe_norm, "warm, clear, natural conversational pace")
+
+    role_note = {
+        "hook": "crisp scroll-stopping opening energy",
+        "cta": "warm, direct inviting closing delivery",
+        "proof": "assured, clear explanation tone",
+    }.get(role_norm, "natural conversational flow")
+
+    if lang_norm == "hinglish":
+        prompt_text = (
+            f"Read ONLY the exact dialogue below aloud like a real Indian creator speaking authentic Mumbai/Delhi Hinglish "
+            f"(natural Indian accent on both Hindi and English words, {vibe_style}, {role_note}, natural slight breath pauses at commas, "
+            f"zero robotic AI stiffness, no extra words added or skipped):\n\n{clean}"
+        )
+    elif lang_norm == "hindi":
+        prompt_text = (
+            f"Read ONLY the exact Hindi dialogue below aloud like a real native Hindi speaker "
+            f"({vibe_style}, {role_note}, natural human cadence, zero robotic announcer stiffness):\n\n{clean}"
+        )
+    elif lang_norm == "english-in":
+        prompt_text = (
+            f"Read ONLY the exact dialogue below aloud with a warm, natural modern Indian English accent "
+            f"({vibe_style}, {role_note}, conversational human delivery):\n\n{clean}"
+        )
+    else:
+        prompt_text = (
+            f"Read ONLY the exact dialogue below aloud in a real, expressive, natural human voice "
+            f"({vibe_style}, {role_note}, zero robotic cadence):\n\n{clean}"
+        )
+
+    payload = json.dumps({
+        "contents": [{"parts": [{"text": prompt_text}]}],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {
+                "voiceConfig": {
+                    "prebuiltVoiceConfig": {"voiceName": voice_name or "Charon"}
+                }
+            },
+        },
+    }).encode("utf-8")
+
+    for model in GEMINI_TTS_MODELS:
+        for key in keys:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
+            req = urllib.request.Request(
+                url,
+                data=payload,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                inline = next((p.get("inlineData") for p in parts if isinstance(p, dict) and p.get("inlineData")), None)
+                if not inline or not inline.get("data"):
+                    continue
+                raw_audio = base64.b64decode(inline["data"])
+                mime = str(inline.get("mimeType") or "").lower()
+                if "wav" in mime or raw_audio[:4] == b"RIFF":
+                    return raw_audio, model
+                # Parse PCM rate & channels if L16/PCM
+                rate_m = re.search(r"rate=(\d+)", mime)
+                ch_m = re.search(r"channels=(\d+)", mime)
+                sr = int(rate_m.group(1)) if rate_m else 24000
+                ch = int(ch_m.group(1)) if ch_m else 1
+                return _pcm_l16_to_wav_bytes(raw_audio, sample_rate=sr, channels=ch), model
+            except urllib.error.HTTPError as exc:
+                if exc.code in (429, 503):
+                    _mark_cooldown(key, 45.0)
+                    continue
+                if exc.code in (400, 401, 403):
+                    break  # try next model or key compatibility
+                continue
+            except Exception:
+                continue
+    return None
+
+
 def provider_status() -> Dict[str, Any]:
     """Return summary of configured providers & active key counts."""
     pool = load_key_pool()
@@ -494,7 +631,7 @@ def provider_status() -> Dict[str, Any]:
         "total_keys": total,
         "providers": {
             "groq": {"keys": len(pool["groq"]), "models": GROQ_TEXT_MODELS, "asr": "whisper-large-v3-turbo"},
-            "google": {"keys": len(pool["google"]), "models": GOOGLE_TEXT_MODELS, "vision": True},
+            "google": {"keys": len(pool["google"]), "models": GOOGLE_TEXT_MODELS, "tts_models": GEMINI_TTS_MODELS, "vision": True},
             "nvidia": {"keys": len(pool["nvidia"]), "models": NVIDIA_TEXT_MODELS, "vision": True},
         },
     }

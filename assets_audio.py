@@ -61,7 +61,106 @@ SFX_TRACKS = {
     "pop": os.path.join(SFX_DIR, "pop.wav"),
     "swoosh": os.path.join(SFX_DIR, "swoosh.wav"),
     "ding": os.path.join(SFX_DIR, "ding.wav"),
+    "whoosh_soft": os.path.join(SFX_DIR, "whoosh_soft.wav"),
+    "whoosh_fast": os.path.join(SFX_DIR, "whoosh_fast.wav"),
+    "paper_slide": os.path.join(SFX_DIR, "paper_slide.wav"),
+    "page_flip": os.path.join(SFX_DIR, "page_flip.wav"),
+    "punch": os.path.join(SFX_DIR, "punch.wav"),
+    "tick": os.path.join(SFX_DIR, "tick.wav"),
+    "snap": os.path.join(SFX_DIR, "snap.wav"),
+    "boom": os.path.join(SFX_DIR, "boom.wav"),
+    "typing": os.path.join(SFX_DIR, "typing.wav"),
+    "text_pop": os.path.join(SFX_DIR, "text_pop.wav"),
+    "notification": os.path.join(SFX_DIR, "notification.wav"),
+    "shutter": os.path.join(SFX_DIR, "shutter.wav"),
+    "sparkle": os.path.join(SFX_DIR, "sparkle.wav"),
+    "cash_register": os.path.join(SFX_DIR, "cash_register.wav"),
+    "glitch": os.path.join(SFX_DIR, "glitch.wav"),
+    "data_blip": os.path.join(SFX_DIR, "data_blip.wav"),
+    "riser": os.path.join(SFX_DIR, "riser.wav"),
 }
+
+
+def _write_mono_wav(path: str, samples: List[float], sr: int = 48000) -> None:
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with wave.open(path, "wb") as wf:
+        wf.setnchannels(2)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        frames = bytearray()
+        for s in samples:
+            val = max(-32767, min(32767, int(round(s * 32767.0))))
+            frames.extend(struct.pack("<hh", val, val))
+        wf.writeframes(bytes(frames))
+
+
+def _ensure_sfx_library() -> None:
+    """Create crisp procedural WAV files for missing Creator Editing OS SFX if absent."""
+    import random
+    sr = 48000
+    rng = random.Random(42)
+
+    def _noise_sweep(dur: float, f0: float, f1: float, amp: float = 0.35, curve: str = "bell") -> List[float]:
+        n = int(dur * sr)
+        out = []
+        lp = 0.0
+        for i in range(n):
+            p = i / max(n - 1, 1)
+            freq = f0 + (f1 - f0) * p
+            alpha = min(0.95, 2.0 * math.pi * freq / sr)
+            lp += alpha * ((rng.uniform(-1.0, 1.0)) - lp)
+            if curve == "bell":
+                env = math.sin(math.pi * p) ** 1.4
+            elif curve == "riser":
+                env = (p ** 2.2) * (1.0 - max(0.0, (p - 0.94) / 0.06))
+            else:
+                env = (1.0 - p) ** 1.8
+            out.append(lp * env * amp)
+        return out
+
+    def _tone_burst(dur: float, freqs: List[float], amp: float = 0.35, sweep_down: bool = False) -> List[float]:
+        n = int(dur * sr)
+        out = []
+        for i in range(n):
+            p = i / max(n - 1, 1)
+            t = i / sr
+            env = min(1.0, p / 0.06) * math.exp(-7.5 * p)
+            val = 0.0
+            for idx_f, f in enumerate(freqs):
+                ff = f * (1.0 - 0.45 * p) if sweep_down else f
+                val += math.sin(2.0 * math.pi * ff * t) / (idx_f + 1.0)
+            out.append(val * env * amp)
+        return out
+
+    specs = {
+        "whoosh_soft": lambda: _noise_sweep(0.42, 350, 1100, 0.28, "bell"),
+        "whoosh_fast": lambda: _noise_sweep(0.28, 600, 2200, 0.32, "bell"),
+        "paper_slide": lambda: _noise_sweep(0.32, 950, 2600, 0.25, "decay"),
+        "page_flip": lambda: _noise_sweep(0.24, 1400, 3200, 0.26, "bell"),
+        "punch": lambda: _tone_burst(0.22, [145.0, 72.0], 0.55, sweep_down=True),
+        "tick": lambda: _tone_burst(0.06, [2200.0, 3400.0], 0.30),
+        "snap": lambda: _tone_burst(0.09, [1850.0, 2900.0], 0.36, sweep_down=True),
+        "boom": lambda: _tone_burst(0.65, [62.0, 95.0, 42.0], 0.60, sweep_down=True),
+        "typing": lambda: _tone_burst(0.055, [1500.0, 2600.0], 0.26),
+        "text_pop": lambda: _tone_burst(0.11, [680.0, 1020.0], 0.32),
+        "notification": lambda: _tone_burst(0.32, [987.77, 1318.51], 0.34),
+        "shutter": lambda: _noise_sweep(0.14, 1800, 4200, 0.32, "decay"),
+        "sparkle": lambda: _tone_burst(0.38, [1760.0, 2637.0, 3520.0], 0.25),
+        "cash_register": lambda: _tone_burst(0.36, [1567.98, 2093.0, 3135.96], 0.32),
+        "glitch": lambda: _noise_sweep(0.18, 2800, 700, 0.34, "decay"),
+        "data_blip": lambda: _tone_burst(0.12, [1180.0, 1580.0], 0.28),
+        "riser": lambda: _noise_sweep(1.4, 240, 2600, 0.35, "riser"),
+    }
+    for name, builder in specs.items():
+        path = SFX_TRACKS.get(name)
+        if path and not os.path.exists(path):
+            try:
+                _write_mono_wav(path, builder(), sr=sr)
+            except Exception:
+                pass
+
+
+_ensure_sfx_library()
 
 _STOPWORDS = {
     "a", "an", "and", "are", "as", "at", "be", "but", "by", "for", "from",
@@ -72,9 +171,9 @@ _STOPWORDS = {
 }
 
 LANGUAGE_CATALOG: List[Dict[str, str]] = [
-    {"id": "hinglish", "label": "Hinglish (Hindi + English)", "default_male": "en-IN-PrabhatNeural", "default_female": "en-IN-NeerjaNeural"},
+    {"id": "hinglish", "label": "Hinglish (Hindi + English)", "default_male": "aarav-hinglish", "default_female": "kavya-hinglish"},
     {"id": "hindi", "label": "Hindi (Devanagari / हिन्दी)", "default_male": "hi-IN-MadhurNeural", "default_female": "hi-IN-SwaraNeural"},
-    {"id": "english-in", "label": "English (India)", "default_male": "en-IN-PrabhatNeural", "default_female": "en-IN-NeerjaNeural"},
+    {"id": "english-in", "label": "English (India)", "default_male": "en-IN-PrabhatNeural", "default_female": "en-IN-NeerjaExpressiveNeural"},
     {"id": "english-us", "label": "English (US)", "default_male": "en-US-AndrewMultilingualNeural", "default_female": "en-US-AriaNeural"},
     {"id": "english-uk", "label": "English (UK)", "default_male": "en-GB-RyanNeural", "default_female": "en-GB-SoniaNeural"},
     {"id": "tamil", "label": "Tamil (தமிழ்)", "default_male": "ta-IN-ValluvarNeural", "default_female": "ta-IN-PallaviNeural"},
@@ -90,10 +189,12 @@ LANGUAGE_CATALOG: List[Dict[str, str]] = [
 ]
 
 VOICE_CATALOG: List[Dict[str, Any]] = [
-    {"id": "en-IN-PrabhatNeural", "name": "Prabhat — Indian English / Hinglish (Male)", "language": "english-in", "languages": ["hinglish", "english-in"], "gender": "male", "edge_voice": "en-IN-PrabhatNeural", "freellm_voice": "Puck", "say_voice": "Aman", "style": "Punchy & energetic"},
-    {"id": "en-IN-NeerjaNeural", "name": "Neerja — Indian English / Hinglish (Female)", "language": "english-in", "languages": ["hinglish", "english-in"], "gender": "female", "edge_voice": "en-IN-NeerjaNeural", "freellm_voice": "Aoede", "say_voice": "Tara", "style": "Warm & expressive"},
-    {"id": "hi-IN-MadhurNeural", "name": "Madhur — Hindi Native (Male)", "language": "hindi", "languages": ["hindi", "hinglish"], "gender": "male", "edge_voice": "hi-IN-MadhurNeural", "freellm_voice": "Charon", "say_voice": "Lekha", "style": "Deep storytelling"},
-    {"id": "hi-IN-SwaraNeural", "name": "Swara — Hindi Native (Female)", "language": "hindi", "languages": ["hindi", "hinglish"], "gender": "female", "edge_voice": "hi-IN-SwaraNeural", "freellm_voice": "Kore", "say_voice": "Lekha", "style": "Clear & natural"},
+    {"id": "aarav-hinglish", "name": "Aarav — Natural Hinglish Creator (Male)", "language": "hinglish", "languages": ["hinglish", "hindi", "english-in"], "gender": "male", "edge_voice": "hi-IN-MadhurNeural", "freellm_voice": "Charon", "say_voice": "Aman", "style": "Authentic Mumbai/Delhi Hinglish"},
+    {"id": "kavya-hinglish", "name": "Kavya — Natural Hinglish Creator (Female)", "language": "hinglish", "languages": ["hinglish", "hindi", "english-in"], "gender": "female", "edge_voice": "hi-IN-SwaraNeural", "freellm_voice": "Aoede", "say_voice": "Tara", "style": "Warm conversational Hinglish"},
+    {"id": "hi-IN-MadhurNeural", "name": "Madhur — Hindi / Hinglish Deep (Male)", "language": "hindi", "languages": ["hindi", "hinglish"], "gender": "male", "edge_voice": "hi-IN-MadhurNeural", "freellm_voice": "Orus", "say_voice": "Lekha", "style": "Deep storytelling"},
+    {"id": "hi-IN-SwaraNeural", "name": "Swara — Hindi / Hinglish Clear (Female)", "language": "hindi", "languages": ["hindi", "hinglish"], "gender": "female", "edge_voice": "hi-IN-SwaraNeural", "freellm_voice": "Kore", "say_voice": "Lekha", "style": "Clear & natural"},
+    {"id": "en-IN-PrabhatNeural", "name": "Prabhat — Indian English Creator (Male)", "language": "english-in", "languages": ["english-in", "hinglish"], "gender": "male", "edge_voice": "en-IN-PrabhatNeural", "freellm_voice": "Puck", "say_voice": "Aman", "style": "Punchy & energetic"},
+    {"id": "en-IN-NeerjaExpressiveNeural", "name": "Neerja — Indian English Expressive (Female)", "language": "english-in", "languages": ["english-in", "hinglish"], "gender": "female", "edge_voice": "en-IN-NeerjaExpressiveNeural", "freellm_voice": "Leda", "say_voice": "Tara", "style": "Warm & expressive"},
     {"id": "en-US-AndrewMultilingualNeural", "name": "Andrew — US Multilingual (Male)", "language": "english-us", "languages": ["english-us", "english"], "gender": "male", "edge_voice": "en-US-AndrewMultilingualNeural", "freellm_voice": "Orus", "say_voice": "Reed", "style": "Crisp creator host"},
     {"id": "en-US-AriaNeural", "name": "Aria — US Studio (Female)", "language": "english-us", "languages": ["english-us", "english"], "gender": "female", "edge_voice": "en-US-AriaNeural", "freellm_voice": "Nova", "say_voice": "Samantha", "style": "Modern & bright"},
     {"id": "en-GB-RyanNeural", "name": "Ryan — British Studio (Male)", "language": "english-uk", "languages": ["english-uk"], "gender": "male", "edge_voice": "en-GB-RyanNeural", "freellm_voice": "Fenrir", "say_voice": "Daniel", "style": "Authoritative"},
@@ -279,18 +380,29 @@ def _list_say_voices() -> set:
         return set()
 
 
+def _probe_gemini_tts() -> bool:
+    try:
+        import llm_router  # type: ignore
+        return len(llm_router.load_key_pool().get("google", [])) > 0
+    except Exception:
+        return False
+
+
 def list_supported_languages_and_voices(config: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """
     Returns supported languages, male/female voice personas, active TTS engine status,
     and a per-language voice mapping (`by_language`).
     """
     cfg = _load_env_config(config)
+    gemini_ok = _probe_gemini_tts()
     freellm_ok = _probe_freellm_tts(cfg)
     edge_backend = _detect_edge_tts_backend()
     say_ok = bool(SAY_BIN)
     available_say_voices = _list_say_voices() if say_ok else set()
 
-    if freellm_ok:
+    if gemini_ok:
+        primary = "gemini_human_tts"
+    elif freellm_ok:
         primary = "freellm_tts"
     elif edge_backend:
         primary = "edge_tts"
@@ -341,6 +453,7 @@ def list_supported_languages_and_voices(config: Optional[Dict[str, Any]] = None)
         "voices": voices_out,
         "by_language": by_language,
         "engines": {
+            "gemini_human_tts": gemini_ok,
             "freellm_tts": freellm_ok,
             "edge_tts": bool(edge_backend),
             "macos_say": say_ok,
@@ -599,14 +712,96 @@ def _synthesize_freellm_tts(
     return dur if dur > 0.1 else None
 
 
+def _synthesize_gemini_tts(
+    clean_text: str,
+    persona: Dict[str, Any],
+    language: str,
+    vibe: str,
+    beat_role: str,
+    out_wav: str,
+    tmp_dir: str,
+) -> Optional[Tuple[float, str]]:
+    """Tier 1: Natural human-like multi-accent Gemini Studio TTS across Google key pool."""
+    try:
+        import llm_router  # type: ignore
+        res = llm_router.synthesize_gemini_tts(
+            text=clean_text,
+            voice_name=str(persona.get("freellm_voice") or "Charon"),
+            language=language,
+            vibe=vibe,
+            beat_role=beat_role,
+        )
+    except Exception:
+        res = None
+    if not res:
+        return None
+    wav_bytes, model_used = res
+    if not wav_bytes or len(wav_bytes) < 512:
+        return None
+
+    raw_path = os.path.join(tmp_dir, f"gem_{os.path.basename(out_wav)}")
+    with open(raw_path, "wb") as fh:
+        fh.write(wav_bytes)
+    try:
+        # Creator Editing OS audio standard: keep human voice natural & untouched (only clean sub-bass rumble + tiny silence trim)
+        subprocess.run(
+            [
+                FFMPEG_BIN, "-y", "-i", raw_path,
+                "-af",
+                "highpass=f=75,areverse,silenceremove=start_periods=1:start_silence=0.04:start_threshold=-46dB,areverse",
+                "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", out_wav,
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+    except Exception:
+        return None
+    finally:
+        try:
+            os.remove(raw_path)
+        except OSError:
+            pass
+
+    dur = get_media_info(out_wav)["duration"]
+    return (dur, model_used) if dur > 0.1 else None
+
+
+def _hinglish_to_native_script_for_edge(text: str) -> str:
+    """Convert Romanized Hindi words inside Hinglish to Devanagari so hi-IN Neural voices pronounce them natively."""
+    if not text or bool(re.search(r"[\u0900-\u097F]", text)):
+        return text
+    try:
+        import llm_router  # type: ignore
+        converted, _ = llm_router.generate_text(
+            system=(
+                "Convert ONLY the Hindi words in this Hinglish sentence into natural Devanagari script "
+                "while keeping English words, product names, and numbers in English Latin script. "
+                "Output ONLY the converted sentence with zero explanation."
+            ),
+            user=text,
+            temperature=0.1,
+            max_tokens=300,
+            timeout=8.0,
+        )
+        converted = (converted or "").strip()
+        if converted and bool(re.search(r"[\u0900-\u097F]", converted)):
+            return converted
+    except Exception:
+        pass
+    return text
+
+
 def _synthesize_edge_tts(
     clean_text: str,
     persona: Dict[str, Any],
     vibe: str,
     out_wav: str,
     tmp_dir: str,
+    language: str = "hinglish",
 ) -> Optional[float]:
-    """Tier 2: Edge Neural TTS via edge-tts Python module or CLI if available."""
+    """Tier 3: Edge Neural TTS via edge-tts Python module or CLI if available."""
     backend = _detect_edge_tts_backend()
     if not backend:
         return None
@@ -614,20 +809,23 @@ def _synthesize_edge_tts(
     rate_str = "+6%" if (vibe or "").lower() == "energetic" else ("-3%" if (vibe or "").lower() == "premium" else "+2%")
     raw_mp3 = os.path.join(tmp_dir, f"edge_{os.path.basename(out_wav)}.mp3")
     voice_name = persona["edge_voice"]
+    tts_text = clean_text
+    if _normalize_language_id(language) == "hinglish" and voice_name.startswith("hi-IN-"):
+        tts_text = _hinglish_to_native_script_for_edge(clean_text)
 
     try:
         if backend == "python":
             import edge_tts  # type: ignore
 
             async def _run() -> None:
-                comm = edge_tts.Communicate(clean_text, voice_name, rate=rate_str)
+                comm = edge_tts.Communicate(tts_text, voice_name, rate=rate_str)
                 await comm.save(raw_mp3)
 
             asyncio.run(_run())
         else:
             edge_bin = shutil.which("edge-tts") or os.path.join(BASE_DIR, "venv", "bin", "edge-tts")
             subprocess.run(
-                [edge_bin, "--voice", voice_name, f"--rate={rate_str}", "--text", clean_text, "--write-media", raw_mp3],
+                [edge_bin, "--voice", voice_name, f"--rate={rate_str}", "--text", tts_text, "--write-media", raw_mp3],
                 check=True,
                 capture_output=True,
                 text=True,
@@ -644,8 +842,7 @@ def _synthesize_edge_tts(
             [
                 FFMPEG_BIN, "-y", "-i", raw_mp3,
                 "-af",
-                "highpass=f=80,acompressor=threshold=0.14:ratio=2.2:attack=15:release=140,"
-                "areverse,silenceremove=start_periods=1:start_silence=0.05:start_threshold=-45dB,areverse",
+                "highpass=f=75,areverse,silenceremove=start_periods=1:start_silence=0.04:start_threshold=-46dB,areverse",
                 "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", out_wav,
             ],
             check=True,
@@ -784,12 +981,14 @@ def _synthesize_speech_wav(
     tmp_dir: str,
     cfg: Dict[str, Any],
     available_voices: set,
+    beat_role: str = "value",
 ) -> Tuple[float, str, str]:
     """
-    4-tier TTS cascade:
-      1) FreeLLMAPI /v1/audio/speech (natural Gemini neural voice)
-      2) edge-tts neural voices (if installed)
-      3) macOS Siri/native `say` + warm studio vocal EQ
+    4-tier human-grade TTS cascade:
+      1) Gemini Native Human TTS (gemini-3.8-flash-tts / lite / 2.5-flash-tts)
+      2) FreeLLMAPI /v1/audio/speech (when local proxy is running)
+      3) edge-tts neural voices (with native Hinglish Devanagari conversion for hi-IN)
+      4) macOS Siri/native `say` fallback
     Returns (duration_sec, engine_used, resolved_voice_id).
     """
     clean_text = _clean_tts_text(text)
@@ -800,13 +999,18 @@ def _synthesize_speech_wav(
     os.makedirs(tmp_dir, exist_ok=True)
     persona = _resolve_voice_persona(clean_text, language, voice_id, voice_gender)
 
-    # Tier 1: FreeLLMAPI neural speech
+    # Tier 1: Gemini Studio Human Voice (authentic accent & natural intonation)
+    gem_res = _synthesize_gemini_tts(clean_text, persona, language, vibe, beat_role, out_wav, tmp_dir)
+    if gem_res and gem_res[0] > 0.1:
+        return gem_res[0], f"gemini_human_tts:{gem_res[1]}", persona["id"]
+
+    # Tier 2: FreeLLMAPI neural speech (if reachable)
     dur = _synthesize_freellm_tts(clean_text, persona, out_wav, tmp_dir, cfg)
     if dur and dur > 0.1:
         return dur, "freellm_tts", persona["id"]
 
-    # Tier 2: Edge Neural TTS
-    dur = _synthesize_edge_tts(clean_text, persona, vibe, out_wav, tmp_dir)
+    # Tier 3: Edge Neural TTS
+    dur = _synthesize_edge_tts(clean_text, persona, vibe, out_wav, tmp_dir, language=language)
     if dur and dur > 0.1:
         return dur, "edge_tts", persona["edge_voice"]
 
@@ -1991,6 +2195,7 @@ def _resolve_scene_voiceover(
             tmp_dir=tmp_dir,
             cfg=cfg,
             available_voices=available_voices,
+            beat_role=str(scene.get("beat_role") or "value"),
         )
         if vo_dur > 0 and os.path.exists(vo_wav):
             is_hook = str(scene.get("beat_role") or "").strip().lower() == "hook"
@@ -2513,16 +2718,28 @@ def mix_timeline_audio(timeline: Dict[str, Any], output_wav: str, work_dir: str)
             )
             scene_audio_labels.append(f"[vseg{idx}]")
 
-        sfx_name = str(scene.get("sfx") or "none").strip().lower()
-        if sfx_name in ("boom", "impact", "whoosh_soft", "riser"):
-            sfx_lookup = "swoosh"
-        elif sfx_name in ("tick", "shutter", "typing"):
-            sfx_lookup = "pop"
-        else:
-            sfx_lookup = sfx_name
-        sfx_path = SFX_TRACKS.get(sfx_lookup)
+        sfx_name = str(scene.get("sfx") or "none").strip().lower().replace("sfx.", "").replace("-", "_")
+        sfx_alias = {
+            "whoosh_soft_1": "whoosh_soft", "whoosh_soft_2": "whoosh_soft",
+            "whoosh_fast_1": "whoosh_fast", "whoosh_fast_2": "whoosh_fast", "whoosh_fast_3": "whoosh_fast",
+            "whoosh_heavy_1": "swoosh", "whoosh_heavy_2": "swoosh",
+            "punch_1": "punch", "punch_2": "punch", "impact": "punch",
+            "typing_1": "typing", "typing_2": "typing", "key_single": "typing",
+            "marker_swipe_1": "paper_slide", "marker_swipe_2": "paper_slide",
+            "text_pop_1": "text_pop", "text_pop_2": "text_pop", "heart_pop": "text_pop",
+            "ding_1": "ding", "ding_2": "ding",
+            "notification_1": "notification", "notification_2": "notification",
+            "shutter_1": "shutter", "shutter_2": "shutter", "polaroid_eject": "shutter",
+            "glitter": "sparkle", "fail_horn": "boom",
+            "data_blip_1": "data_blip", "data_blip_2": "data_blip", "power_up": "riser",
+            "riser_1": "riser", "riser_2": "riser", "boom_1": "boom",
+        }
+        sfx_lookup = sfx_alias.get(sfx_name, sfx_name)
+        sfx_path = SFX_TRACKS.get(sfx_lookup) or (SFX_TRACKS.get("swoosh") if "whoosh" in sfx_lookup else None)
         if sfx_path and os.path.exists(sfx_path):
-            sfx_events.append((timeline_cursor, sfx_path, sfx_name))
+            # Creator Editing OS contract (sounddesign.mjs): SFX leads transition slightly (-0.133s)
+            cue_at = max(0.015, timeline_cursor - 0.133) if timeline_cursor > 0.2 else timeline_cursor
+            sfx_events.append((cue_at, sfx_path, sfx_lookup))
 
         timeline_cursor += dur
 
@@ -2573,11 +2790,13 @@ def mix_timeline_audio(timeline: Dict[str, Any], output_wav: str, work_dir: str)
         inputs.extend(["-i", sfx_path])
         delay_ms = max(15, int(round(ts_sec * 1000)))
         if sfx_kind in ("boom", "impact"):
-            sfx_fx = "lowpass=f=240,asetrate=48000*0.58,aresample=48000,volume=0.82"
+            sfx_fx = "lowpass=f=240,volume=0.42"
+        elif sfx_kind in ("whoosh_soft", "paper_slide", "page_flip", "tick", "typing", "text_pop"):
+            sfx_fx = "highpass=f=180,volume=0.28"
         elif sfx_kind == "ding":
-            sfx_fx = "volume=0.52"
+            sfx_fx = "highpass=f=180,volume=0.32"
         else:
-            sfx_fx = "volume=0.60"
+            sfx_fx = "highpass=f=180,volume=0.34"
         filter_chains.append(
             f"[{sfx_in_idx}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,"
             f"adelay={delay_ms}|{delay_ms},{sfx_fx},"

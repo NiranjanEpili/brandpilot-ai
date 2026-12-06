@@ -1449,9 +1449,9 @@
     };
 
     const STAGE_ORDER = ["assets", "audio", "graphics", "export", "qa"];
-    const ALL_CARD_TYPES = ["none", "paper_board", "diagram_flow", "wrapped_card", "collage_assemble", "checklist", "big_emoji", "stat_counter", "browser_mockup", "title_card", "progress_ring", "split_compare", "kinetic_quote"];
+    const ALL_CARD_TYPES = ["none", "comment_pop", "notification_drop", "type_box", "graph_draw", "depth_text", "around_words", "paper_board", "diagram_flow", "wrapped_card", "collage_assemble", "checklist", "big_emoji", "stat_counter", "browser_mockup", "title_card", "progress_ring", "split_compare", "kinetic_quote"];
     const ALL_TRANSITIONS = ["cut", "flash", "filmburn", "tear", "fade", "dissolve", "wipeleft", "wiperight", "slideup", "slidedown", "smoothleft", "circleopen", "radial"];
-    const ALL_EFFECTS = ["none", "flash", "filmburn", "tear", "circle", "cards"];
+    const ALL_EFFECTS = ["none", "flash", "filmburn", "tear", "circle", "cards", "ring", "highlight", "burst"];
     const ALL_TEXT_ANIMS = ["stack", "duo", "marker", "live-word", "kinetic", "ae-pop-bounce", "ae-typewriter-glow", "ae-slide-box", "word-karaoke", "two-tier-lime", "hormozi-pop", "slide-up", "behind-subject"];
 
     // DOM refs
@@ -1821,7 +1821,9 @@
           if (Array.from(languageSelect.options).some(o => o.value === curLang)) languageSelect.value = curLang;
         }
         const primary = (data.engines || {}).active_primary || "macos_say_enhanced";
-        ttsEngineBadge.textContent = primary === "edge_tts" ? "Edge Neural" : (primary === "freellm_tts" ? "FreeLLM TTS" : "Siri / Warm EQ");
+        ttsEngineBadge.textContent = primary === "gemini_human_tts"
+          ? "Gemini Human Voice"
+          : (primary === "edge_tts" ? "Edge Neural" : (primary === "freellm_tts" ? "FreeLLM TTS" : "Siri / Warm EQ"));
         populateVoiceDropdown(languageSelect.value);
       } catch {
         ttsEngineBadge.textContent = "Native TTS";

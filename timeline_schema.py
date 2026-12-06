@@ -60,6 +60,12 @@ VALID_CARD_TYPES = (
     "diagram_flow",
     "wrapped_card",
     "collage_assemble",
+    "comment_pop",
+    "notification_drop",
+    "type_box",
+    "graph_draw",
+    "depth_text",
+    "around_words",
     "none",
 )
 VALID_TEXT_ANIMS = (
@@ -95,8 +101,13 @@ VALID_TRANSITIONS = (
     "filmburn",
     "tear",
 )
-VALID_EFFECTS = ("none", "flash", "filmburn", "tear", "circle", "cards")
-VALID_SFX = ("pop", "swoosh", "whoosh_soft", "ding", "tick", "shutter", "typing", "riser", "boom", "none")
+VALID_EFFECTS = ("none", "flash", "filmburn", "tear", "circle", "cards", "ring", "highlight", "burst")
+VALID_SFX = (
+    "pop", "swoosh", "whoosh_soft", "whoosh_fast", "paper_slide", "page_flip",
+    "punch", "ding", "tick", "snap", "shutter", "typing", "text_pop",
+    "notification", "sparkle", "cash_register", "glitch", "data_blip",
+    "riser", "boom", "none",
+)
 VALID_MUSIC_CHOICES = ("lofi", "phonk", "custom", "reference", "none")
 VALID_REF_SOURCE_TYPES = ("none", "url", "file")
 VALID_REF_MODES = ("none", "bgm_only", "bgm_and_pacing")
@@ -148,6 +159,19 @@ _CARD_TYPE_ALIASES = {
     "collage_broll": "collage_assemble",
     "halftone": "collage_assemble",
     "cutout": "collage_assemble",
+    "comment": "comment_pop",
+    "dm": "comment_pop",
+    "review": "comment_pop",
+    "notification": "notification_drop",
+    "alert": "notification_drop",
+    "type": "type_box",
+    "prompt": "type_box",
+    "search": "type_box",
+    "graph": "graph_draw",
+    "chart": "graph_draw",
+    "trend": "graph_draw",
+    "depth": "depth_text",
+    "around": "around_words",
     "": "none",
 }
 
@@ -607,6 +631,44 @@ PRO_EDIT_SKILLS: List[Dict[str, Any]] = [
             "Marker highlighter captions on key lines, Film Burn joins, counter races on real numbers, and quiet cinematic score."
         ),
     },
+    {
+        "id": "collage_explainer",
+        "name": "Collage Explainer",
+        "tagline": "Paper canvas, torn tape, stickers & step-by-step checklists",
+        "category": "Creator Editing OS",
+        "source_repo": "BrandPilot × Creator Editing OS",
+        "accent": "#C5F849",
+        "theme": "editorial-cream",
+        "caption_style": "kinetic",
+        "transition_mode": "dynamic",
+        "vibe": "energetic",
+        "cut_pace_sec": 2.4,
+        "preferred_cards": ["paper_board", "collage_assemble", "type_box", "checklist"],
+        "color_grade": {"contrast": 1.07, "saturation": 1.04, "brightness": 0.01},
+        "skill_prompt": (
+            "Creator Editing OS Collage Explainer (style.collage): tactile paper canvas, torn tape headlines, "
+            "kinetic words landing word-by-word, checklists, chat/comment pops, and paper-tear scene transitions."
+        ),
+    },
+    {
+        "id": "soft_aesthetic",
+        "name": "Soft Aesthetic",
+        "tagline": "Dreamy editorial serif + butter-cream accents & polaroid bursts",
+        "category": "Creator Editing OS",
+        "source_repo": "BrandPilot × Creator Editing OS",
+        "accent": "#F3D58D",
+        "theme": "editorial-cream",
+        "caption_style": "duo",
+        "transition_mode": "fade",
+        "vibe": "premium",
+        "cut_pace_sec": 2.6,
+        "preferred_cards": ["depth_text", "kinetic_quote", "around_words"],
+        "color_grade": {"contrast": 1.04, "saturation": 0.96, "brightness": 0.02, "gamma": 1.03},
+        "skill_prompt": (
+            "Creator Editing OS Soft Aesthetic (style.soft): Duo editorial serif+italic captions, warm butter accent, "
+            "polaroid photo bursts, subtle gold-light highlight sweeps, calm music bed, and soft paper-slide SFX."
+        ),
+    },
 ]
 
 _PRO_EDIT_SKILLS_BY_ID: Dict[str, Dict[str, Any]] = {s["id"]: s for s in PRO_EDIT_SKILLS}
@@ -1049,6 +1111,30 @@ def _normalize_card_data(card_type: str, card_data: Any, on_screen_text: str) ->
         if not isinstance(data.get("elements"), list) or not data["elements"]:
             data["elements"] = ["Core Idea", "Visual Proof", "Takeaway"]
         data["elements"] = [str(x).strip() for x in data["elements"] if str(x).strip()][:5]
+    elif card_type == "comment_pop":
+        data.setdefault("handle", "@creator_feedback")
+        data.setdefault("comment", on_screen_text or "Game changer for our Reels!")
+        data.setdefault("tag", "COMMENT")
+    elif card_type == "notification_drop":
+        data.setdefault("app", "BrandPilot Alert")
+        data.setdefault("title", on_screen_text or "New Milestone Reached")
+        data.setdefault("subtitle", "Just now · Verified")
+    elif card_type == "type_box":
+        data.setdefault("prompt", on_screen_text or "Create viral Hinglish reel")
+        data.setdefault("tag", "PROMPT")
+        data.setdefault("ghost", "press enter to generate")
+    elif card_type == "graph_draw":
+        data.setdefault("title", on_screen_text or "Retention Trajectory")
+        data.setdefault("metric", "+3.2x")
+        data.setdefault("direction", "up")
+    elif card_type == "depth_text":
+        data.setdefault("headline", on_screen_text or "TRUTH TRIGGERS")
+        data.setdefault("lead", "")
+    elif card_type == "around_words":
+        words = data.get("words")
+        if not isinstance(words, list) or not words:
+            words = [w for w in (on_screen_text or "Hook Script Edit").split() if w][:4]
+        data["words"] = [str(w).strip() for w in words if str(w).strip()][:5]
     return data
 
 

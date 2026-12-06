@@ -1061,6 +1061,40 @@ _STUDIO_STAGE_V2_HTML = r"""<!DOCTYPE html>
     width: 440px; height: 150px; pointer-events: none; z-index: 45;
   }
   .is-landscape .fx-circle-svg { bottom: 130px; width: 520px; }
+  .fx-ring-wrap {
+    position: absolute; top: 280px; left: 50%; width: 780px; height: 420px;
+    transform: translateX(-50%); pointer-events: none; z-index: 42;
+  }
+  .fx-ring-card {
+    position: absolute; width: 156px; height: 248px; border-radius: 22px;
+    background: linear-gradient(155deg, rgba(22,26,35,0.92), rgba(14,17,24,0.88));
+    border: 2.5px solid var(--accent); box-shadow: 0 18px 36px rgba(0,0,0,0.48), 0 0 22px var(--glow);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 14px; text-align: center; color: #FFFFFF; font-size: 20px; font-weight: 800;
+  }
+  .fx-highlight-sweep {
+    position: absolute; inset: 0; pointer-events: none; z-index: 92;
+    background: linear-gradient(115deg, transparent 28%, rgba(250,204,21,0.46) 46%, rgba(255,243,176,0.72) 50%, rgba(250,204,21,0.46) 54%, transparent 72%);
+    mix-blend-mode: screen;
+  }
+  .fx-highlight-tag {
+    position: absolute; top: 240px; right: 76px; z-index: 48; pointer-events: none;
+    background: rgba(13,16,22,0.86); color: #FEF08A; border: 2px solid #FACC15;
+    border-radius: 999px; padding: 8px 20px; font-size: 22px; font-weight: 800;
+    box-shadow: 0 10px 28px rgba(0,0,0,0.45);
+  }
+  .fx-burst-frame {
+    position: absolute; width: 320px; height: 380px; border-radius: 16px;
+    background: #F6F4EC; border: 14px solid #F6F4EC; border-bottom-width: 52px;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.55); pointer-events: none; z-index: 43;
+    display: flex; align-items: center; justify-content: center; overflow: hidden;
+  }
+  .fx-burst-inner {
+    width: 100%; height: 100%; border-radius: 8px;
+    background: linear-gradient(135deg, #1E2430, #11141C);
+    color: var(--accent); font-size: 32px; font-weight: 900; padding: 20px; text-align: center;
+    display: flex; align-items: center; justify-content: center;
+  }
 
   /* 1. Duo: clean bold sans + italic serif accent */
   .duo-wrap {
@@ -1640,6 +1674,49 @@ _STUDIO_STAGE_V2_HTML = r"""<!DOCTYPE html>
     font-weight: 900;
   }
 
+  /* Creator Editing OS Devices (CommentBox, NotificationDrop, TypeBox, DataLine, DepthText, Around) */
+  .ceos-comment-card {
+    width: 100%; max-width: 780px; background: rgba(255,255,255,0.96); color: #111317;
+    border-radius: 26px; padding: 28px 34px; box-shadow: 0 28px 70px rgba(0,0,0,0.48);
+    border: 2px solid rgba(17,19,23,0.10); display: flex; flex-direction: column; gap: 12px;
+  }
+  .ceos-comment-head { display: flex; align-items: center; gap: 14px; font-size: 24px; font-weight: 800; color: #374151; }
+  .ceos-avatar { width: 44px; height: 44px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); display: flex; align-items: center; justify-content: center; font-weight: 900; }
+  .ceos-comment-body { font-size: 36px; font-weight: 800; line-height: 1.24; color: #111317; }
+  .ceos-notif-card {
+    width: 100%; max-width: 800px; background: rgba(18,21,28,0.92); color: #FFFFFF;
+    border-radius: 28px; padding: 26px 32px; border: 2px solid rgba(255,255,255,0.16);
+    backdrop-filter: blur(14px); box-shadow: 0 26px 64px rgba(0,0,0,0.58);
+    display: flex; align-items: center; gap: 22px;
+  }
+  .ceos-notif-ico { width: 64px; height: 64px; border-radius: 18px; background: var(--accent); color: var(--accent-ink); display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 900; flex-shrink: 0; }
+  .ceos-type-box {
+    width: 100%; max-width: 840px; background: #141821; color: #FFFFFF;
+    border-radius: 24px; padding: 28px 32px; border: 2.5px solid var(--accent);
+    box-shadow: 0 26px 70px rgba(0,0,0,0.58), 0 0 32px var(--glow);
+  }
+  .ceos-type-bar {
+    background: rgba(255,255,255,0.06); border: 1.5px solid rgba(255,255,255,0.14);
+    border-radius: 16px; padding: 20px 24px; font-size: 34px; font-weight: 700; color: #FFFFFF;
+  }
+  .ceos-depth-hero {
+    font-size: 136px; font-weight: 900; line-height: 0.94; letter-spacing: -0.04em;
+    color: var(--accent); text-align: center; text-transform: uppercase;
+    -webkit-text-stroke: 12px var(--stroke); paint-order: stroke fill;
+    filter: drop-shadow(0 0 34px var(--glow)) drop-shadow(0 18px 34px rgba(0,0,0,0.75));
+  }
+  .ceos-around-wrap {
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 18px 26px; max-width: 880px;
+  }
+  .ceos-around-word {
+    font-size: 56px; font-weight: 900; color: #FFFFFF;
+    background: rgba(14,17,24,0.78); padding: 12px 26px; border-radius: 18px;
+    border: 2px solid rgba(255,255,255,0.14); box-shadow: 0 14px 32px rgba(0,0,0,0.45);
+  }
+  .ceos-around-word.accent {
+    font-size: 72px; color: var(--accent-ink); background: var(--accent); border-color: #111317;
+  }
+
   /* Beat-Reactive Shimmer Polish (howseen_motion & winhao_music_mv) */
   .skill-howseen_motion .title-card,
   .skill-howseen_motion .stat-card,
@@ -1769,6 +1846,37 @@ window.renderAtTime = function(t, dur, scene) {
         stroke-dasharray="920" stroke-dashoffset="${dashOff}" transform="rotate(-2 220 75)"
         style="filter:drop-shadow(0 4px 14px var(--glow));"/>
     </svg>`;
+  } else if (fx === 'ring') {
+    const rP = easeOutCubic(Math.min(1, t / 0.9));
+    keyParts.push(`fxr:${rP.toFixed(2)}`);
+    const labels = ['HOOK', 'SCRIPT', 'CLIPS', 'EDIT', 'SCALE'];
+    const cardsHtml = labels.map((lb, idx) => {
+      const ang = (idx / labels.length) * Math.PI * 2 + rP * 1.65;
+      const x = Math.round(280 + Math.cos(ang) * 265);
+      const y = Math.round(90 + Math.sin(ang) * 58);
+      const sc = (0.76 + 0.28 * ((Math.sin(ang) + 1) * 0.5)).toFixed(2);
+      const z = Math.round((Math.sin(ang) + 1) * 10);
+      return `<div class="fx-ring-card" style="left:${x}px;top:${y}px;transform:scale(${sc});z-index:${z};opacity:${(0.55 + 0.45 * ((Math.sin(ang) + 1) * 0.5)).toFixed(2)};">${esc(lb)}</div>`;
+    }).join('');
+    html += `<div class="fx-ring-wrap">${cardsHtml}</div>`;
+  } else if (fx === 'highlight') {
+    const hP = clamp01(t / 1.1);
+    const swX = Math.round(-75 + hP * 165);
+    keyParts.push(`fxh:${swX}`);
+    html += `<div class="fx-highlight-sweep" style="transform:translateX(${swX}%);"></div>`;
+    if (scene.hook_keyword) {
+      html += `<div class="fx-highlight-tag">✦ ${esc(scene.hook_keyword)}</div>`;
+    }
+  } else if (fx === 'burst') {
+    const count = Math.min(3, Math.floor(t / 0.24) + 1);
+    keyParts.push(`fxbu:${count}`);
+    const bWords = (scene.caption && scene.caption.words ? scene.caption.words.slice(0, 3).map(w => w.word) : ['SHOT 01', 'SHOT 02', 'SHOT 03']);
+    for (let bi = 0; bi < count; bi++) {
+      const rot = (bi - 1) * 7;
+      const left = 220 + bi * 140;
+      const top = 360 + (bi % 2) * 55;
+      html += `<div class="fx-burst-frame" style="left:${left}px;top:${top}px;transform:rotate(${rot}deg);"><div class="fx-burst-inner">${esc(bWords[bi] || 'MOMENT')}</div></div>`;
+    }
   }
 
   // 1. Viewfinder Brackets [ ]
@@ -2034,6 +2142,56 @@ window.renderAtTime = function(t, dur, scene) {
         <div class="collage-title">${esc(card.title || 'Visual Breakdown')}</div>
         <div class="collage-cutouts">${cutsHtml}</div>
       </div>`;
+    } else if (card.type === 'comment_pop') {
+      keyParts.push('cm:pop');
+      cardHtml = `<div class="ceos-comment-card">
+        <div class="ceos-comment-head"><div class="ceos-avatar">💬</div><span>${esc(card.handle || '@creator_feedback')}</span></div>
+        <div class="ceos-comment-body">"${esc(card.comment || '')}"</div>
+      </div>`;
+    } else if (card.type === 'notification_drop') {
+      const ny = Math.round(-60 * (1 - easeOutCubic(t / 0.24)));
+      keyParts.push(`nf:${ny}`);
+      cardHtml = `<div class="ceos-notif-card" style="transform:translateY(${ny}px);">
+        <div class="ceos-notif-ico">🔔</div>
+        <div>
+          <div style="font-size:20px;font-weight:800;color:var(--accent);text-transform:uppercase;letter-spacing:.08em;">${esc(card.app || 'BrandPilot Alert')}</div>
+          <div style="font-size:32px;font-weight:900;margin-top:4px;">${esc(card.title || '')}</div>
+          ${card.subtitle ? `<div style="font-size:22px;color:#9CA3AF;margin-top:4px;">${esc(card.subtitle)}</div>` : ''}
+        </div>
+      </div>`;
+    } else if (card.type === 'type_box') {
+      const txt = String(card.prompt || '');
+      const chars = Math.max(1, Math.min(txt.length, Math.round(easeOutCubic(t / Math.min(1.2, dur * 0.65)) * txt.length)));
+      keyParts.push(`tb:${chars}`);
+      cardHtml = `<div class="ceos-type-box">
+        <div style="font-size:18px;font-weight:800;color:var(--accent);letter-spacing:.12em;margin-bottom:12px;">⌨️ ${esc(card.tag || 'PROMPT')}</div>
+        <div class="ceos-type-bar">${esc(txt.slice(0, chars))}<span style="color:var(--accent);">|</span> <span style="opacity:0.35;">${esc(txt.slice(chars))}</span></div>
+      </div>`;
+    } else if (card.type === 'graph_draw') {
+      const gP = clamp01((t - 0.08) / Math.min(0.9, dur * 0.55));
+      const dashOff = Math.round(520 * (1 - easeOutCubic(gP)));
+      keyParts.push(`gd:${dashOff}`);
+      cardHtml = `<div class="stat-card" style="width:100%;max-width:780px;text-align:left;">
+        <div class="card-tag">${esc(card.metric || '+3.2x')} GROWTH</div>
+        <div style="font-size:40px;font-weight:900;color:#FFFFFF;margin-bottom:18px;">${esc(card.title || 'Trajectory')}</div>
+        <svg viewBox="0 0 460 170" style="width:100%;height:170px;" fill="none">
+          <path d="M 16 145 Q 130 135 215 92 T 444 22" stroke="var(--accent)" stroke-width="10" stroke-linecap="round"
+            stroke-dasharray="520" stroke-dashoffset="${dashOff}" style="filter:drop-shadow(0 0 16px var(--glow));"/>
+        </svg>
+      </div>`;
+    } else if (card.type === 'depth_text') {
+      keyParts.push('dt:1');
+      cardHtml = `<div>
+        ${card.lead ? `<div style="text-align:center;font-size:32px;font-weight:800;color:#FFFFFF;letter-spacing:.12em;margin-bottom:8px;">${esc(card.lead)}</div>` : ''}
+        <div class="ceos-depth-hero">${esc(card.headline || '')}</div>
+      </div>`;
+    } else if (card.type === 'around_words') {
+      const words = card.words || [];
+      const shown = Math.max(1, Math.min(words.length, Math.floor(t / Math.max(0.18, dur / Math.max(words.length + 1, 2))) + 1));
+      keyParts.push(`aw:${shown}`);
+      cardHtml = `<div class="ceos-around-wrap">${words.slice(0, shown).map((w, idx) =>
+        `<div class="ceos-around-word ${idx === words.length - 1 ? 'accent' : ''}">${esc(w)}</div>`
+      ).join('')}</div>`;
     } else if (card.type === 'title_card') {
       const ulW = Math.round(easeOutCubic((t - 0.14) / 0.40) * 100);
       keyParts.push(`tc:${cTy}:${ulW}`);
@@ -2799,6 +2957,43 @@ def _build_card_spec(scene: Dict[str, Any], bg_theme: Optional[str]) -> Optional
             "highlight": str(data.get("highlight") or keyword or ""),
             "bullets": bullets,
         }
+    if card_type == "comment_pop":
+        return {
+            "type": "comment_pop",
+            "handle": str(data.get("handle") or "@creator_feedback"),
+            "comment": str(data.get("comment") or on_screen or "Game changer for our Reels!"),
+        }
+    if card_type == "notification_drop":
+        return {
+            "type": "notification_drop",
+            "app": str(data.get("app") or "BrandPilot Alert"),
+            "title": str(data.get("title") or on_screen or "Milestone Reached"),
+            "subtitle": str(data.get("subtitle") or keyword or ""),
+        }
+    if card_type == "type_box":
+        return {
+            "type": "type_box",
+            "tag": str(data.get("tag") or "PROMPT"),
+            "prompt": str(data.get("prompt") or on_screen or "Create viral Hinglish reel"),
+        }
+    if card_type == "graph_draw":
+        return {
+            "type": "graph_draw",
+            "title": str(data.get("title") or on_screen or "Retention Growth"),
+            "metric": str(data.get("metric") or "+3.2x"),
+        }
+    if card_type == "depth_text":
+        return {
+            "type": "depth_text",
+            "headline": str(data.get("headline") or on_screen or keyword or "TRUTH TRIGGERS"),
+            "lead": str(data.get("lead") or ""),
+        }
+    if card_type == "around_words":
+        raw_w = data.get("words") if isinstance(data.get("words"), list) else []
+        words = [str(w).strip() for w in raw_w if str(w).strip()][:5]
+        if not words:
+            words = [w for w in (on_screen or "Hook Script Edit").split() if w][:4]
+        return {"type": "around_words", "words": words}
     return {
         "type": "title_card",
         "tag": str(data.get("tag") or data.get("kicker") or role),

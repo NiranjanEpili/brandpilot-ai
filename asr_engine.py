@@ -125,7 +125,7 @@ def _media_duration(media_path: str) -> float:
 # ---------------------------------------------------------------------------
 
 _ISO_LANG_MAP = {
-    "hinglish": "en",
+    "hinglish": "hi",
     "english": "en",
     "english-in": "en",
     "english-us": "en",
