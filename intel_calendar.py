@@ -190,6 +190,51 @@ def _build_default_entry(
     }
 
 
+def _plan_master_editorial_arcs(
+    slots: List[Dict[str, Any]],
+    profile: Dict[str, Any],
+    trends: List[Dict[str, Any]],
+    ai_synth: Dict[str, Any],
+    evergreen_only: bool,
+) -> Dict[int, Dict[str, str]]:
+    """Stage 1: Plan N distinct, non-repetitive daily angles across weekly arcs in one shot."""
+    lang = str(profile.get("preferred_language") or "Hinglish")
+    brief_note = str(profile.get("_custom_brief_ctx") or "").strip()
+    trends_list = [f"- {t.get('name')} ({t.get('source')})" for t in (trends or [])[:12]]
+    prompt = (
+        f"Plan a high-performing {len(slots)}-day social media editorial calendar for:\n"
+        f"Account: {profile.get('account_name')} | Genre={profile.get('genre')} | Niche={profile.get('niche')} {profile.get('sub_niche')}\n"
+        f"Audience: {profile.get('target_country')} {profile.get('region')} | Age={profile.get('age_group')} | Language={lang} | Tone={profile.get('brand_personality')}\n"
+        + (f"Creator Audit / Custom Request: {brief_note[:700]}\n" if brief_note else "")
+        + f"Trends available ({'IGNORE trends, evergreen only' if evergreen_only else 'blend naturally'}):\n"
+        + ("\n".join(trends_list) if trends_list else "- Focus on high-retention evergreen audience problems")
+        + f"\nKey Questions/Angles: {json.dumps(ai_synth)[:400]}\n\n"
+        f"Rules:\n"
+        f"1. Every single day (Day 1 to Day {len(slots)}) MUST have a DIFFERENT, concrete, hyper-specific topic angle (NO repeating formats like '3 tools' twice in the same week).\n"
+        f"2. Mix weekly narrative arcs: Week 1 = Scroll-stopping pain/discovery & viral hooks; Week 2 = Deep tactical workflows & teardown; Week 3 = Contrarian opinions, myths & BTS; Week 4 = Proof, case studies & lead conversion.\n"
+        f"3. Write every `hook_seed` and `angle` natively in {lang} style (if Hinglish: crisp relatable Roman Hindi+English like real Indian creators, zero textbook corporate English).\n"
+        f'Return ONLY JSON: {{"plan":[{{"day":1,"series":"Week 1: Pain/Discovery","angle":"Specific concrete topic","hook_seed":"Punchy 8-12 word hook"}}]}}'
+    )
+    res = llm_router.generate_json(
+        system="You are a Top 1% Viral Creator Strategist. Never output generic filler or duplicate ideas. Output compact JSON only.",
+        user=prompt,
+        temperature=0.6,
+        max_tokens=2400,
+        timeout=14.0,
+    )
+    plan_map: Dict[int, Dict[str, str]] = {}
+    if isinstance(res, dict) and isinstance(res.get("plan"), list):
+        for item in res["plan"]:
+            if isinstance(item, dict) and item.get("day"):
+                d_num = int(item["day"])
+                plan_map[d_num] = {
+                    "series": str(item.get("series") or ""),
+                    "angle": str(item.get("angle") or ""),
+                    "hook_seed": str(item.get("hook_seed") or ""),
+                }
+    return plan_map
+
+
 def _generate_batch_entries(
     slots: List[Dict[str, Any]],
     profile: Dict[str, Any],
@@ -199,12 +244,16 @@ def _generate_batch_entries(
     ai_synth: Dict[str, Any],
     evergreen_only: bool,
     has_ig_analytics: bool,
+    master_plan: Optional[Dict[int, Dict[str, str]]] = None,
 ) -> List[Dict[str, Any]]:
-    """Generate a 5-day strategic batch via structured LLM JSON with deterministic fallback."""
+    """Generate a strategic batch via structured LLM JSON with master-plan coherence & automatic retry."""
     platforms = profile.get("platforms") or ["Instagram", "YouTube"]
     formats = profile.get("content_formats") or ["Reels", "Shorts", "Carousels"]
     pillar_seq = EVERGREEN_PILLAR_ROTATION if evergreen_only else PILLAR_ROTATION
     posting_label = _posting_time_label(profile, has_ig_analytics)
+    lang = str(profile.get("preferred_language") or "Hinglish")
+    persona = str(profile.get("brand_personality") or "Relatable")
+    m_plan = master_plan or {}
 
     slot_specs: List[Dict[str, Any]] = []
     for s in slots:
@@ -216,6 +265,7 @@ def _generate_batch_entries(
         tr = trends[d % len(trends)] if (trends and not evergreen_only) else None
         au = audios[d % len(audios)] if audios else None
         vid = videos[d % len(videos)] if videos else None
+        arc = m_plan.get(s["day_number"]) or {}
         slot_specs.append({
             **s,
             "pillar": pillar,
@@ -224,43 +274,61 @@ def _generate_batch_entries(
             "trend": tr,
             "audio": au,
             "video": vid,
+            "arc_angle": arc.get("angle", ""),
+            "arc_hook": arc.get("hook_seed", ""),
+            "arc_series": arc.get("series", ""),
         })
 
     trends_ctx = [
-        f"Day {x['day_number']} ({x['publish_date']} {x['weekday']}): Pillar={x['pillar']} | Primary={x['platform']} {x['format']} | "
-        f"Trend='{x['trend']['name'] if x['trend'] else 'Evergreen core pain-point'}' (Source={x['trend']['source'] if x['trend'] else 'Evergreen Niche'}, Freshness={x['trend']['lifecycle'] if x['trend'] else 'Evergreen'}) | "
-        f"Audio='{x['audio']['title'] + ' - ' + x['audio']['artist'] if x['audio'] else 'Original Voiceover'}' | "
-        f"Viral Video Pattern='{x['video']['title'] if x['video'] else 'Clean educational breakdown'}'"
+        f"Day {x['day_number']} ({x['publish_date']} {x['weekday']}): Arc={x['arc_series'] or x['pillar']} | Primary={x['platform']} {x['format']} | "
+        + (f"Assigned Unique Topic='{x['arc_angle']}' | Seed Hook='{x['arc_hook']}' | " if x["arc_angle"] else "")
+        + f"Trend='{x['trend']['name'] if x['trend'] else 'Evergreen core pain-point'}' (Source={x['trend']['source'] if x['trend'] else 'Evergreen Niche'}, Freshness={x['trend']['lifecycle'] if x['trend'] else 'Evergreen'}) | "
+        + f"Audio='{x['audio']['title'] + ' - ' + x['audio']['artist'] if x['audio'] else 'Original Voiceover'}' | "
+        + f"Reference Format='{x['video']['title'] if x['video'] else 'Dynamic POV breakdown'}'"
         for x in slot_specs
     ]
 
     brief_note = str(profile.get("_custom_brief_ctx") or "").strip()
+    lang_rule = (
+        "Write ALL content_title, hooks, spoken dialogue (`vo`), captions, carousel_slides & story_question in natural, conversational Roman Hinglish (how top Indian creators actually talk — e.g. 'Bhai yeh 1 workflow...', 'Agar tum bhi...', 'Real talk:'). Keep technical terms in English."
+        if lang.lower() == "hinglish"
+        else f"Write ALL content_title, hooks, spoken dialogue (`vo`), captions, carousel_slides & story_question natively in {lang} matching a {persona} creator voice."
+    )
     user_prompt = (
         f"Profile: {profile.get('account_name')} ({profile.get('category')}) | Genre={profile.get('genre')} | Niche={profile.get('niche')} {profile.get('sub_niche')}\n"
-        f"Audience: {profile.get('target_country')} {profile.get('region')} | Age={profile.get('age_group')} | Language={profile.get('preferred_language')} | Persona={profile.get('brand_personality')}\n"
-        + (f"Account & Custom User Brief: {brief_note[:700]}\n" if brief_note else "")
-        + f"Objectives={json.dumps(profile.get('objectives'))} | Evergreen={evergreen_only} | Synthesis={json.dumps(ai_synth)[:550]}\n\n"
+        f"Audience: {profile.get('target_country')} {profile.get('region')} | Age={profile.get('age_group')} | Language={lang} | Persona={persona}\n"
+        + (f"Account Audit & User Brief (MUST FOLLOW): {brief_note[:750]}\n" if brief_note else "")
+        + f"Objectives={json.dumps(profile.get('objectives'))} | Evergreen={evergreen_only}\n\n"
         "Assigned days:\n"
         + "\n".join(trends_ctx)
-        + "\n\nRules: Unique non-repetitive concepts, platform-specific angles (no identical copy across IG/YT/FB/LI), concise crisp strings.\n"
+        + f"\n\nStrict Quality Rules:\n"
+        f"1. {lang_rule}\n"
+        f"2. BANNED CLICHÉS: NEVER use 'Stop scrolling', 'Stop wasting', 'In today\\'s video', 'reclaim your time', '3 things I wish I knew', 'secret to 10x', 'game-changer'.\n"
+        f"3. Every `script_steps` MUST have 4 shootable scenes (0-3s Hook -> Problem/Context -> Step-by-Step Proof -> Payoff + CTA) with ACTUAL word-for-word spoken lines a creator reads on mic.\n"
+        f"4. Tailor IG/YT/FB/LI angles differently (never duplicate copy across platforms). Give 5 concrete carousel slides (not generic placeholders).\n"
         'Return ONLY valid JSON: {"entries":[{"day_number":1,"publish_date":"YYYY-MM-DD","primary_platform":"Instagram","primary_format":"Reels",'
         '"strategy":{"content_title":"...","main_content_concept":"...","content_pillar":"...","strategic_objective":"...","target_audience_segment":"...","relevant_trend":"...","reason_for_topic":"...","trend_source":"...","trend_freshness":"...","expected_response":"..."},'
         '"platform_adaptations":{"Instagram":{"format":"Reels","angle":"..."},"YouTube":{"format":"Shorts","angle":"..."},"Facebook":{"format":"Reels","angle":"..."},"LinkedIn":{"format":"Carousel","angle":"..."}},'
         '"hooks":{"primary_hook":"...","alt_hook_1":"...","alt_hook_2":"...","visual_opening":"...","first_3_sec_strategy":"...","curiosity_trigger":"...","retention_strategy":"..."},'
-        '"script_steps":[{"scene":1,"vo":"...","visual":"...","camera":"...","text":"...","broll":"..."},{"scene":2,"vo":"...","visual":"...","camera":"...","text":"...","broll":"..."},{"scene":3,"vo":"...","visual":"...","camera":"...","text":"...","broll":"..."}],'
-        '"carousel_slides":["Slide 1: ...","Slide 2: ...","Slide 3: ...","Slide 4: ...","Slide 5 CTA: ..."],'
+        '"script_steps":[{"scene":1,"vo":"word-for-word spoken hook","visual":"...","camera":"...","text":"3-word screen text","broll":"..."},{"scene":2,"vo":"word-for-word spoken line","visual":"...","camera":"...","text":"...","broll":"..."},{"scene":3,"vo":"word-for-word solution/proof","visual":"...","camera":"...","text":"...","broll":"..."},{"scene":4,"vo":"payoff & CTA","visual":"...","camera":"...","text":"...","broll":"..."}],'
+        '"carousel_slides":["Slide 1: Hook headline","Slide 2: ...","Slide 3: ...","Slide 4: ...","Slide 5 CTA: ..."],'
         '"static_headline":"...","static_copy":"...","story_question":"...",'
-        '"publishing":{"caption":"...","cta":"...","hashtags":["#tag"],"seo_keywords":["kw"],"searchable_phrases":["phrase"],"suggested_audio":"...","thumbnail_concept":"...","first_comment":"...","repurposing_instructions":"..."}}]}'
+        '"publishing":{"caption":"Multi-line engaging human caption with question CTA","cta":"...","hashtags":["#nicheTag"],"seo_keywords":["kw"],"searchable_phrases":["phrase"],"suggested_audio":"...","thumbnail_concept":"...","first_comment":"...","repurposing_instructions":"..."}}]}'
     )
 
-    parsed = llm_router.generate_json(
-        system="You are a Senior Social Media Strategist. Return ONLY compact, complete valid JSON with crisp 1-sentence values.",
-        user=user_prompt,
-        temperature=0.45,
-        max_tokens=3600,
-        timeout=16.0,
-    )
-    ai_entries = (parsed or {}).get("entries") if isinstance(parsed, dict) else None
+    ai_entries = None
+    for attempt in range(2):
+        parsed = llm_router.generate_json(
+            system="You are an elite Viral Social Media Creative Director. Output ONLY compact, valid, shoot-ready JSON in the creator's exact voice & language.",
+            user=user_prompt,
+            temperature=0.55 if attempt == 0 else 0.7,
+            max_tokens=2800,
+            timeout=15.0 if attempt == 0 else 12.0,
+        )
+        cand = (parsed or {}).get("entries") if isinstance(parsed, dict) else None
+        if isinstance(cand, list) and cand:
+            ai_entries = cand
+            break
     out: List[Dict[str, Any]] = []
     for idx, spec in enumerate(slot_specs):
         raw_e = ai_entries[idx] if (isinstance(ai_entries, list) and idx < len(ai_entries) and isinstance(ai_entries[idx], dict)) else None
@@ -435,22 +503,26 @@ def generate_content_calendar(
     except Exception:
         pass
 
-    # Partition into compact 2-day chunks (100% immune to JSON truncation) across multi-provider keys
+    if progress_cb:
+        progress_cb(30, f"Planning {days_count} unique weekly narrative arcs...")
+    master_plan = _plan_master_editorial_arcs(slots, profile, trends, ai_synth, evergreen_only)
+
+    # Partition into reliable 2-day chunks (never truncates JSON) across 5 workers (~15-22s total for 30d)
     batches = [slots[i : i + 2] for i in range(0, len(slots), 2)]
     all_entries: List[Dict[str, Any]] = []
     if progress_cb:
-        progress_cb(35, f"Drafting {days_count}-day multi-platform strategy ({len(batches)} batches)...")
+        progress_cb(42, f"Writing word-for-word scripts & hooks ({len(batches)} batches)...")
     done_cnt = 0
     def _run_batch(b: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         nonlocal done_cnt
-        res = _generate_batch_entries(b, profile, trends, audios, videos, ai_synth, evergreen_only, has_ig_analytics)
+        res = _generate_batch_entries(b, profile, trends, audios, videos, ai_synth, evergreen_only, has_ig_analytics, master_plan=master_plan)
         done_cnt += 1
         if progress_cb:
-            pct = 35 + int((done_cnt / max(1, len(batches))) * 60)
+            pct = 42 + int((done_cnt / max(1, len(batches))) * 54)
             progress_cb(pct, f"Drafted {min(days_count, done_cnt * 2)}/{days_count} days...")
         return res
 
-    with ThreadPoolExecutor(max_workers=min(3, max(1, len(batches)))) as ex:
+    with ThreadPoolExecutor(max_workers=min(5, max(1, len(batches)))) as ex:
         results = list(ex.map(_run_batch, batches))
     for chunk in results:
         all_entries.extend(chunk)

@@ -405,19 +405,25 @@
         }).join('') + '</tbody></table></div>';
     } else {
       const shown = INTEL.calView === 'week' ? filtered.slice(0, 7) : filtered;
-      html += `<div style="font-size:11.5px;color:var(--ink3);margin-bottom:8px">💡 Tip: Drag &amp; drop any day card onto another day card to reschedule dates, or click a card for full scripts, hooks &amp; platform adaptations.</div>`;
-      html += `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px">` + shown.map(e => {
+      html += `<div style="font-size:11.5px;color:var(--ink3);margin-bottom:10px">💡 Click any card to view full word-for-word spoken script, carousel slides, captions &amp; platform angles — or drag &amp; drop cards to reschedule dates.</div>`;
+      html += `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(275px,1fr));gap:14px">` + shown.map(e => {
         const st = e.strategy || {};
-        return `<div class="card" draggable="true" ondragstart="window._onEntryDragStart(event,'${escA(e.id)}')" ondragover="event.preventDefault()" ondrop="window._onEntryDrop(event,'${escA(e.publish_date)}')" onclick="window.openCalEntryModal('${escA(e.id)}')" style="padding:14px;cursor:pointer;display:flex;flex-direction:column;gap:8px;transition:transform .15s" onmouseover="this.style.borderColor='var(--blue)'" onmouseout="this.style.borderColor='var(--border)'">
+        const hook = (e.hooks && e.hooks.primary_hook) || '';
+        const concept = st.main_content_concept || '';
+        const trendTxt = st.relevant_trend || '';
+        return `<div class="card" draggable="true" ondragstart="window._onEntryDragStart(event,'${escA(e.id)}')" ondragover="event.preventDefault()" ondrop="window._onEntryDrop(event,'${escA(e.publish_date)}')" onclick="window.openCalEntryModal('${escA(e.id)}')" style="padding:15px;cursor:pointer;display:flex;flex-direction:column;gap:9px;transition:transform .15s,border-color .15s" onmouseover="this.style.borderColor='var(--blue)'" onmouseout="this.style.borderColor='var(--border)'">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
-            <span class="mono" style="font-size:11px;font-weight:700;color:var(--blue)">DAY ${e.day_number} · ${esc(e.publish_date)}</span>
+            <span class="mono" style="font-size:11px;font-weight:700;color:var(--blue)">DAY ${e.day_number} · ${esc(e.weekday || '')} · ${esc(e.publish_date)}</span>
             <span class="chip ${_statusColor(e.status)}" style="font-size:9.5px;padding:2px 7px">${e.locked ? '🔒 ' : ''}${esc(e.status || 'Planned')}</span>
           </div>
-          <div style="font-weight:700;font-size:13.5px;line-height:1.35">${esc(st.content_title || '')}</div>
-          <div style="font-size:12px;color:var(--ink2);line-height:1.45;flex:1">${esc((e.hooks?.primary_hook || '').slice(0, 95))}</div>
-          <div style="display:flex;gap:5px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--border)">
+          <div style="font-weight:750;font-size:14px;line-height:1.35;color:var(--ink)">${esc(st.content_title || '')}</div>
+          ${hook ? `<div style="font-size:12px;line-height:1.45;padding:7px 9px;border-radius:8px;background:#f4f7ff;border-left:3px solid var(--blue);color:var(--ink)"><b>🪝 Hook:</b> ${esc(hook)}</div>` : ''}
+          ${concept ? `<div style="font-size:11.5px;color:var(--ink2);line-height:1.45;flex:1">${esc(concept.slice(0, 125))}${concept.length > 125 ? '…' : ''}</div>` : '<div style="flex:1"></div>'}
+          ${trendTxt ? `<div style="font-size:11px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">🔥 ${esc(trendTxt)}</div>` : ''}
+          <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;padding-top:8px;border-top:1px solid var(--border)">
             <span class="chip chip-blue" style="font-size:9.5px;padding:2px 7px">${esc(e.primary_platform)} · ${esc(e.primary_format)}</span>
             <span class="chip chip-gray" style="font-size:9.5px;padding:2px 7px">${esc(st.content_pillar || '')}</span>
+            <button class="btn btn-ghost btn-sm" style="margin-left:auto;padding:3px 8px;font-size:11px" onclick="event.stopPropagation();window._sendCalEntryToVideo('${escA(e.id)}')">🎬 Video</button>
           </div>
         </div>`;
       }).join('') + '</div>';
