@@ -669,7 +669,8 @@ def _ig_api(path: str, params: Dict[str, str], token: str) -> Dict[str, Any]:
 
 def ig_status(user_id: str = "default") -> Dict[str, Any]:
     auth = store.get(f"ig-auth:{user_id}")
-    profile = store.get(f"ig-profile:{user_id}")
+    comp_ig = store.get(f"composio-ig:{user_id}")
+    profile = store.get(f"ig-profile:{user_id}") or (comp_ig if isinstance(comp_ig, dict) else None)
     posts = store.get(f"ig-posts:{user_id}")
     connect_url = None
     if _ig_configured():
@@ -683,13 +684,15 @@ def ig_status(user_id: str = "default") -> Dict[str, Any]:
                 "scope": "instagram_business_basic,instagram_business_manage_insights",
             })
         )
+    comp_uname = comp_ig.get("username") if isinstance(comp_ig, dict) else None
+    is_conn = bool((isinstance(auth, dict) and auth.get("accessToken")) or comp_uname)
     return {
-        "configured": _ig_configured(),
+        "configured": _ig_configured() or bool(comp_uname),
         "connectUrl": connect_url,
-        "connected": bool(isinstance(auth, dict) and auth.get("accessToken")),
-        "username": auth.get("username") if isinstance(auth, dict) else None,
+        "connected": is_conn,
+        "username": (auth.get("username") if isinstance(auth, dict) else None) or comp_uname,
         "profile": profile,
-        "syncedAt": posts.get("syncedAt") if isinstance(posts, dict) else None,
+        "syncedAt": (posts.get("syncedAt") if isinstance(posts, dict) else None) or (comp_ig.get("synced_at") if isinstance(comp_ig, dict) else None),
         "postCount": len(posts.get("posts") or []) if isinstance(posts, dict) else 0,
     }
 

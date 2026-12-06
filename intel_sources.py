@@ -62,13 +62,20 @@ def _http_get(url: str, timeout: float = 8.0, headers: Optional[Dict[str, str]] 
         return False, 0, b""
 
 
-def get_provider_capabilities() -> Dict[str, Any]:
+def get_provider_capabilities(user_id: str = "") -> Dict[str, Any]:
     """Report live keyless providers vs credential-gated integrations honestly."""
     yt_key = bool(os.environ.get("YOUTUBE_DATA_API_KEY", "").strip())
     ig_app = bool(os.environ.get("INSTAGRAM_APP_ID", "").strip() and os.environ.get("INSTAGRAM_APP_SECRET", "").strip())
     ig_tok = bool(os.environ.get("INSTAGRAM_ACCESS_TOKEN", "").strip())
     tt_key = bool(os.environ.get("TIKTOK_RESEARCH_API_KEY", "").strip() or os.environ.get("RAPIDAPI_TRENDS_KEY", "").strip())
     serp_key = bool(os.environ.get("SERPAPI_KEY", "").strip())
+    comp_ok = bool(os.environ.get("COMPOSIO_API_KEY", "").strip() or os.path.isfile(os.path.join(intel_db.DATA_DIR, ".composio_key")))
+    if not comp_ok and user_id:
+        try:
+            import composio_service
+            comp_ok = composio_service.is_configured(user_id)
+        except Exception:
+            pass
 
     return {
         "live_providers": [
@@ -84,7 +91,7 @@ def get_provider_capabilities() -> Dict[str, Any]:
             {
                 "id": "composio_oauth",
                 "name": "Composio Multi-User Social OAuth (IG / YT / TikTok / LinkedIn / X)",
-                "configured": bool(os.environ.get("COMPOSIO_API_KEY", "").strip() or os.path.isfile(os.path.join(intel_db.DATA_DIR, ".composio_key"))),
+                "configured": comp_ok,
                 "env_vars": ["COMPOSIO_API_KEY"],
                 "impact": "Lets every user sign into their own Instagram Business/Creator, YouTube, TikTok, LinkedIn & X accounts for A-to-Z insights sync, hashtag Reels discovery & publishing.",
             },

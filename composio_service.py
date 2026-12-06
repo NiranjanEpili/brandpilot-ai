@@ -545,11 +545,107 @@ def _format_probe_err(first: Optional[Dict[str, Any]], res_p: Dict[str, Any]) ->
     return json.dumps(res_p, ensure_ascii=False)[:350]
 
 
+def _unwrap_mcp_item(item: Optional[Dict[str, Any]], outer: Optional[Dict[str, Any]] = None) -> Tuple[bool, Optional[Dict[str, Any]], str]:
+    """Unwrap Composio MCP result item, supporting both direct `{successful, data}` and wrapped `{response: {successful, data}}`."""
+    if not isinstance(item, dict):
+        return False, None, _format_probe_err(None, outer or {})
+    resp = item.get("response") if isinstance(item.get("response"), dict) else item
+    has_flag = "successful" in resp or "successful" in item
+    is_ok = bool(resp.get("successful") if "successful" in resp else item.get("successful"))
+    if not has_flag and resp.get("data") is not None and not resp.get("error") and not item.get("error"):
+        is_ok = True
+    if is_ok:
+        payload = resp.get("data")
+        if payload is None:
+            payload = item.get("data")
+        if payload is None:
+            payload = resp
+        return True, payload if isinstance(payload, dict) else {"data": payload}, ""
+    return False, None, _format_probe_err(resp if resp is not item else item, outer or item)
+
+
+def _save_probe_profile_summary(user_id: str, slug: str, data: Optional[Dict[str, Any]], chosen_alias: str = "") -> str:
+    """Persist display label (@username / channel name) & stats immediately from a probe payload."""
+    if not isinstance(data, dict) or not user_id:
+        return ""
+    label = ""
+    labels_key = f"composio-acct-labels:{user_id}:{slug}"
+    labels_map = kalaos_backend.store.get(labels_key)
+    if not isinstance(labels_map, dict):
+        labels_map = {}
+
+    if slug == "instagram":
+        prof = data.get("user") or data.get("profile") or data
+        uname = str(prof.get("username") or "").strip()
+        name = str(prof.get("name") or "").strip()
+        if uname:
+            label = f"@{uname.lstrip('@')}"
+        elif name:
+            label = name
+        existing = kalaos_backend.store.get(f"composio-ig:{user_id}") or {}
+        if not isinstance(existing, dict):
+            existing = {}
+        merged = {
+            **existing,
+            "username": uname or existing.get("username") or "",
+            "name": name or existing.get("name") or "",
+            "followers_count": prof.get("followers_count", existing.get("followers_count")),
+            "follows_count": prof.get("follows_count", existing.get("follows_count")),
+            "media_count": prof.get("media_count", existing.get("media_count")),
+            "account_type": prof.get("account_type") or existing.get("account_type") or "",
+            "profile_picture_url": prof.get("profile_picture_url") or existing.get("profile_picture_url") or "",
+        }
+        kalaos_backend.store.set(f"composio-ig:{user_id}", merged)
+        kalaos_backend.store.set(f"ig-profile:{user_id}", merged)
+    elif slug == "youtube":
+        items = data.get("channels") or data.get("items") or ([data] if ("statistics" in data or "snippet" in data or "id" in data) else [])
+        ch = items[0] if isinstance(items, list) and items and isinstance(items[0], dict) else data
+        sn = ch.get("snippet") or {}
+        st = ch.get("statistics") or ch
+        ch_id = str(ch.get("id") or sn.get("channelId") or "").strip()
+        ch_title = str(sn.get("channelTitle") or sn.get("title") or ch.get("title") or "").strip()
+        existing = kalaos_backend.store.get(f"composio-yt:{user_id}") or {}
+        if not isinstance(existing, dict):
+            existing = {}
+        if not ch_title and ch_id:
+            ch_title = str(existing.get("channel_title") or "")
+        if not ch_title and ch_id.startswith("UC"):
+            try:
+                req = urllib.request.Request(f"https://www.youtube.com/channel/{urllib.parse.quote(ch_id)}", headers={"User-Agent": "Mozilla/5.0"})
+                with urllib.request.urlopen(req, timeout=4.0) as resp:
+                    html = resp.read().decode("utf-8", errors="ignore")
+                m_t = re.search(r'<meta\s+property="og:title"\s+content="([^"]+)"', html)
+                if m_t:
+                    ch_title = m_t.group(1).strip()
+            except Exception:
+                pass
+        label = ch_title or (f"Channel {ch_id[:12]}" if ch_id else "")
+        merged_yt = {
+            **existing,
+            "channel_id": ch_id or existing.get("channel_id") or "",
+            "channel_title": ch_title or existing.get("channel_title") or label,
+            "subscriber_count": st.get("subscriberCount", existing.get("subscriber_count")),
+            "view_count": st.get("viewCount", existing.get("view_count")),
+            "video_count": st.get("videoCount", existing.get("video_count")),
+        }
+        kalaos_backend.store.set(f"composio-yt:{user_id}", merged_yt)
+    else:
+        inner = data.get("data") if isinstance(data.get("data"), dict) else data
+        uname = str(inner.get("username") or inner.get("handle") or "").strip()
+        disp = str(inner.get("display_name") or inner.get("name") or f"{inner.get('localizedFirstName', '')} {inner.get('localizedLastName', '')}".strip()).strip()
+        label = f"@{uname.lstrip('@')}" if uname else disp
+
+    if label:
+        labels_map[chosen_alias or "_default"] = label
+        kalaos_backend.store.set(labels_key, labels_map)
+    return label
+
+
 def _probe_mcp_toolkit(key: str, slug: str, user_id: str) -> Dict[str, Any]:
     """Directly probe a Consumer Connect MCP toolkit using a read-only action without initiating OAuth."""
     probe_cands = _MCP_PROBE_TOOLS.get(slug) or []
     if not probe_cands:
-        return {"id": f"ck_{slug}", "toolkit": slug, "status": "DISCONNECTED", "error": "", "accounts": [], "selected_account": ""}
+        return {"id": f"ck_{slug}", "toolkit": slug, "status": "DISCONNECTED", "error": "", "accounts": [], "selected_account": "", "account_label": ""}
 
     acct_key = f"composio-acct:{user_id}:{slug}"
     accts_key = f"composio-accts:{user_id}:{slug}"
@@ -566,9 +662,7 @@ def _probe_mcp_toolkit(key: str, slug: str, user_id: str) -> Dict[str, Any]:
         rlist = inner_p.get("results") or inner_p.get("data") or []
         first = rlist[0] if isinstance(rlist, list) and rlist and isinstance(rlist[0], dict) else None
         if first is not None:
-            if first.get("successful"):
-                return True, first.get("data") if isinstance(first.get("data"), dict) else {}, ""
-            return False, None, _format_probe_err(first, res_p)
+            return _unwrap_mcp_item(first, res_p)
         if ok_p and inner_p and not inner_p.get("error"):
             return True, inner_p, ""
         return False, None, _format_probe_err(None, res_p)
@@ -604,15 +698,17 @@ def _probe_mcp_toolkit(key: str, slug: str, user_id: str) -> Dict[str, Any]:
         ok2, data2, err2 = _run_probe(chosen_tool, chosen_args, chosen)
         if ok2 and data2:
             data = data2
-        print(f"[ComposioMCP] probe {slug} ACTIVE multi={aliases} chosen={chosen} verify_ok={ok2} verify_err={err2[:160]}", flush=True)
+        label = _save_probe_profile_summary(user_id, slug, data, chosen)
+        print(f"[ComposioMCP] probe {slug} ACTIVE multi={aliases} chosen={chosen} label={label} verify_ok={ok2}", flush=True)
         return {
             "id": chosen,
             "toolkit": slug,
             "status": "ACTIVE",
             "redirect_url": "",
-            "error": "" if ok2 else "",
+            "error": "",
             "accounts": aliases,
             "selected_account": chosen,
+            "account_label": label,
             "created_at": "",
         }
 
@@ -622,7 +718,8 @@ def _probe_mcp_toolkit(key: str, slug: str, user_id: str) -> Dict[str, Any]:
             stored_list = []
         if saved_alias and saved_alias not in stored_list:
             stored_list = [saved_alias] + stored_list
-        print(f"[ComposioMCP] probe {slug} ACTIVE alias={saved_alias or 'default'}", flush=True)
+        label = _save_probe_profile_summary(user_id, slug, data, saved_alias)
+        print(f"[ComposioMCP] probe {slug} ACTIVE alias={saved_alias or 'default'} label={label}", flush=True)
         return {
             "id": saved_alias or f"ck_{slug}",
             "toolkit": slug,
@@ -631,6 +728,7 @@ def _probe_mcp_toolkit(key: str, slug: str, user_id: str) -> Dict[str, Any]:
             "error": "",
             "accounts": stored_list,
             "selected_account": saved_alias,
+            "account_label": label,
             "created_at": "",
         }
 
@@ -643,6 +741,7 @@ def _probe_mcp_toolkit(key: str, slug: str, user_id: str) -> Dict[str, Any]:
         "error": "" if _is_not_connected_err(err_str) else err_str[:220],
         "accounts": [],
         "selected_account": "",
+        "account_label": "",
         "created_at": "",
     }
 
@@ -834,9 +933,9 @@ def execute_tool(
                 results = inner.get("results") or inner.get("data") or res_m.get("results") or res_m
                 if isinstance(results, list) and results and isinstance(results[0], dict):
                     first = results[0]
-                    if first.get("successful", True) and first.get("data") is not None:
-                        return True, first.get("data")
-                    err_txt = _format_probe_err(first, res_m)
+                    ok_u, data_u, err_txt = _unwrap_mcp_item(first, res_m)
+                    if ok_u and data_u is not None:
+                        return True, data_u
                     last_err = err_txt
                     aliases = _extract_multi_accounts(err_txt)
                     if not aliases and saved_acct:
@@ -851,11 +950,12 @@ def execute_tool(
                             in_d = res_d.get("data") if isinstance(res_d.get("data"), dict) else res_d
                             dl = in_d.get("results") or in_d.get("data") or []
                             if isinstance(dl, list) and dl and isinstance(dl[0], dict):
-                                if dl[0].get("successful") and dl[0].get("data") is not None:
-                                    return True, dl[0].get("data")
-                                err_txt = _format_probe_err(dl[0], res_d)
-                                last_err = err_txt
-                                aliases = _extract_multi_accounts(err_txt)
+                                ok_d2, data_d2, err_txt2 = _unwrap_mcp_item(dl[0], res_d)
+                                if ok_d2 and data_d2 is not None:
+                                    return True, data_d2
+                                err_txt = err_txt2
+                                last_err = err_txt2
+                                aliases = _extract_multi_accounts(err_txt2)
                     if aliases:
                         chosen = saved_acct if saved_acct in aliases else aliases[0]
                         kalaos_backend.store.set(f"composio-acct:{user_id}:{tk_low}", chosen)
@@ -871,9 +971,10 @@ def execute_tool(
                             in_r = res_r.get("data") if isinstance(res_r.get("data"), dict) else res_r
                             r_list = in_r.get("results") or in_r.get("data") or res_r.get("results") or []
                             if isinstance(r_list, list) and r_list and isinstance(r_list[0], dict):
-                                if r_list[0].get("successful", True) and r_list[0].get("data") is not None:
-                                    return True, r_list[0].get("data")
-                                last_err = _format_probe_err(r_list[0], res_r)
+                                ok_r2, data_r2, err_r2 = _unwrap_mcp_item(r_list[0], res_r)
+                                if ok_r2 and data_r2 is not None:
+                                    return True, data_r2
+                                last_err = err_r2
                     continue
                 if isinstance(inner, dict) and inner and "results" not in inner and not inner.get("error"):
                     return True, inner
@@ -933,12 +1034,23 @@ def get_full_status(user_id: str, refresh: bool = False) -> Dict[str, Any]:
                 "video_count": yt_data.get("video_count"),
                 "synced_at": yt_data.get("synced_at"),
             }
+        labels_map = kalaos_backend.store.get(f"composio-acct-labels:{user_id}:{slug}") or {}
+        if not isinstance(labels_map, dict):
+            labels_map = {}
+        acct_lbl = (c.get("account_label") if c else "") or labels_map.get(c.get("selected_account", "") if c else "") or labels_map.get("_default", "")
+        if not acct_lbl and extra:
+            if extra.get("username"):
+                acct_lbl = f"@{str(extra['username']).lstrip('@')}"
+            elif extra.get("channel_title"):
+                acct_lbl = str(extra["channel_title"])
         toolkits_out.append({
             **meta,
             "connected": bool(c and c["status"] == "ACTIVE"),
             "status": c["status"] if c else "DISCONNECTED",
             "connected_account_id": c["id"] if c else "",
             "selected_account": c.get("selected_account", "") if c else "",
+            "account_label": acct_lbl,
+            "account_labels": labels_map,
             "accounts": c.get("accounts") or [],
             "error": c.get("error", "") if c else "",
             **extra,
@@ -1074,11 +1186,12 @@ def sync_youtube_account(user_id: str) -> Dict[str, Any]:
     if not ok_c or not isinstance(c_data, dict):
         raise RuntimeError(f"Failed to read YouTube channel via Composio: {c_data}")
 
-    items = c_data.get("items") or [c_data]
-    ch = items[0] if items and isinstance(items[0], dict) else c_data
+    items = c_data.get("channels") or c_data.get("items") or [c_data]
+    ch = items[0] if isinstance(items, list) and items and isinstance(items[0], dict) else c_data
     sn = ch.get("snippet") or {}
     st = ch.get("statistics") or ch
     ch_id = ch.get("id") or ""
+    ch_title = str(sn.get("channelTitle") or sn.get("title") or ch.get("title") or "").strip()
 
     videos: List[Dict[str, Any]] = []
     if ch_id:
@@ -1089,12 +1202,19 @@ def sync_youtube_account(user_id: str) -> Dict[str, Any]:
             {"channelId": ch_id, "maxResults": 15},
         )
         if ok_v and isinstance(v_data, dict):
-            videos = (v_data.get("items") or [])[:15]
+            videos = (v_data.get("items") or v_data.get("videos") or [])[:15]
+            if not ch_title and videos:
+                v0 = videos[0] if isinstance(videos[0], dict) else {}
+                ch_title = str((v0.get("snippet") or {}).get("channelTitle") or v0.get("channelTitle") or "").strip()
+    if not ch_title:
+        existing_yt = kalaos_backend.store.get(f"composio-yt:{user_id}") or {}
+        if isinstance(existing_yt, dict):
+            ch_title = str(existing_yt.get("channel_title") or "")
 
     synced_at = datetime.now(timezone.utc).isoformat()
     summary = {
         "channel_id": ch_id,
-        "channel_title": sn.get("title") or ch.get("title") or "Connected YouTube Channel",
+        "channel_title": ch_title or (f"YouTube Channel ({ch_id[:10]})" if ch_id else "Connected YouTube Channel"),
         "subscriber_count": st.get("subscriberCount"),
         "view_count": st.get("viewCount"),
         "video_count": st.get("videoCount"),
@@ -1174,8 +1294,8 @@ def discover_youtube_shorts_authenticated(user_id: str, query: str, max_res: int
         ["YOUTUBE_SEARCH_YOU_TUBE"],
         {"q": f"{query} #shorts", "type": "video", "videoDuration": "short", "maxResults": min(25, max_res)},
     )
-    items = (s_data.get("items") or []) if (ok_s and isinstance(s_data, dict)) else []
-    vid_ids = [str((it.get("id") or {}).get("videoId") or it.get("videoId") or "") for it in items if isinstance(it, dict)]
+    items = (s_data.get("items") or s_data.get("results") or s_data.get("videos") or []) if (ok_s and isinstance(s_data, dict)) else []
+    vid_ids = [str((it.get("id") or {}).get("videoId") or it.get("videoId") or (it.get("id") if isinstance(it.get("id"), str) else "") or "") for it in items if isinstance(it, dict)]
     vid_ids = [v for v in vid_ids if v]
     if not vid_ids:
         return []
@@ -1186,7 +1306,7 @@ def discover_youtube_shorts_authenticated(user_id: str, query: str, max_res: int
         ["YOUTUBE_GET_VIDEO_DETAILS_BATCH"],
         {"id": ",".join(vid_ids[:20])},
     )
-    det_rows = (d_data.get("items") or []) if (ok_d and isinstance(d_data, dict)) else []
+    det_rows = (d_data.get("items") or d_data.get("videos") or d_data.get("results") or []) if (ok_d and isinstance(d_data, dict)) else []
     out: List[Dict[str, Any]] = []
     for row in det_rows:
         if not isinstance(row, dict):

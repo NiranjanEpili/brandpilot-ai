@@ -398,12 +398,18 @@ def generate_content_calendar(
         import kalaos_backend
         ig_auth = kalaos_backend.store.get(f"ig-auth:{user_id}")
         comp_ig = kalaos_backend.store.get(f"composio-ig:{user_id}")
+        comp_yt = kalaos_backend.store.get(f"composio-yt:{user_id}")
         has_ig_analytics = bool(
             (isinstance(ig_auth, dict) and ig_auth.get("accessToken"))
             or (isinstance(comp_ig, dict) and comp_ig.get("username"))
+            or (isinstance(comp_yt, dict) and (comp_yt.get("channel_id") or comp_yt.get("channel_title")))
         )
         if isinstance(comp_ig, dict) and comp_ig.get("best_posting_window"):
             profile = {**profile, "preferred_time": comp_ig["best_posting_window"]}
+        if isinstance(comp_ig, dict) and comp_ig.get("username") and not profile.get("instagram_username"):
+            profile = {**profile, "instagram_username": comp_ig["username"]}
+        if isinstance(comp_yt, dict) and comp_yt.get("channel_id") and not profile.get("youtube_url"):
+            profile = {**profile, "youtube_url": f"https://www.youtube.com/channel/{comp_yt['channel_id']}"}
     except Exception:
         pass
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import secrets
 import threading
+import time
 import urllib.parse
 from typing import Any, Dict, List, Optional
 
@@ -69,10 +70,29 @@ def handle_intel_get(handler: Any, path: str, query: Dict[str, List[str]]) -> bo
         tk = str((query.get("tk") or ["instagram"])[0] or "instagram")
         err = str((query.get("error") or [""])[0] or "")
         loc = "/?composio=error&why=" + urllib.parse.quote(err[:120]) if err else "/?composio=connected&tk=" + urllib.parse.quote(tk)
-        handler.send_response(302)
-        handler.send_header("Location", loc)
-        handler.send_header("Content-Length", "0")
+        evt_json = json.dumps({"type": "composio_oauth", "ok": not bool(err), "tk": tk, "error": err[:160], "ts": int(time.time() * 1000)})
+        safe_title = f"{tk.upper()} Connection Failed" if err else f"{tk.upper()} Connected!"
+        safe_msg = f"Error: {err[:140]}" if err else "Returning to your original BrandPilot tab…"
+        html = f"""<!doctype html><html><head><meta charset="utf-8"><title>{safe_title}</title>
+<style>body{{font-family:-apple-system,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#f7f8fa;color:#111}}
+.box{{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:28px 32px;max-width:400px;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.06)}}</style></head>
+<body><div class="box"><h2>{'❌' if err else '✅'} {safe_title}</h2><p style="color:#555;font-size:14px">{safe_msg}</p></div>
+<script>
+(function(){{
+  var evt = {evt_json};
+  try {{ var ch = new BroadcastChannel('brandpilot_oauth'); ch.postMessage(evt); ch.close(); }} catch(_){{}}
+  try {{ localStorage.setItem('brandpilot_oauth_evt', JSON.stringify(evt)); }} catch(_){{}}
+  try {{ if (window.opener && !window.opener.closed) window.opener.focus(); }} catch(_){{}}
+  setTimeout(function(){{ try {{ window.close(); }} catch(_){{}} }}, 250);
+  setTimeout(function(){{ location.replace({json.dumps(loc)}); }}, 1100);
+}})();
+</script></body></html>"""
+        raw = html.encode("utf-8")
+        handler.send_response(200)
+        handler.send_header("Content-Type", "text/html; charset=utf-8")
+        handler.send_header("Content-Length", str(len(raw)))
         handler.end_headers()
+        handler.wfile.write(raw)
         return True
 
     if path == "/api/intel/genres":
@@ -80,7 +100,15 @@ def handle_intel_get(handler: Any, path: str, query: Dict[str, List[str]]) -> bo
         return True
 
     if path == "/api/intel/providers":
-        handler.send_json({"ok": True, **intel_sources.get_provider_capabilities(), "scheduler": intel_calendar.scheduler.status()})
+        opt_uid = ""
+        try:
+            auth_h = handler.headers.get("Authorization") or ""
+            tok = auth_h.split(" ", 1)[1].strip() if auth_h.startswith("Bearer ") else ""
+            if tok:
+                opt_uid = str(kalaos_backend.session_user(tok) or "")
+        except Exception:
+            pass
+        handler.send_json({"ok": True, **intel_sources.get_provider_capabilities(user_id=opt_uid), "scheduler": intel_calendar.scheduler.status()})
         return True
 
     uid = handler._require_kalaos_auth()

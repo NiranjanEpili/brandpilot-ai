@@ -1081,21 +1081,24 @@
     }
 
     const cards = (st.toolkits || []).map(tk => {
+      const acctLabel = tk.account_label || (tk.slug === 'instagram' && tk.username ? '@' + tk.username.replace(/^@/, '') : (tk.slug === 'youtube' && tk.channel_title ? tk.channel_title : ''));
       const statsLine = tk.slug === 'instagram' && tk.username
-        ? `@${esc(tk.username)} · ${tk.followers != null ? Number(tk.followers).toLocaleString() + ' followers · ' : ''}${tk.post_count || 0} synced posts`
+        ? `<b>@${esc(tk.username.replace(/^@/, ''))}</b> · ${tk.followers != null ? Number(tk.followers).toLocaleString() + ' followers · ' : ''}${tk.post_count || 0} synced posts`
         : (tk.slug === 'youtube' && tk.channel_title
-          ? `${esc(tk.channel_title)} · ${tk.subscribers != null ? Number(tk.subscribers).toLocaleString() + ' subs · ' : ''}${tk.video_count || 0} videos`
-          : tk.scope_note);
+          ? `<b>${esc(tk.channel_title)}</b> · ${tk.subscribers != null ? Number(tk.subscribers).toLocaleString() + ' subs · ' : ''}${tk.video_count || 0} videos`
+          : (acctLabel ? `<b>${esc(acctLabel)}</b> · ${tk.scope_note}` : tk.scope_note));
       const timingNote = tk.best_posting_window ? `<div class="mono" style="font-size:11px;color:var(--green);margin-top:4px">⏱ Best time: ${esc(tk.best_posting_window)}</div>` : '';
       const accts = Array.isArray(tk.accounts) ? tk.accounts : [];
+      const labelsMap = (tk.account_labels && typeof tk.account_labels === 'object') ? tk.account_labels : {};
       const acctChooser = tk.connected && accts.length > 1
-        ? `<div style="margin-top:6px"><label style="font-size:11px;color:var(--ink3);display:block;margin-bottom:2px">Active Connected Account (${accts.length} linked):</label><select class="inp" style="padding:4px 8px;font-size:11.5px;max-width:260px" onchange="window._composioSelectAccount('${escA(tk.slug)}', this.value)">${accts.map(a => `<option value="${escA(a)}" ${a === tk.selected_account ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select></div>`
-        : (tk.connected && tk.selected_account ? `<div class="mono" style="font-size:11px;color:var(--ink3);margin-top:4px">Account: ${esc(tk.selected_account)}</div>` : '');
+        ? `<div style="margin-top:6px"><label style="font-size:11px;color:var(--ink3);display:block;margin-bottom:2px">Active Connected Account (${accts.length} linked):</label><select class="inp" style="padding:4px 8px;font-size:11.5px;max-width:270px" onchange="window._composioSelectAccount('${escA(tk.slug)}', this.value)">${accts.map(a => `<option value="${escA(a)}" ${a === tk.selected_account ? 'selected' : ''}>${esc(labelsMap[a] ? `${labelsMap[a]} (${a})` : a)}</option>`).join('')}</select></div>`
+        : (tk.connected && tk.selected_account ? `<div class="mono" style="font-size:11px;color:var(--ink3);margin-top:4px">Connection ID: ${esc(tk.selected_account)}</div>` : '');
+      const chipText = tk.connected ? (acctLabel ? `Connected · ${esc(acctLabel)}` : 'Connected') : esc(tk.status || 'Not Connected');
       const errNote = tk.error ? `<div style="font-size:11.5px;color:var(--red);margin-top:4px">${esc(tk.error)}</div>` : '';
       return `<div class="card card-p" style="display:flex;flex-direction:column;gap:10px">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
           <b style="font-size:14.5px">${tk.icon} ${esc(tk.name)}</b>
-          <span class="chip ${tk.connected ? 'chip-green' : 'chip-gray'}">${tk.connected ? 'Connected' : esc(tk.status || 'Not Connected')}</span>
+          <span class="chip ${tk.connected ? 'chip-green' : 'chip-gray'}">${chipText}</span>
         </div>
         <div style="font-size:12.5px;color:var(--ink2);line-height:1.5;flex:1">${statsLine}${timingNote}${acctChooser}${errNote}</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--border)">
@@ -1108,7 +1111,9 @@
         </div>
       </div>`;
     }).join('');
-    html += `<div class="grid2" style="margin-bottom:18px">${cards}</div>`;
+    const waitHtml = window._composioWaitingBanner ? `<div id="composioWaitBar" class="priv-note" style="background:#eef4ff;border-color:#93c5fd;color:#1e3a8a;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:10px"><span>⏳ <b>Waiting for ${esc(window._composioWaitingBanner.toUpperCase())} login</b> in the new tab — this tab will automatically update &amp; resume when you finish or cancel.</span><button class="btn btn-ghost btn-sm" onclick="window._cancelComposioWait()">Cancel</button></div>` : '';
+    window._lastComposioStatus = st;
+    html += waitHtml + `<div class="grid2" style="margin-bottom:18px">${cards}</div>`;
 
     const igPosts = postsRes.posts || [];
     if (igPosts.length && typeof renderIgPost === 'function') {
@@ -1123,29 +1128,123 @@
     try {
       await _authFetch('/api/composio/setup', { method: 'POST', body: JSON.stringify({ api_key: val }) });
       toast('Composio enabled ✓ Now connect Instagram or YouTube below!');
-      loadInstagram();
+      loadInstagram(true);
     } catch (e) { toast('Composio key error: ' + e.message); }
   };
 
+  let _oauthWatchCleanup = null;
+  window._cancelComposioWait = function () {
+    window._composioWaitingBanner = '';
+    if (typeof _oauthWatchCleanup === 'function') _oauthWatchCleanup();
+    _oauthWatchCleanup = null;
+    loadInstagram(true);
+  };
+
   window._composioConnect = async function (tk) {
-    toast(`Preparing ${tk.toUpperCase()} OAuth link via Composio…`);
+    toast(`Opening ${tk.toUpperCase()} login in a new tab…`);
+    if (typeof _oauthWatchCleanup === 'function') _oauthWatchCleanup();
+    const prevMap = {};
+    ((window._lastComposioStatus && window._lastComposioStatus.toolkits) || []).forEach(t => { prevMap[t.slug] = t; });
+    const prevTk = prevMap[tk] || {};
+    const prevCount = Array.isArray(prevTk.accounts) ? prevTk.accounts.length : (prevTk.connected ? 1 : 0);
+    const prevWasConn = !!prevTk.connected;
+
     try {
       const r = await _authFetch('/api/composio/connect', { method: 'POST', body: JSON.stringify({ toolkit: tk }) });
       if (r.redirect_url) {
-        const pop = window.open(r.redirect_url, '_blank', 'noopener');
+        const pop = window.open(r.redirect_url, '_blank');
         if (!pop) {
+          toast('Popup blocked — opening login here and returning automatically…');
           window.location.href = r.redirect_url;
           return;
         }
-        toast(`Finish ${tk.toUpperCase()} login in the new tab — BrandPilot auto-refreshes when you return!`);
-        const onBack = () => {
-          window.removeEventListener('focus', onBack);
-          setTimeout(() => loadInstagram(true), 600);
+        window._composioWaitingBanner = tk;
+        loadInstagram(false);
+        toast(`Complete ${tk.toUpperCase()} login in the new tab — you will return here automatically!`);
+
+        let settled = false;
+        let bc = null;
+        let pollTimer = null;
+        let maxTimer = null;
+        const cleanup = () => {
+          window._composioWaitingBanner = '';
+          window.removeEventListener('focus', onCheck);
+          document.removeEventListener('visibilitychange', onVis);
+          window.removeEventListener('storage', onStorage);
+          if (bc) { try { bc.close(); } catch (_) {} bc = null; }
+          if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+          if (maxTimer) { clearTimeout(maxTimer); maxTimer = null; }
+          _oauthWatchCleanup = null;
         };
-        window.addEventListener('focus', onBack);
+        const finishOAuth = async (okFlag, errMsg, labelText) => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          try { if (pop && !pop.closed) pop.close(); } catch (_) {}
+          try { window.focus(); } catch (_) {}
+          if (okFlag) {
+            toast(`${tk.toUpperCase()} connected${labelText ? ' as ' + labelText : ''} ✅`);
+            await loadInstagram(true);
+            if ((tk === 'instagram' || tk === 'youtube') && window._composioSync) {
+              window._composioSync(tk);
+            }
+          } else {
+            toast(`${tk.toUpperCase()} connection failed: ${errMsg || 'cancelled'}`);
+            await loadInstagram(true);
+          }
+        };
+
+        const checkLiveStatus = async () => {
+          if (settled) return;
+          try {
+            const stNow = await _authFetch('/api/composio/status?refresh=1');
+            const cur = (stNow.toolkits || []).find(x => x.slug === tk);
+            if (!cur) return;
+            const curCount = Array.isArray(cur.accounts) ? cur.accounts.length : (cur.connected ? 1 : 0);
+            if ((!prevWasConn && cur.connected) || (prevWasConn && curCount > prevCount) || (cur.selected_account && cur.selected_account !== prevTk.selected_account)) {
+              const lbl = cur.account_label || (cur.username ? '@' + cur.username : cur.channel_title || cur.selected_account || '');
+              finishOAuth(true, '', lbl);
+            }
+          } catch (_) {}
+        };
+
+        const onCheck = () => { setTimeout(checkLiveStatus, 450); };
+        const onVis = () => { if (!document.hidden) setTimeout(checkLiveStatus, 450); };
+        const onStorage = (ev) => {
+          if (ev.key !== 'brandpilot_oauth_evt' || !ev.newValue) return;
+          try {
+            const d = JSON.parse(ev.newValue);
+            if (d && d.type === 'composio_oauth') {
+              if (d.ok) setTimeout(() => finishOAuth(true, '', ''), 250);
+              else finishOAuth(false, d.error || 'OAuth cancelled');
+            }
+          } catch (_) {}
+        };
+        try {
+          bc = new BroadcastChannel('brandpilot_oauth');
+          bc.onmessage = (msg) => {
+            const d = msg && msg.data;
+            if (d && d.type === 'composio_oauth') {
+              if (d.ok) setTimeout(() => finishOAuth(true, '', ''), 250);
+              else finishOAuth(false, d.error || 'OAuth cancelled');
+            }
+          };
+        } catch (_) {}
+        window.addEventListener('focus', onCheck);
+        document.addEventListener('visibilitychange', onVis);
+        window.addEventListener('storage', onStorage);
+        pollTimer = setInterval(checkLiveStatus, 2500);
+        maxTimer = setTimeout(() => {
+          if (!settled) {
+            settled = true;
+            cleanup();
+            loadInstagram(true);
+          }
+        }, 120000);
+        _oauthWatchCleanup = cleanup;
       } else if (r.already_connected) {
         toast(`${tk.toUpperCase()} already connected ✅`);
-        loadInstagram();
+        loadInstagram(true);
       } else {
         throw new Error('No OAuth redirect URL returned');
       }
