@@ -582,6 +582,7 @@ def _extract_brief_from_payload(data: Dict[str, Any]) -> Dict[str, Any]:
         "voice_id",
         "voice_gender",
         "theme",
+        "visual_mode",
         "caption_style",
         "captions_enabled",
         "transition_mode",

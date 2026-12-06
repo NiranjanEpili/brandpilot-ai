@@ -66,6 +66,7 @@ VALID_CARD_TYPES = (
     "graph_draw",
     "depth_text",
     "around_words",
+    "character_host",
     "none",
 )
 VALID_TEXT_ANIMS = (
@@ -172,6 +173,10 @@ _CARD_TYPE_ALIASES = {
     "trend": "graph_draw",
     "depth": "depth_text",
     "around": "around_words",
+    "character": "character_host",
+    "avatar": "character_host",
+    "animated_character": "character_host",
+    "mascot": "character_host",
     "": "none",
 }
 
@@ -946,6 +951,8 @@ def _normalize_brief(brief: Any) -> Dict[str, Any]:
     voice_id = str(raw_voice_id).strip() if isinstance(raw_voice_id, str) and raw_voice_id.strip() else None
     raw_skill_id = str(src.get("skill_id") or "").strip().lower().replace("-", "_").replace(" ", "_")
     skill_id = raw_skill_id if raw_skill_id in _PRO_EDIT_SKILLS_BY_ID else None
+    raw_vis_mode = str(src.get("visual_mode") or "auto").strip().lower().replace("-", "_")
+    visual_mode = raw_vis_mode if raw_vis_mode in ("auto", "broll", "ai_video", "animated_character") else "auto"
     out_brief: Dict[str, Any] = {
         "topic": topic or "AI Video Studio Workflow",
         "goal": normalize_goal(src.get("goal")),
@@ -957,6 +964,7 @@ def _normalize_brief(brief: Any) -> Dict[str, Any]:
         "voice_gender": normalize_voice_gender(src.get("voice_gender")),
         "theme": normalize_theme(src.get("theme")),
         "target_duration": target_duration,
+        "visual_mode": visual_mode,
     }
     if skill_id:
         out_brief["skill_id"] = skill_id
@@ -1135,6 +1143,11 @@ def _normalize_card_data(card_type: str, card_data: Any, on_screen_text: str) ->
         if not isinstance(words, list) or not words:
             words = [w for w in (on_screen_text or "Hook Script Edit").split() if w][:4]
         data["words"] = [str(w).strip() for w in words if str(w).strip()][:5]
+    elif card_type == "character_host":
+        data.setdefault("mood", "excited")
+        data.setdefault("line", on_screen_text or "Let's break this down!")
+        data.setdefault("badge", "LIVE HOST")
+        data.setdefault("highlight", "")
     return data
 
 
@@ -1275,6 +1288,10 @@ def _normalize_scene(
         normalized["search_query"] = s["search_query"].strip()[:160]
     if isinstance(s.get("ai_prompt"), str) and s["ai_prompt"].strip():
         normalized["ai_prompt"] = s["ai_prompt"].strip()[:320]
+    if isinstance(s.get("reference_entity"), str) and s["reference_entity"].strip():
+        normalized["reference_entity"] = s["reference_entity"].strip()[:100]
+    if isinstance(s.get("reference_image"), str) and s["reference_image"].strip():
+        normalized["reference_image"] = s["reference_image"].strip()[:512]
     if s.get("audio_from_raw"):
         normalized["audio_from_raw"] = True
         normalized["raw_audio_start"] = max(0.0, round(_coerce_float(s.get("raw_audio_start"), 0.0), 3))
@@ -1437,6 +1454,8 @@ def validate_timeline(timeline: dict) -> dict:
         "render_options": render_options,
         "qa_report": qa_report,
     }
+    if isinstance(out.get("research"), dict):
+        result["research"] = copy.deepcopy(out["research"])
     if raw_brolls:
         result["broll_clips"] = copy.deepcopy(raw_brolls)
     if raw_suggestions:

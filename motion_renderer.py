@@ -1716,6 +1716,33 @@ _STUDIO_STAGE_V2_HTML = r"""<!DOCTYPE html>
   .ceos-around-word.accent {
     font-size: 72px; color: var(--accent-ink); background: var(--accent); border-color: #111317;
   }
+  .ceos-char-wrap {
+    width: 820px; display: flex; flex-direction: column; align-items: center; gap: 18px;
+  }
+  .ceos-char-bubble {
+    background: rgba(15, 19, 26, 0.90);
+    border: 2.5px solid var(--accent);
+    border-radius: 26px; padding: 20px 30px; max-width: 780px;
+    text-align: center; box-shadow: 0 20px 54px rgba(0, 0, 0, 0.58), 0 0 28px var(--glow);
+  }
+  .ceos-char-badge {
+    display: inline-block; font-family: var(--mono); font-size: 20px; font-weight: 800;
+    letter-spacing: 0.08em; text-transform: uppercase;
+    padding: 5px 14px; border-radius: 999px;
+    background: var(--accent); color: var(--accent-ink); margin-bottom: 10px;
+  }
+  .ceos-char-line {
+    font-size: 38px; font-weight: 900; line-height: 1.18; color: #FFFFFF;
+  }
+  .ceos-char-hi {
+    color: var(--accent);
+  }
+  .ceos-char-stage {
+    width: 300px; height: 300px; display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 45%, rgba(197,248,73,0.16), rgba(13,16,22,0.82) 72%);
+    border: 2px solid rgba(255,255,255,0.14); border-radius: 999px;
+    box-shadow: 0 22px 54px rgba(0,0,0,0.55);
+  }
 
   /* Beat-Reactive Shimmer Polish (howseen_motion & winhao_music_mv) */
   .skill-howseen_motion .title-card,
@@ -2192,6 +2219,49 @@ window.renderAtTime = function(t, dur, scene) {
       cardHtml = `<div class="ceos-around-wrap">${words.slice(0, shown).map((w, idx) =>
         `<div class="ceos-around-word ${idx === words.length - 1 ? 'accent' : ''}">${esc(w)}</div>`
       ).join('')}</div>`;
+    } else if (card.type === 'character_host') {
+      const bobY = Math.round(Math.sin(t * 3.1) * 7);
+      const waveDeg = Math.round(Math.sin(t * 5.2) * 14);
+      const blink = (t % 3.2) > 3.04;
+      const mouthH = Math.round(4 + Math.abs(Math.sin(t * 14.5)) * 13);
+      const eyeRy = blink ? 1.5 : 8;
+      const mood = String(card.mood || 'excited');
+      const hiText = String(card.highlight || '');
+      const lineText = String(card.line || '');
+      const escapedLine = esc(lineText);
+      const highlightedHtml = hiText && lineText.toLowerCase().includes(hiText.toLowerCase())
+        ? escapedLine.replace(new RegExp(esc(hiText).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), (m) => `<span class="ceos-char-hi">${m}</span>`)
+        : escapedLine;
+      const browTilt = mood === 'curious' ? -5 : (mood === 'serious' ? 5 : 0);
+      keyParts.push(`ch:${bobY}:${mouthH}:${blink ? 1 : 0}:${waveDeg}`);
+      cardHtml = `<div class="ceos-char-wrap">
+        <div class="ceos-char-bubble">
+          <div class="ceos-char-badge">${esc(card.badge || 'AI HOST · LIVE 2026')}</div>
+          <div class="ceos-char-line">${highlightedHtml}</div>
+        </div>
+        <div class="ceos-char-stage" style="transform:translateY(${bobY}px)">
+          <svg width="240" height="240" viewBox="0 0 240 240" fill="none">
+            <ellipse cx="120" cy="212" rx="64" ry="12" fill="rgba(0,0,0,0.45)"/>
+            <path d="M58 206 C62 156 178 156 182 206 Z" fill="var(--accent)"/>
+            <path d="M96 156 L120 176 L144 156" fill="#0D1016"/>
+            <g transform="rotate(${waveDeg} 182 172)">
+              <rect x="172" y="128" width="22" height="52" rx="11" fill="#F4C7A1"/>
+              <circle cx="183" cy="124" r="13" fill="#F4C7A1"/>
+            </g>
+            <rect x="108" y="138" width="24" height="24" rx="10" fill="#E8B48A"/>
+            <circle cx="120" cy="96" r="50" fill="#F4C7A1"/>
+            <path d="M70 88 C72 48 168 44 170 88 C158 64 134 58 120 62 C98 58 80 68 70 88 Z" fill="#171923"/>
+            <rect x="78" y="84" width="32" height="24" rx="7" stroke="#111317" stroke-width="4" fill="rgba(255,255,255,0.18)"/>
+            <rect x="130" y="84" width="32" height="24" rx="7" stroke="#111317" stroke-width="4" fill="rgba(255,255,255,0.18)"/>
+            <line x1="110" y1="95" x2="130" y2="95" stroke="#111317" stroke-width="4"/>
+            <line x1="82" y1="${78 + browTilt}" x2="106" y2="78" stroke="#171923" stroke-width="4" stroke-linecap="round"/>
+            <line x1="134" y1="78" x2="158" y2="${78 - browTilt}" stroke="#171923" stroke-width="4" stroke-linecap="round"/>
+            <ellipse cx="94" cy="96" rx="6" ry="${eyeRy}" fill="#111317"/>
+            <ellipse cx="146" cy="96" rx="6" ry="${eyeRy}" fill="#111317"/>
+            <rect x="107" y="${120 - Math.round(mouthH / 2)}" width="26" height="${mouthH}" rx="${Math.max(3, Math.round(mouthH / 2))}" fill="#171923"/>
+          </svg>
+        </div>
+      </div>`;
     } else if (card.type === 'title_card') {
       const ulW = Math.round(easeOutCubic((t - 0.14) / 0.40) * 100);
       keyParts.push(`tc:${cTy}:${ulW}`);
@@ -2994,6 +3064,15 @@ def _build_card_spec(scene: Dict[str, Any], bg_theme: Optional[str]) -> Optional
         if not words:
             words = [w for w in (on_screen or "Hook Script Edit").split() if w][:4]
         return {"type": "around_words", "words": words}
+    if card_type == "character_host":
+        ref_ent = str(scene.get("reference_entity") or "").strip()
+        return {
+            "type": "character_host",
+            "mood": str(data.get("mood") or "excited"),
+            "line": str(data.get("line") or on_screen or str(scene.get("voiceover_text") or "")[:64] or "Live 2026 Breakdown"),
+            "badge": str(data.get("badge") or (f"HOST · {ref_ent}" if ref_ent else "AI HOST · LIVE")),
+            "highlight": str(data.get("highlight") or ref_ent or keyword or ""),
+        }
     return {
         "type": "title_card",
         "tag": str(data.get("tag") or data.get("kicker") or role),

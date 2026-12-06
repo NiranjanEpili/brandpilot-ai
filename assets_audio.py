@@ -1827,6 +1827,92 @@ def _fetch_yt_cc_broll(
     return None
 
 
+def _validate_decoded_image(img_path: str, min_side: int = 240) -> bool:
+    """Verify an image file decodes cleanly with OpenCV and meets minimum resolution."""
+    if not os.path.exists(img_path) or os.path.getsize(img_path) < 2048:
+        return False
+    try:
+        import cv2
+        img = cv2.imread(img_path)
+        if img is None or img.size == 0:
+            return False
+        h, w = img.shape[:2]
+        return min(h, w) >= min_side
+    except Exception:
+        return os.path.getsize(img_path) > 4096
+
+
+def _fetch_entity_reference_clip(
+    scene: Dict[str, Any],
+    brief: Dict[str, Any],
+    width: int,
+    height: int,
+    duration: float,
+    fps: int,
+    out_mp4: str,
+    scene_idx: int = 0,
+) -> Optional[Dict[str, Any]]:
+    """Fetch real script-matched entity photography from scene reference_image or live Wikimedia Commons."""
+    ref_urls: List[Tuple[str, str, str]] = []
+    direct_img = str(scene.get("reference_image") or "").strip()
+    entity_name = str(scene.get("reference_entity") or "").strip()
+    query = str(scene.get("search_query") or scene.get("voiceover_text") or brief.get("topic") or "").strip()
+    if direct_img.startswith("http"):
+        ref_urls.append((direct_img, entity_name or query[:48], "Wikimedia / Wikipedia Live Reference"))
+
+    if not ref_urls or entity_name:
+        try:
+            import live_research
+            search_term = entity_name or " ".join(query.split()[:4])
+            if search_term:
+                hits = live_research.search_wikimedia_images(search_term, limit=3)
+                for h in hits:
+                    u = str(h.get("url") or "").strip()
+                    if u.startswith("http") and u != direct_img:
+                        ref_urls.append((u, str(h.get("title") or search_term), str(h.get("source") or "Wikimedia Commons")))
+        except Exception:
+            pass
+
+    for img_url, title, src_label in ref_urls[:4]:
+        digest = hashlib.sha1(img_url.encode("utf-8")).hexdigest()[:12]
+        cached_img = os.path.join(STOCK_CACHE_DIR, f"ref_{digest}.jpg")
+        if not _validate_decoded_image(cached_img, min_side=240):
+            try:
+                req = urllib.request.Request(
+                    img_url,
+                    headers={"User-Agent": "BrandPilotAI/1.0 (https://brandpilot-ai-gamma.vercel.app)"},
+                )
+                with urllib.request.urlopen(req, timeout=12) as resp:
+                    ctype = str(resp.headers.get("Content-Type") or "").lower()
+                    if "svg" in ctype or "html" in ctype:
+                        continue
+                    raw = resp.read()
+                if len(raw) < 4096:
+                    continue
+                with open(cached_img, "wb") as f:
+                    f.write(raw)
+            except Exception:
+                continue
+        if not _validate_decoded_image(cached_img, min_side=240):
+            try:
+                os.remove(cached_img)
+            except OSError:
+                pass
+            continue
+        if _animate_still_to_mp4(cached_img, out_mp4, duration, width, height, fps, crop_bottom_pct=0.0, scene_idx=scene_idx):
+            return {
+                "path": out_mp4,
+                "license_meta": {
+                    "source": "script_entity_reference",
+                    "url": img_url,
+                    "entity": entity_name or title,
+                    "license": f"Live script reference ({src_label})",
+                    "recorded_at": _utc_now_iso(),
+                },
+            }
+    return None
+
+
 def _fetch_freellm_photoreal_clip(
     scene: Dict[str, Any],
     brief: Dict[str, Any],
@@ -1839,48 +1925,94 @@ def _fetch_freellm_photoreal_clip(
     tmp_dir: str,
     scene_idx: int = 0,
 ) -> Optional[Dict[str, Any]]:
-    """Generate photorealistic bespoke scene visual via FreeLLMAPI /images/generations + Ken Burns MP4."""
+    """Generate bespoke scene visual via FreeLLMAPI (if configured) or Pollinations Flux + Ken Burns MP4."""
     base_url = str(cfg.get("LLM_BASE_URL") or "").strip().rstrip("/")
     api_key = str(cfg.get("LLM_API_KEY") or "").strip()
-    if not base_url or not api_key:
-        return None
+    visual_mode = str(brief.get("visual_mode") or "auto").strip().lower()
     raw_prompt = str(scene.get("ai_prompt") or scene.get("search_query") or brief.get("topic") or "modern creator desk").strip()
-    full_prompt = (
-        f"Photorealistic 35mm candid photograph, {raw_prompt[:180]}, "
-        "cinematic real lighting, shallow depth of field, sharp focus, zero text, zero logos"
-    )
-    digest = hashlib.sha1(full_prompt.encode("utf-8")).hexdigest()[:12]
-    cached_img = os.path.join(STOCK_CACHE_DIR, f"flm_{digest}.jpg")
-    if not (os.path.exists(cached_img) and os.path.getsize(cached_img) > 4096):
+    entity_hint = str(scene.get("reference_entity") or "").strip()
+    if entity_hint and entity_hint.lower() not in raw_prompt.lower():
+        raw_prompt = f"{entity_hint}, {raw_prompt}"
+
+    if visual_mode == "animated_character":
+        full_prompt = (
+            f"Stylized 3D Pixar-grade animated creator character presenting {raw_prompt[:170]}, "
+            "expressive lighting, crisp studio background, modern 2026 tech aesthetic, zero text, zero watermark"
+        )
+    else:
+        full_prompt = (
+            f"Photorealistic 35mm candid photograph, {raw_prompt[:180]}, "
+            "modern 2026 lighting, shallow depth of field, sharp focus, zero text, zero watermark"
+        )
+
+    digest = hashlib.sha1(f"{visual_mode}:{width}x{height}:{full_prompt}".encode("utf-8")).hexdigest()[:12]
+    cached_img = os.path.join(STOCK_CACHE_DIR, f"ai_{digest}.jpg")
+    used_source = "pollinations_flux"
+    used_url = "https://image.pollinations.ai"
+
+    # 1) Optional local FreeLLMAPI proxy if reachable
+    if not _validate_decoded_image(cached_img) and base_url and api_key and "localhost" not in base_url and "127.0.0.1" not in base_url:
+        req = urllib.request.Request(
+            f"{base_url}/images/generations",
+            data=json.dumps({"prompt": full_prompt, "n": 1}).encode("utf-8"),
+            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            b64 = (data.get("data") or [{}])[0].get("b64_json")
+            if b64:
+                with open(cached_img, "wb") as f:
+                    f.write(base64.b64decode(b64))
+                used_source = "freellm_photoreal"
+                used_url = "local://freellm/images/generations"
+        except Exception:
+            pass
+
+    # 2) Keyless Pollinations Flux fallback (fast, 2026-grounded AI visuals)
+    if not _validate_decoded_image(cached_img):
+        gen_w = 768 if height >= width else 1344
+        gen_h = 1344 if height >= width else 768
+        seed = 101 + int(scene_idx) * 37 + (int(digest[:4], 16) % 500)
+        q_prompt = urllib.parse.quote(full_prompt[:240], safe="")
+        pol_url = f"https://image.pollinations.ai/prompt/{q_prompt}?width={gen_w}&height={gen_h}&nologo=true&seed={seed}"
+        used_url = pol_url
         for attempt in range(2):
-            req = urllib.request.Request(
-                f"{base_url}/images/generations",
-                data=json.dumps({"prompt": full_prompt, "n": 1}).encode("utf-8"),
-                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-                method="POST",
-            )
             try:
+                req = urllib.request.Request(
+                    pol_url,
+                    headers={"User-Agent": "BrandPilotAI/1.0"},
+                )
                 with urllib.request.urlopen(req, timeout=22) as resp:
-                    data = json.loads(resp.read().decode("utf-8"))
-                b64 = (data.get("data") or [{}])[0].get("b64_json")
-                if b64:
+                    ctype = str(resp.headers.get("Content-Type") or "").lower()
+                    raw = resp.read()
+                if ("image" in ctype or raw[:2] == b"\xff\xd8" or raw[:4] == b"\x89PNG") and len(raw) > 4096:
                     with open(cached_img, "wb") as f:
-                        f.write(base64.b64decode(b64))
-                    break
+                        f.write(raw)
+                    if _validate_decoded_image(cached_img):
+                        break
             except Exception:
                 if attempt == 0:
-                    time.sleep(2.6)
+                    time.sleep(1.5)
                 continue
-        if not (os.path.exists(cached_img) and os.path.getsize(cached_img) > 4096):
-            return None
 
-    if _animate_still_to_mp4(cached_img, out_mp4, duration, width, height, fps, crop_bottom_pct=0.09, scene_idx=scene_idx):
+    if not _validate_decoded_image(cached_img):
+        try:
+            if os.path.exists(cached_img):
+                os.remove(cached_img)
+        except OSError:
+            pass
+        return None
+
+    crop_bottom = 0.04 if used_source == "pollinations_flux" else 0.09
+    if _animate_still_to_mp4(cached_img, out_mp4, duration, width, height, fps, crop_bottom_pct=crop_bottom, scene_idx=scene_idx):
         return {
             "path": out_mp4,
             "license_meta": {
-                "source": "freellm_photoreal",
-                "url": "local://freellm/images/generations",
-                "license": "AI-generated photorealistic frame (local proxy)",
+                "source": used_source,
+                "url": used_url,
+                "license": "AI-generated visual frame (Pollinations Flux / Ken Burns)" if used_source == "pollinations_flux" else "AI-generated photorealistic frame",
                 "recorded_at": _utc_now_iso(),
             },
         }
@@ -2422,6 +2554,12 @@ def resolve_scene_assets(
     def _resolve_real_visual(sc: Dict[str, Any], s_idx: int, s_dur: float, out_path: str, prefer_ai: bool = True) -> Optional[Dict[str, Any]]:
         query = _build_stock_query(sc, brief)
         topic_str = str(brief.get("topic") or "").strip()
+        visual_mode = str(brief.get("visual_mode") or "auto").strip().lower()
+        has_entity_ref = bool(str(sc.get("reference_image") or "").strip().startswith("http") or str(sc.get("reference_entity") or "").strip())
+        if visual_mode in ("ai_video", "animated_character"):
+            prefer_ai = True
+        elif visual_mode == "broll":
+            prefer_ai = False
         res_vis = None
         # Optional open-source GPU servers (aileak.zip/free: Wan / Open-Sora / ComfyUI) if user configured URLs
         try:
@@ -2438,7 +2576,23 @@ def resolve_scene_assets(
                         return {"path": out_path, "license_meta": {"source": "comfyui", "url": "local://comfyui", "license": "Local ComfyUI workflow", "recorded_at": _utc_now_iso()}}
         except Exception:
             pass
-        if pexels_key:
+        if prefer_ai:
+            res_vis = _fetch_freellm_photoreal_clip(
+                scene=sc, brief=brief, width=width, height=height, duration=s_dur,
+                fps=fps, cfg=cfg, out_mp4=out_path, tmp_dir=tmp_dir, scene_idx=s_idx,
+            )
+            if not res_vis and has_entity_ref:
+                res_vis = _fetch_entity_reference_clip(
+                    scene=sc, brief=brief, width=width, height=height, duration=s_dur,
+                    fps=fps, out_mp4=out_path, scene_idx=s_idx,
+                )
+        else:
+            if has_entity_ref:
+                res_vis = _fetch_entity_reference_clip(
+                    scene=sc, brief=brief, width=width, height=height, duration=s_dur,
+                    fps=fps, out_mp4=out_path, scene_idx=s_idx,
+                )
+        if not res_vis and pexels_key:
             res_vis = _fetch_pexels_video(
                 query=query, width=width, height=height, duration=s_dur, fps=fps,
                 api_key=pexels_key, out_mp4=out_path, tmp_dir=tmp_dir,
@@ -2448,24 +2602,22 @@ def resolve_scene_assets(
                 query=query, width=width, height=height, duration=s_dur, fps=fps,
                 api_key=pixabay_key, out_mp4=out_path, tmp_dir=tmp_dir,
             )
-        tried_ai = False
-        if not res_vis and (prefer_ai or s_idx == 0 or bool(sc.get("audio_from_raw"))):
-            tried_ai = True
-            res_vis = _fetch_freellm_photoreal_clip(
-                scene=sc, brief=brief, width=width, height=height, duration=s_dur,
-                fps=fps, cfg=cfg, out_mp4=out_path, tmp_dir=tmp_dir, scene_idx=s_idx,
-            )
         if not res_vis:
             res_vis = _fetch_yt_cc_broll(
                 query=query, width=width, height=height, duration=s_dur, fps=fps,
                 out_mp4=out_path, tmp_dir=tmp_dir, used_ids=used_yt_ids, topic=topic_str,
+            )
+        if not res_vis and not has_entity_ref:
+            res_vis = _fetch_entity_reference_clip(
+                scene=sc, brief=brief, width=width, height=height, duration=s_dur,
+                fps=fps, out_mp4=out_path, scene_idx=s_idx,
             )
         if not res_vis:
             res_vis = _fetch_openverse_photo_clip(
                 query=query, width=width, height=height, duration=s_dur, fps=fps,
                 out_mp4=out_path, tmp_dir=tmp_dir, scene_idx=s_idx, used_ov_ids=used_ov_ids, topic=topic_str,
             )
-        if not res_vis and not tried_ai:
+        if not res_vis and not prefer_ai:
             res_vis = _fetch_freellm_photoreal_clip(
                 scene=sc, brief=brief, width=width, height=height, duration=s_dur,
                 fps=fps, cfg=cfg, out_mp4=out_path, tmp_dir=tmp_dir, scene_idx=s_idx,

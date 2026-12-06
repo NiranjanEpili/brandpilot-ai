@@ -1549,10 +1549,12 @@ def _llm_brief_scenes(
     caption_style: str = "two-tier-lime",
     transition_mode: str = "dynamic",
     skill: Optional[Dict[str, Any]] = None,
+    research: Optional[Dict[str, Any]] = None,
 ) -> Optional[List[Dict[str, Any]]]:
-    """Use FreeLLMAPI to generate bespoke multi-scene brief-only storyboard."""
+    """Use LLM router + live 2026 web/entity research to generate bespoke multi-scene storyboard."""
     lang = brief["language"]
     script_rule = _LANGUAGE_SCRIPT_RULES.get(lang, f"Natural {lang}")
+    visual_mode = str(brief.get("visual_mode") or "auto").strip().lower()
     skeleton_desc = [
         {"id": i + 1, "beat_role": r, "asset_type": a, "card_type": c, "duration": d, "target_words": max(4, int(round(d * 2.5)))}
         for i, (r, a, c, d) in enumerate(plan)
@@ -1562,18 +1564,27 @@ def _llm_brief_scenes(
         if skill
         else ""
     )
+    research_ctx = str((research or {}).get("prompt_context") or "").strip()
+    research_block = f"\nLIVE 2026 RESEARCH & SCRIPT ENTITY REFERENCES (incorporate latest verified facts/entities naturally):\n{research_ctx}\n" if research_ctx else ""
+    visual_dir = {
+        "ai_video": "Prefer asset_type='ai_clip' with rich bespoke 3D/cinematic ai_prompt per scene matching the exact script words.",
+        "animated_character": "Mix asset_type='motion_card' (card_type='character_host' for expressive animated mascot commentary) with asset_type='ai_clip' (3D Pixar-style animated character scene ai_prompt).",
+        "broll": "Prefer asset_type='stock_video' with hyper-specific real-world English search_query & entity names matching every spoken line.",
+    }.get(visual_mode, "Balance real entity/stock B-roll (stock_video), AI visuals (ai_clip), and Creator Editing OS motion cards (checklist, stat_counter, comment_pop, notification_drop, type_box, graph_draw, character_host).")
+
     sys_prompt = "You are an expert short-form video director. Output ONLY strictly valid JSON matching the requested schema."
     user_prompt = f"""Create a {brief['target_duration']}s video script and storyboard.
 Brief:
-- Topic: {brief['topic']}
+- Topic / Script Input: {brief['topic']}
 - Goal: {brief['goal']}
 - Audience: {brief['audience']}
 - Vibe: {brief['vibe']}
 - Theme: {brief.get('theme', 'creator-lime')}
 - Platform: {brief['platform']}
 - Language: {lang}
-{skill_block}- SCRIPT RULE: Write every voiceover_text in {script_rule}.
-
+- Visual Mode: {visual_mode} ({visual_dir})
+{skill_block}- SCRIPT RULE: Write every voiceover_text in {script_rule}. If Topic Input already reads like a full script, preserve its core points & structure cleanly while elevating retention and referencing the live context below.
+{research_block}
 Beat Slots ({len(skeleton_desc)} scenes — follow durations & asset/card slots closely):
 {json.dumps(skeleton_desc, indent=2)}
 
@@ -1583,9 +1594,10 @@ Rules:
 3. Creator Editing OS screen discipline: keep on_screen_text 2-5 spoken words MAX (numbers as digits, e.g. "3x", "42,000"; NEVER invent numbers not in voiceover_text), and keyword_highlight 1-2 impact words.
 4. Ration standout effects ("effect": "none" | "flash" | "filmburn" | "tear" | "circle" | "cards" | "ring" | "highlight" | "burst"): use at most 2-3 effects across the entire video, spaced >=5s apart (flash on hook/payoff, filmburn/tear on section turns, circle on a key number, ring when listing multiple examples, highlight on real product callout, burst for rapid photo memories). Never put effects on consecutive scenes.
 5. Keep ui_callout clean & editorial ONLY when useful (e.g. "" on normal cuts, or a short chapter tag like "THE SHIFT" — NEVER debug labels like "3s hook", "-14 LUFS", "Live workflow").
-6. On EVERY scene (including motion_card scenes!), include:
-   - "search_query": 3-4 concrete visual ENGLISH keywords for finding real stock B-roll footage (e.g. "stressed video editor laptop midnight", "coffee mug dark office desk", "modern neon creator studio"). NEVER use non-English words in search_query!
-   - "ai_prompt": 1 vivid photorealistic 35mm photography scene description in English (human subject, lighting, real environment, shallow depth of field — zero text/logos in image).
+6. CRITICAL — Script-Synced Visual References on EVERY scene:
+   - "reference_entity": the exact named brand, product, AI tool, person, or concept mentioned in THIS scene's spoken line (e.g. "ChatGPT", "Gemini", "iPhone 17", "" if none).
+   - "search_query": 3-4 concrete visual ENGLISH keywords directly depicting THIS scene's spoken line & reference_entity (e.g. "OpenAI ChatGPT dark laptop screen", "smartphone 4k camera lens macro", "happy Indian creator filming reel"). NEVER repeat the same generic query across scenes!
+   - "ai_prompt": 1 vivid bespoke scene description in English directly illustrating THIS scene's script line (photorealistic 35mm or 3D animated character scene if animated_character mode — zero text/logos in image).
 7. Populate card_data cleanly when card_type != "none" (never put two identical card_types back-to-back):
    - checklist: {{"title": str, "items": [3 short strings]}}
    - big_emoji: {{"emoji": "single emoji", "title": str, "subtitle": str}}
@@ -1595,6 +1607,11 @@ Rules:
    - progress_ring: {{"percent": 89, "label": str, "subtitle": str}}
    - split_compare: {{"title": str, "before_label": "BEFORE", "before_text": str, "after_label": "AFTER", "after_text": str}}
    - kinetic_quote: {{"quote": str, "author": str, "highlight": str}}
+   - comment_pop: {{"handle": "@creator", "comment": str}}
+   - notification_drop: {{"app": str, "title": str, "subtitle": str}}
+   - type_box: {{"tag": "PROMPT", "prompt": str}}
+   - graph_draw: {{"title": str, "metric": "+3x"}}
+   - character_host: {{"mood": "excited|thinking|pointing|celebrate", "line": str, "badge": str}}
 
 Return ONLY valid JSON:
 {{
@@ -1610,13 +1627,14 @@ Return ONLY valid JSON:
       "voiceover_text": "...",
       "on_screen_text": "...",
       "keyword_highlight": "...",
+      "reference_entity": "...",
       "motion": "punch-in",
       "transition": "cut",
       "effect": "flash",
       "sfx": "whoosh_soft",
       "ui_callout": "...",
-      "search_query": "cinematic visual keywords english",
-      "ai_prompt": "photorealistic 35mm shot description english"
+      "search_query": "specific visual keywords matching this line",
+      "ai_prompt": "vivid bespoke visual description matching this line"
     }}
   ]
 }}"""
@@ -1753,6 +1771,9 @@ Return ONLY valid JSON:
             sc_entry["search_query"] = search_q
         if ai_p:
             sc_entry["ai_prompt"] = ai_p
+        ref_ent = str(raw.get("reference_entity") or "").strip()[:100]
+        if ref_ent:
+            sc_entry["reference_entity"] = ref_ent
         out.append(sc_entry)
 
     # Ensure at least one motion_card scene exists when brief-only has >= 3 scenes
@@ -2530,6 +2551,38 @@ def generate_storyboard(
                 is_short=(norm_brief["platform"] != "youtube_16_9"),
                 skill=skill,
             )
+
+        # Fetch live 2026 web/news & entity visual references for the script/topic
+        live_ref_data: Dict[str, Any] = {}
+        try:
+            import live_research  # type: ignore
+            live_ref_data = live_research.fetch_latest_script_references(
+                norm_brief["topic"],
+                audience=norm_brief["audience"],
+            )
+            if live_ref_data:
+                timeline["research"] = live_ref_data
+        except Exception:
+            live_ref_data = {}
+
+        # Adapt plan slots to requested visual_mode (broll / ai_video / animated_character)
+        vis_mode = str(norm_brief.get("visual_mode") or "auto").strip().lower()
+        if vis_mode == "ai_video":
+            plan = [
+                (r, ("ai_clip" if a in ("stock_video", "ai_clip") else ("ai_clip" if i % 2 == 0 else a)), ("none" if (a in ("stock_video", "ai_clip") or i % 2 == 0) else c), d)
+                for i, (r, a, c, d) in enumerate(plan)
+            ]
+        elif vis_mode == "animated_character":
+            plan = [
+                (r, ("motion_card" if i % 2 == 0 else "ai_clip"), ("character_host" if i % 2 == 0 else "none"), d)
+                for i, (r, a, c, d) in enumerate(plan)
+            ]
+        elif vis_mode == "broll":
+            plan = [
+                (r, ("stock_video" if i in (0, len(plan) - 1) or i % 3 != 1 else a), ("none" if i in (0, len(plan) - 1) or i % 3 != 1 else c), d)
+                for i, (r, a, c, d) in enumerate(plan)
+            ]
+
         scenes = _llm_brief_scenes(
             norm_brief,
             plan,
@@ -2538,6 +2591,7 @@ def generate_storyboard(
             caption_style=caption_style,
             transition_mode=transition_mode,
             skill=skill,
+            research=live_ref_data,
         )
         if not scenes:
             scenes = _fallback_brief_scenes(
@@ -2548,6 +2602,27 @@ def generate_storyboard(
                 transition_mode=transition_mode,
                 skill=skill,
             )
+
+        # Attach matched live reference entity photos onto scenes based on each scene's script words
+        ref_imgs = (live_ref_data.get("reference_images") or []) if isinstance(live_ref_data, dict) else []
+        if ref_imgs:
+            used_ref_urls = set()
+            for sc in scenes:
+                if sc.get("reference_image"):
+                    continue
+                blob = f"{sc.get('reference_entity', '')} {sc.get('voiceover_text', '')} {sc.get('search_query', '')}".lower()
+                matched_img = None
+                for r_img in ref_imgs:
+                    u = str(r_img.get("url") or "").strip()
+                    ent = str(r_img.get("entity") or r_img.get("title") or "").strip().lower()
+                    if u and u not in used_ref_urls and ent and any(tok in blob for tok in ent.split() if len(tok) >= 3):
+                        matched_img = r_img
+                        break
+                if matched_img:
+                    sc["reference_image"] = matched_img["url"]
+                    if not sc.get("reference_entity") and matched_img.get("entity"):
+                        sc["reference_entity"] = str(matched_img["entity"])[:100]
+                    used_ref_urls.add(matched_img["url"])
         if mimic_active and isinstance(shot_bp, dict):
             bp_motions = shot_bp.get("motions") or []
             bp_trans = shot_bp.get("transitions") or []

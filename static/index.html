@@ -1024,15 +1024,26 @@
               </div>
             </div>
 
-            <div class="field">
-              <label for="briefTransitionModeSelect">Transition Mode</label>
-              <select id="briefTransitionModeSelect">
-                <option value="dynamic" selected>Auto Dynamic Mix</option>
-                <option value="wipe">Smooth Wipe / Slide</option>
-                <option value="circle">Circle / Radial Zoom</option>
-                <option value="fade">Clean Fade / Dissolve</option>
-                <option value="cut">Hard Cut</option>
-              </select>
+            <div class="form-grid-2">
+              <div class="field">
+                <label for="briefTransitionModeSelect">Transition Mode</label>
+                <select id="briefTransitionModeSelect">
+                  <option value="dynamic" selected>Auto Dynamic Mix</option>
+                  <option value="wipe">Smooth Wipe / Slide</option>
+                  <option value="circle">Circle / Radial Zoom</option>
+                  <option value="fade">Clean Fade / Dissolve</option>
+                  <option value="cut">Hard Cut</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="visualModeSelect">Visual Engine</label>
+                <select id="visualModeSelect">
+                  <option value="auto" selected>Auto Mix (Ref + AI + B-Roll)</option>
+                  <option value="broll">Live Script B-Roll &amp; Wiki</option>
+                  <option value="ai_video">AI Scene Visuals (Flux)</option>
+                  <option value="animated_character">Animated Character Host</option>
+                </select>
+              </div>
             </div>
 
             <div class="ref-toggles-grid" style="padding-top:4px;">
@@ -1139,6 +1150,8 @@
                 <button type="button" class="btn btn-sm btn-primary" style="width: auto;" id="approveRenderBtn">🎬 Approve &amp; Render MP4</button>
               </div>
             </div>
+
+            <div id="sbResearchStrip" style="display:none; padding:8px 12px; border-radius:10px; background:rgba(197,248,73,0.06); border:1px solid rgba(197,248,73,0.22); font-size:11.5px; color:#d4d8e2; line-height:1.45;"></div>
 
             <div class="mix-settings-bar">
               <div class="field">
@@ -1449,7 +1462,7 @@
     };
 
     const STAGE_ORDER = ["assets", "audio", "graphics", "export", "qa"];
-    const ALL_CARD_TYPES = ["none", "comment_pop", "notification_drop", "type_box", "graph_draw", "depth_text", "around_words", "paper_board", "diagram_flow", "wrapped_card", "collage_assemble", "checklist", "big_emoji", "stat_counter", "browser_mockup", "title_card", "progress_ring", "split_compare", "kinetic_quote"];
+    const ALL_CARD_TYPES = ["none", "character_host", "comment_pop", "notification_drop", "type_box", "graph_draw", "depth_text", "around_words", "paper_board", "diagram_flow", "wrapped_card", "collage_assemble", "checklist", "big_emoji", "stat_counter", "browser_mockup", "title_card", "progress_ring", "split_compare", "kinetic_quote"];
     const ALL_TRANSITIONS = ["cut", "flash", "filmburn", "tear", "fade", "dissolve", "wipeleft", "wiperight", "slideup", "slidedown", "smoothleft", "circleopen", "radial"];
     const ALL_EFFECTS = ["none", "flash", "filmburn", "tear", "circle", "cards", "ring", "highlight", "burst"];
     const ALL_TEXT_ANIMS = ["stack", "duo", "marker", "live-word", "kinetic", "ae-pop-bounce", "ae-typewriter-glow", "ae-slide-box", "word-karaoke", "two-tier-lime", "hormozi-pop", "slide-up", "behind-subject"];
@@ -1471,6 +1484,7 @@
     const themeSelect = document.getElementById("themeSelect");
     const briefCaptionStyleSelect = document.getElementById("briefCaptionStyleSelect");
     const briefTransitionModeSelect = document.getElementById("briefTransitionModeSelect");
+    const visualModeSelect = document.getElementById("visualModeSelect");
 
     const skillsGrid = document.getElementById("skillsGrid");
     const skillActiveDesc = document.getElementById("skillActiveDesc");
@@ -2274,6 +2288,7 @@
           skill_id: selectedSkillId,
           caption_style: briefCaptionStyleSelect.value,
           transition_mode: briefTransitionModeSelect.value,
+          visual_mode: visualModeSelect ? visualModeSelect.value : "auto",
           enhance_voice: enhanceVoiceToggle.checked,
           language_polish: languagePolishToggle.checked,
           trim_silences: trimSilencesToggle.checked,
@@ -2506,6 +2521,9 @@
       document.getElementById("musicVolumePct").textContent = `${volPct}%`;
 
       sbThemeSelectEl.value = brief.theme || themeSelect.value || "creator-lime";
+      if (visualModeSelect && brief.visual_mode && Array.from(visualModeSelect.options).some(o => o.value === brief.visual_mode)) {
+        visualModeSelect.value = brief.visual_mode;
+      }
       const capStyleVal = caps.style || briefCaptionStyleSelect.value || "ae-pop-bounce";
       captionStyleEl.value = capStyleVal;
       captikStyleSelect.value = capStyleVal;
@@ -2549,6 +2567,9 @@
       currentTimeline.brief = currentTimeline.brief || {};
       currentTimeline.brief.theme = sbThemeSelectEl.value;
       themeSelect.value = sbThemeSelectEl.value;
+      if (visualModeSelect) {
+        currentTimeline.brief.visual_mode = visualModeSelect.value;
+      }
 
       currentTimeline.captions = currentTimeline.captions || {};
       currentTimeline.captions.enabled = optCaptionsEl.checked;
@@ -2591,6 +2612,14 @@
       currentTimeline.captions.scale = Number(captikSizeSelect.value);
       updateLiveJson();
     });
+    if (visualModeSelect) {
+      visualModeSelect.addEventListener("change", () => {
+        if (!currentTimeline) return;
+        currentTimeline.brief = currentTimeline.brief || {};
+        currentTimeline.brief.visual_mode = visualModeSelect.value;
+        updateLiveJson();
+      });
+    }
 
     sbTransitionModeEl.addEventListener("change", async () => {
       if (!currentTimeline) return;
@@ -2790,6 +2819,18 @@
       hookEl.style.color = hookDur <= 3.0 ? "var(--lime)" : "var(--red)";
       document.getElementById("sbFormat").textContent = `${fmt.width}×${fmt.height}`;
       document.getElementById("sbMode").textContent = currentTimeline.raw_footage ? "Hybrid (Raw + Motion)" : "Brief-Only";
+      const resStrip = document.getElementById("sbResearchStrip");
+      const research = currentTimeline.research || {};
+      const rEntities = Array.isArray(research.entities) ? research.entities.slice(0, 6) : [];
+      const rHeadlines = Array.isArray(research.news_headlines) ? research.news_headlines.slice(0, 2) : [];
+      if (resStrip && (rEntities.length || rHeadlines.length)) {
+        const entHtml = rEntities.length ? `<b style="color:var(--lime);">Live 2026 Entities:</b> ${rEntities.map(e => escapeHtml(e)).join(" · ")}` : "";
+        const newsHtml = rHeadlines.length ? ` <span style="opacity:.85;">| <b>Latest Ref:</b> ${rHeadlines.map(h => escapeHtml(h.title || h)).join(" • ")}</span>` : "";
+        resStrip.innerHTML = `🔎 ${entHtml}${newsHtml}`;
+        resStrip.style.display = "block";
+      } else if (resStrip) {
+        resStrip.style.display = "none";
+      }
       updateLiveJson();
     }
 
