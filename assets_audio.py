@@ -15,6 +15,7 @@ import re
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.error
@@ -38,6 +39,7 @@ FFMPEG_BIN = (
     if os.path.exists("/opt/homebrew/bin/ffmpeg")
     else (shutil.which("ffmpeg") or "ffmpeg")
 )
+FFMPEG_THREADS = os.environ.get("FFMPEG_THREADS", "2" if sys.platform.startswith("linux") else "4")
 FFPROBE_BIN = (
     "/opt/homebrew/bin/ffprobe"
     if os.path.exists("/opt/homebrew/bin/ffprobe")
@@ -1272,6 +1274,10 @@ def _conform_stock_clip(
     cmd = [
         FFMPEG_BIN,
         "-y",
+        "-threads",
+        FFMPEG_THREADS,
+        "-filter_threads",
+        "1",
         "-stream_loop",
         "-1",
         "-i",
@@ -1288,6 +1294,8 @@ def _conform_stock_clip(
         "libx264",
         "-preset",
         "veryfast",
+        "-threads",
+        FFMPEG_THREADS,
         "-crf",
         "19",
         "-an",
@@ -1326,20 +1334,25 @@ def _animate_still_to_mp4(
     px, py = pan_dirs[scene_idx % len(pan_dirs)]
     x_expr = f"max(0,min(iw-iw/zoom,iw/2-(iw/zoom/2)+({px})*(iw-iw/zoom)*0.32*((on/{den})-0.5)))"
     y_expr = f"max(0,min(ih-ih/zoom,ih/2-(ih/zoom/2)+({py})*(ih-ih/zoom)*0.22*((on/{den})-0.5)))"
+    low_mem = sys.platform.startswith("linux") or bool(os.environ.get("LOW_MEM_FFMPEG"))
+    scale_factor = 1.35 if low_mem else 2.0
+    sw = max(width + 4, int(round(width * scale_factor)) & ~1)
+    sh = max(height + 4, int(round(height * scale_factor)) & ~1)
+    grain_part = "" if low_mem else ",noise=alls=2.5:allf=t"
     vf = (
         f"{crop_filter}"
-        f"scale={width * 2}:{height * 2}:force_original_aspect_ratio=increase:flags=lanczos,"
-        f"crop={width * 2}:{height * 2},"
+        f"scale={sw}:{sh}:force_original_aspect_ratio=increase:flags=lanczos,"
+        f"crop={sw}:{sh},"
         f"zoompan=z='{z_expr}':x='{x_expr}':y='{y_expr}':"
         f"d={frames}:s={width}x{height}:fps={fps},"
         f"unsharp=5:5:0.85:5:5:0.0,"
-        f"eq=contrast=1.06:saturation=1.08,noise=alls=2.5:allf=t,format=yuv420p"
+        f"eq=contrast=1.06:saturation=1.08{grain_part},format=yuv420p"
     )
     cmd = [
-        FFMPEG_BIN, "-y", "-i", img_path,
+        FFMPEG_BIN, "-y", "-threads", FFMPEG_THREADS, "-filter_threads", "1", "-i", img_path,
         "-vf", vf,
         "-t", f"{dur:.3f}",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p", "-an",
+        "-c:v", "libx264", "-preset", "veryfast", "-threads", FFMPEG_THREADS, "-crf", "19", "-pix_fmt", "yuv420p", "-an",
         out_mp4,
     ]
     try:

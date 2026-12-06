@@ -2,11 +2,13 @@ import os
 import re
 import json
 import subprocess
+import sys
 import urllib.request
 import urllib.error
 
 FFMPEG_BIN = "/opt/homebrew/bin/ffmpeg" if os.path.exists("/opt/homebrew/bin/ffmpeg") else "ffmpeg"
 FFPROBE_BIN = "/opt/homebrew/bin/ffprobe" if os.path.exists("/opt/homebrew/bin/ffprobe") else "ffprobe"
+FFMPEG_THREADS = os.environ.get("FFMPEG_THREADS", "2" if sys.platform.startswith("linux") else "4")
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ASSETS_DIR = os.path.join(BASE_DIR, "assets")
@@ -323,6 +325,7 @@ def render_cut(input_path, output_path, segments, width=1080, height=1920,
 
     cmd = [
         FFMPEG_BIN, "-y",
+        "-threads", FFMPEG_THREADS, "-filter_complex_threads", "1",
         "-i", input_path,
         *extra_inputs,
         "-filter_complex", filter_complex,
@@ -330,6 +333,7 @@ def render_cut(input_path, output_path, segments, width=1080, height=1920,
         "-map", final_a,
         "-c:v", "libx264",
         "-preset", "ultrafast",
+        "-threads", FFMPEG_THREADS,
         "-crf", "20",
         "-c:a", "aac",
         "-b:a", "192k",

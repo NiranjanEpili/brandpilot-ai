@@ -32,6 +32,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 FFMPEG_BIN = "/opt/homebrew/bin/ffmpeg" if os.path.exists("/opt/homebrew/bin/ffmpeg") else "ffmpeg"
 FFPROBE_BIN = "/opt/homebrew/bin/ffprobe" if os.path.exists("/opt/homebrew/bin/ffprobe") else "ffprobe"
+FFMPEG_THREADS = os.environ.get("FFMPEG_THREADS", "2" if sys.platform.startswith("linux") else "4")
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ASSETS_DIR = os.path.join(BASE_DIR, "assets")
@@ -2307,7 +2308,12 @@ class ChromeOverlayRenderer:
         self.profile_dir = tempfile.mkdtemp(prefix="chrome_cdp_", dir=self.work_dir)
         quoted_bin = self.chrome_bin.replace('"', '\\"')
         quoted_prof = self.profile_dir.replace('"', '\\"')
-        extra_flags = "--no-sandbox --disable-dev-shm-usage " if sys.platform.startswith("linux") else ""
+        extra_flags = (
+            "--no-sandbox --disable-dev-shm-usage --renderer-process-limit=1 "
+            "--disable-extensions --disable-background-networking --js-flags=--max-old-space-size=192 "
+            if sys.platform.startswith("linux")
+            else ""
+        )
         sh_cmd = (
             f'exec "{quoted_bin}" --headless=new --disable-gpu --hide-scrollbars {extra_flags}'
             f'--remote-debugging-pipe --no-first-run --no-default-browser-check '
@@ -2895,9 +2901,10 @@ def _render_motion_card_base(
     )
     cmd = [
         FFMPEG_BIN, "-y",
+        "-threads", FFMPEG_THREADS, "-filter_threads", "1",
         "-i", bg_png,
         "-vf", vf,
-        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "16", "-pix_fmt", "yuv420p", "-color_range", "tv",
+        "-c:v", "libx264", "-preset", "ultrafast", "-threads", FFMPEG_THREADS, "-crf", "16", "-pix_fmt", "yuv420p", "-color_range", "tv",
         out_mp4,
     ]
     subprocess.run(cmd, check=True, capture_output=True, text=True)
@@ -3066,11 +3073,12 @@ def _render_scene_streaming(
     err_log_path = os.path.join(scene_work_dir, f"ffmpeg_s{scene_idx}.log")
     cmd = [
         FFMPEG_BIN, "-y",
+        "-threads", FFMPEG_THREADS, "-filter_complex_threads", "1",
         *base_input_args,
         "-f", "image2pipe", "-vcodec", "png", "-framerate", str(OVERLAY_FPS), "-i", "-",
         "-filter_complex", filter_complex,
         "-map", "[vout]",
-        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "16", "-pix_fmt", "yuv420p", "-color_range", "tv",
+        "-c:v", "libx264", "-preset", "ultrafast", "-threads", FFMPEG_THREADS, "-crf", "16", "-pix_fmt", "yuv420p", "-color_range", "tv",
         "-t", f"{dur:.4f}",
         out_mp4,
     ]
@@ -3287,11 +3295,12 @@ def _join_scenes_and_export(
 
     cmd = [
         FFMPEG_BIN, "-y",
+        "-threads", FFMPEG_THREADS, "-filter_complex_threads", "1",
         *inputs,
         "-filter_complex", ";".join(filter_chains),
         "-map", final_v,
         "-map", f"{audio_idx}:a",
-        "-c:v", "libx264", "-crf", "20", "-preset", "fast", "-pix_fmt", "yuv420p", "-color_range", "tv",
+        "-c:v", "libx264", "-crf", "20", "-preset", "fast", "-threads", FFMPEG_THREADS, "-pix_fmt", "yuv420p", "-color_range", "tv",
         "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
         "-movflags", "+faststart",
         "-t", f"{total_dur:.4f}",

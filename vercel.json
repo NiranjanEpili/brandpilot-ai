@@ -1,0 +1,46 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "cleanUrls": true,
+  "rewrites": [
+    {
+      "source": "/",
+      "destination": "/static/brandpilot.html"
+    },
+    {
+      "source": "/studio",
+      "destination": "/static/index.html"
+    },
+    {
+      "source": "/studio/",
+      "destination": "/static/index.html"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "https://brandpilot-ai-production-3d375cdc.up.railway.app/api/:path*"
+    },
+    {
+      "source": "/exports/:path*",
+      "destination": "https://brandpilot-ai-production-3d375cdc.up.railway.app/exports/:path*"
+    },
+    {
+      "source": "/uploads/:path*",
+      "destination": "https://brandpilot-ai-production-3d375cdc.up.railway.app/uploads/:path*"
+    },
+    {
+      "source": "/kit",
+      "destination": "https://brandpilot-ai-production-3d375cdc.up.railway.app/kit"
+    },
+    {
+      "source": "/kit/:path*",
+      "destination": "https://brandpilot-ai-production-3d375cdc.up.railway.app/kit/:path*"
+    },
+    {
+      "source": "/scope",
+      "destination": "https://brandpilot-ai-production-3d375cdc.up.railway.app/scope"
+    },
+    {
+      "source": "/scope/:path*",
+      "destination": "https://brandpilot-ai-production-3d375cdc.up.railway.app/scope/:path*"
+    }
+  ]
+}

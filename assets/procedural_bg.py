@@ -9,7 +9,11 @@ from datetime import datetime, timezone
 import os
 import shutil
 import subprocess
-from typing import Dict, List, Optional
+import sys
+from typing import Dict, List, Optional, Tuple
+
+import cv2
+import numpy as np
 
 
 FFMPEG_BIN = (
@@ -17,6 +21,66 @@ FFMPEG_BIN = (
     if os.path.exists("/opt/homebrew/bin/ffmpeg")
     else (shutil.which("ffmpeg") or "ffmpeg")
 )
+FFMPEG_THREADS = os.environ.get("FFMPEG_THREADS", "2" if sys.platform.startswith("linux") else "4")
+
+
+def _parse_hex_rgb(hex_str: str) -> Tuple[int, int, int]:
+    """Convert '0xRRGGBB' or '#RRGGBB' to (R, G, B)."""
+    clean = str(hex_str or "0x0B0E11").strip().replace("#", "").replace("0x", "")
+    if len(clean) != 6:
+        return (11, 14, 17)
+    return (int(clean[0:2], 16), int(clean[2:4], 16), int(clean[4:6], 16))
+
+
+def _render_gradient_png(
+    out_png: str,
+    width: int,
+    height: int,
+    colors: List[str],
+    grad_type: str = "radial",
+    scene_index: int = 0,
+    vignette: bool = True,
+) -> None:
+    """Build a low-RAM smooth multi-stop gradient (+ optional vignette) PNG with NumPy + OpenCV."""
+    gw = max(120, min(540, width // 3))
+    gh = max(120, min(960, height // 3))
+    yy, xx = np.mgrid[0:gh, 0:gw].astype(np.float32)
+    nx = xx / max(gw - 1, 1)
+    ny = yy / max(gh - 1, 1)
+
+    if grad_type == "radial":
+        cx = 0.5 + 0.08 * ((scene_index % 3) - 1)
+        cy = 0.38 + 0.05 * ((scene_index % 2) - 0.5)
+        dist = np.sqrt(((nx - cx) * 1.15) ** 2 + ((ny - cy) * 0.95) ** 2)
+        t = np.clip(dist / 0.85, 0.0, 1.0)
+    else:
+        if scene_index % 2 == 0:
+            t = np.clip(0.62 * ny + 0.38 * nx, 0.0, 1.0)
+        else:
+            t = np.clip(0.62 * ny + 0.38 * (1.0 - nx), 0.0, 1.0)
+
+    rgb_stops = [_parse_hex_rgb(c) for c in (colors or ["0x0B0E11", "0x151D19"])]
+    if len(rgb_stops) == 1:
+        rgb_stops.append(rgb_stops[0])
+
+    n_seg = len(rgb_stops) - 1
+    scaled = t * n_seg
+    idx = np.clip(np.floor(scaled).astype(np.int32), 0, n_seg - 1)
+    frac = (scaled - idx)[..., None]
+
+    stops_arr = np.array(rgb_stops, dtype=np.float32)
+    c_start = stops_arr[idx]
+    c_end = stops_arr[idx + 1]
+    img_rgb = c_start * (1.0 - frac) + c_end * frac
+
+    if vignette:
+        vx = (nx - 0.5) * 2.0
+        vy = (ny - 0.5) * 2.0
+        v_mask = np.clip(1.0 - 0.28 * (vx ** 2 + vy ** 2), 0.52, 1.0)[..., None]
+        img_rgb *= v_mask
+
+    img_bgr = np.clip(img_rgb[:, :, ::-1], 0, 255).astype(np.uint8)
+    cv2.imwrite(out_png, img_bgr)
 
 PROCEDURAL_STYLES: List[Dict] = [
     {
@@ -225,19 +289,13 @@ def generate_procedural_background(
     os.makedirs(os.path.dirname(os.path.abspath(output_mp4)), exist_ok=True)
 
     colors = preset["colors"]
-    color_args = ":".join(f"c{i}={c}" for i, c in enumerate(colors))
-    grad_src = (
-        f"gradients=size={w}x{h}:rate={fps_val}:nb_colors={len(colors)}:"
-        f"{color_args}:type={preset['grad_type']}:speed={preset['speed']}:"
-        f"seed={101 + scene_index * 17}:duration={dur:.3f}"
-    )
-
     g_min = preset["grid_minor"]
     g_maj = preset["grid_major"]
     accent = preset["accent"]
     band = preset["band"]
 
     vf_parts = [
+        f"scale={w}:{h}:flags=bilinear",
         (
             f"drawgrid=width={g_min['size']}:height={g_min['size']}:"
             f"thickness={g_min['thickness']}:color={g_min['color']}:"
@@ -252,37 +310,92 @@ def generate_procedural_background(
         f"drawbox=x=0:y='ih*0.36+ih*0.08*sin(t*0.9)':w=iw:h='ih*0.18':color={band}:t=fill",
         f"drawbox=x=0:y='mod(t*160+ih*0.15,ih)':w=iw:h=3:color={accent}@0.22:t=fill",
         f"drawbox=x='iw*0.08+iw*0.04*sin(t*1.3)':y='ih*0.11':w='iw*0.18':h=3:color={accent}@0.30:t=fill",
+        "format=yuv420p",
     ]
-    if preset.get("vignette"):
-        vf_parts.append(f"vignette=angle={preset['vignette']}")
-    vf_parts.append(f"noise=alls={preset['grain']}:allf=t")
-    vf_parts.append("format=yuv420p")
 
-    cmd = [
-        ff_bin,
-        "-y",
-        "-f",
-        "lavfi",
-        "-i",
-        grad_src,
-        "-vf",
-        ",".join(vf_parts),
-        "-t",
-        f"{dur:.3f}",
-        "-c:v",
-        "libx264",
-        "-preset",
-        "veryfast",
-        "-crf",
-        "20",
-        "-pix_fmt",
-        "yuv420p",
-        "-movflags",
-        "+faststart",
-        "-an",
-        output_mp4,
-    ]
-    subprocess.run(cmd, check=True, capture_output=True, text=True)
+    grad_png = f"{output_mp4}.grad.png"
+    try:
+        _render_gradient_png(
+            grad_png,
+            w,
+            h,
+            colors=colors,
+            grad_type=preset["grad_type"],
+            scene_index=scene_index,
+            vignette=bool(preset.get("vignette")),
+        )
+        cmd = [
+            ff_bin,
+            "-y",
+            "-threads",
+            FFMPEG_THREADS,
+            "-filter_threads",
+            "1",
+            "-loop",
+            "1",
+            "-framerate",
+            str(fps_val),
+            "-t",
+            f"{dur:.3f}",
+            "-i",
+            grad_png,
+            "-vf",
+            ",".join(vf_parts),
+            "-t",
+            f"{dur:.3f}",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-threads",
+            FFMPEG_THREADS,
+            "-crf",
+            "20",
+            "-pix_fmt",
+            "yuv420p",
+            "-movflags",
+            "+faststart",
+            "-an",
+            output_mp4,
+        ]
+        subprocess.run(cmd, check=True, capture_output=True, text=True)
+    except Exception:
+        # Ultra-low-RAM fallback: flat color canvas with kinetic sweep
+        fallback_cmd = [
+            ff_bin,
+            "-y",
+            "-threads",
+            "1",
+            "-f",
+            "lavfi",
+            "-i",
+            f"color=c={colors[0]}:s={w}x{h}:r={fps_val}:d={dur:.3f}",
+            "-vf",
+            ",".join(vf_parts[1:]),
+            "-t",
+            f"{dur:.3f}",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-threads",
+            "1",
+            "-crf",
+            "22",
+            "-pix_fmt",
+            "yuv420p",
+            "-movflags",
+            "+faststart",
+            "-an",
+            output_mp4,
+        ]
+        subprocess.run(fallback_cmd, check=True, capture_output=True, text=True)
+    finally:
+        try:
+            if os.path.exists(grad_png):
+                os.remove(grad_png)
+        except OSError:
+            pass
 
     return {
         "path": output_mp4,
