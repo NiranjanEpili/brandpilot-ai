@@ -675,7 +675,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
     <section class="screen" id="scr-instagram">
       <div class="page-head">
         <div><h2>Connected Social Accounts</h2><div class="sub">Composio Multi-User OAuth · Connect Instagram, YouTube, TikTok, LinkedIn &amp; X for live A-to-Z insights</div></div>
-        <button class="btn btn-blue btn-sm" onclick="loadInstagram()">↻ Refresh Status</button>
+        <button class="btn btn-blue btn-sm" onclick="loadInstagram(true)">↻ Refresh Status</button>
       </div>
       <div id="igBody"></div>
     </section>
@@ -1900,13 +1900,13 @@ function useTrendAngle(idx, ai2) { const it = window._trendItems[idx]; if (!it |
 
 /* ================= INSTAGRAM CONNECT ================= */
 let IG = null, igLoading = false;
-async function loadInstagram() {
+async function loadInstagram(forceRefresh) {
   if (igLoading) return; igLoading = true;
   const box = $('igBody');
   box.innerHTML = '<div class="card card-p">' + spin('Connected social accounts status check ho raha hai…') + '</div>';
   try {
     if (window.renderComposioSocialHub) {
-      await window.renderComposioSocialHub(box);
+      await window.renderComposioSocialHub(box, !!forceRefresh);
       igLoading = false;
       return;
     }

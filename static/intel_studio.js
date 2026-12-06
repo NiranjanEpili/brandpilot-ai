@@ -1054,9 +1054,10 @@
   /* =========================================================================
    * COMPOSIO MULTI-USER SOCIAL CONNECT HUB (IG, YT, TIKTOK, LINKEDIN, X)
    * ========================================================================= */
-  window.renderComposioSocialHub = async function (box) {
+  window.renderComposioSocialHub = async function (box, forceRefresh) {
+    const statusUrl = forceRefresh ? '/api/composio/status?refresh=1' : '/api/composio/status';
     const [st, postsRes] = await Promise.all([
-      _authFetch('/api/composio/status'),
+      _authFetch(statusUrl),
       _authFetch('/api/instagram/posts').catch(() => ({ syncedAt: null, posts: [] })),
     ]);
 
@@ -1086,17 +1087,22 @@
           ? `${esc(tk.channel_title)} · ${tk.subscribers != null ? Number(tk.subscribers).toLocaleString() + ' subs · ' : ''}${tk.video_count || 0} videos`
           : tk.scope_note);
       const timingNote = tk.best_posting_window ? `<div class="mono" style="font-size:11px;color:var(--green);margin-top:4px">⏱ Best time: ${esc(tk.best_posting_window)}</div>` : '';
+      const accts = Array.isArray(tk.accounts) ? tk.accounts : [];
+      const acctChooser = tk.connected && accts.length > 1
+        ? `<div style="margin-top:6px"><label style="font-size:11px;color:var(--ink3);display:block;margin-bottom:2px">Active Connected Account (${accts.length} linked):</label><select class="inp" style="padding:4px 8px;font-size:11.5px;max-width:260px" onchange="window._composioSelectAccount('${escA(tk.slug)}', this.value)">${accts.map(a => `<option value="${escA(a)}" ${a === tk.selected_account ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select></div>`
+        : (tk.connected && tk.selected_account ? `<div class="mono" style="font-size:11px;color:var(--ink3);margin-top:4px">Account: ${esc(tk.selected_account)}</div>` : '');
       const errNote = tk.error ? `<div style="font-size:11.5px;color:var(--red);margin-top:4px">${esc(tk.error)}</div>` : '';
       return `<div class="card card-p" style="display:flex;flex-direction:column;gap:10px">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
           <b style="font-size:14.5px">${tk.icon} ${esc(tk.name)}</b>
           <span class="chip ${tk.connected ? 'chip-green' : 'chip-gray'}">${tk.connected ? 'Connected' : esc(tk.status || 'Not Connected')}</span>
         </div>
-        <div style="font-size:12.5px;color:var(--ink2);line-height:1.5;flex:1">${statsLine}${timingNote}${errNote}</div>
+        <div style="font-size:12.5px;color:var(--ink2);line-height:1.5;flex:1">${statsLine}${timingNote}${acctChooser}${errNote}</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--border)">
           ${!tk.connected
             ? `<button class="btn btn-primary btn-sm" ${!st.configured ? 'disabled title="Add COMPOSIO_API_KEY above first"' : ''} onclick="window._composioConnect('${escA(tk.slug)}')">🔗 Connect ${esc(tk.slug.toUpperCase())} →</button>`
             : `${(tk.slug === 'instagram' || tk.slug === 'youtube') ? `<button class="btn btn-primary btn-sm" onclick="window._composioSync('${escA(tk.slug)}')">↻ Sync A–Z Insights</button>` : ''}
+               <button class="btn btn-ghost btn-sm" onclick="window._composioConnect('${escA(tk.slug)}')">+ Switch / Add</button>
                <button class="btn btn-ghost btn-sm" style="color:var(--red)" onclick="window._composioDisconnect('${escA(tk.slug)}','${escA(tk.connected_account_id)}')">Disconnect</button>`
           }
         </div>
@@ -1134,7 +1140,7 @@
         toast(`Finish ${tk.toUpperCase()} login in the new tab — BrandPilot auto-refreshes when you return!`);
         const onBack = () => {
           window.removeEventListener('focus', onBack);
-          setTimeout(() => loadInstagram(), 600);
+          setTimeout(() => loadInstagram(true), 600);
         };
         window.addEventListener('focus', onBack);
       } else if (r.already_connected) {
@@ -1143,6 +1149,14 @@
       } else {
         throw new Error('No OAuth redirect URL returned');
       }
+    } catch (e) { toast(e.message); }
+  };
+
+  window._composioSelectAccount = async function (tk, acct) {
+    try {
+      await _authFetch('/api/composio/account', { method: 'POST', body: JSON.stringify({ toolkit: tk, account: acct }) });
+      toast(`Switched ${tk.toUpperCase()} active account to ${acct}`);
+      loadInstagram(true);
     } catch (e) { toast(e.message); }
   };
 

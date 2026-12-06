@@ -88,7 +88,8 @@ def handle_intel_get(handler: Any, path: str, query: Dict[str, List[str]]) -> bo
         return True
 
     if path == "/api/composio/status":
-        handler.send_json({"ok": True, **composio_service.get_full_status(uid)})
+        refresh = (query.get("refresh") or ["0"])[0] == "1"
+        handler.send_json({"ok": True, **composio_service.get_full_status(uid, refresh=refresh)})
         return True
 
     if path == "/api/intel/profiles":
@@ -234,7 +235,14 @@ def handle_intel_write(handler: Any, method: str, path: str, query: Dict[str, Li
         tk = str(data.get("toolkit") or "").strip().lower()
         ca_id = str(data.get("connected_account_id") or "").strip()
         removed = composio_service.disconnect_account(uid, toolkit_slug=tk, connected_account_id=ca_id)
-        handler.send_json({"ok": True, "removed": removed, **composio_service.get_full_status(uid)})
+        handler.send_json({"ok": True, "removed": removed, **composio_service.get_full_status(uid, refresh=True)})
+        return True
+
+    if path == "/api/composio/account":
+        tk = str(data.get("toolkit") or "").strip().lower()
+        acct = str(data.get("account") or "").strip()
+        composio_service.set_selected_account(uid, tk, acct)
+        handler.send_json({"ok": True, **composio_service.get_full_status(uid, refresh=True)})
         return True
 
     if path == "/api/intel/profiles":
