@@ -16,6 +16,7 @@ H.264/AAC MP4 export, and 3x3 `motion-sheet.png` storyboard generation.
 from __future__ import annotations
 
 import base64
+import gc
 import hashlib
 import inspect
 import json
@@ -32,7 +33,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 FFMPEG_BIN = "/opt/homebrew/bin/ffmpeg" if os.path.exists("/opt/homebrew/bin/ffmpeg") else "ffmpeg"
 FFPROBE_BIN = "/opt/homebrew/bin/ffprobe" if os.path.exists("/opt/homebrew/bin/ffprobe") else "ffprobe"
-FFMPEG_THREADS = os.environ.get("FFMPEG_THREADS", "2" if sys.platform.startswith("linux") else "4")
+FFMPEG_THREADS = os.environ.get("FFMPEG_THREADS", "1" if sys.platform.startswith("linux") else "4")
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ASSETS_DIR = os.path.join(BASE_DIR, "assets")
@@ -2482,6 +2483,58 @@ class ChromeOverlayRenderer:
         self._png_cache[state_key] = png_bytes
         return png_bytes
 
+    def render_scene_frames_to_disk(self, dur: float, scene_payload_json: str, out_dir: str) -> List[str]:
+        """Render deduplicated overlay PNGs for a whole scene to out_dir so Chrome can exit before FFmpeg runs."""
+        os.makedirs(out_dir, exist_ok=True)
+        n_ov_frames = max(1, int(math.ceil(dur * OVERLAY_FPS)))
+        frame_paths: List[str] = []
+
+        if not self.available:
+            fb_path = os.path.join(out_dir, "fallback.png")
+            with open(fb_path, "wb") as f:
+                f.write(_build_fallback_png_bytes(self.width, self.height, None))
+            return [fb_path] * n_ov_frames
+
+        state_files: Dict[str, str] = {}
+        uniq_idx = 0
+        for k in range(n_ov_frames):
+            t = min(dur - 0.001, k / float(OVERLAY_FPS))
+            eval_res = self._call(
+                "Runtime.evaluate",
+                {
+                    "expression": f"window.renderAtTime({t:.4f}, {dur:.4f}, {scene_payload_json})",
+                    "returnByValue": True,
+                },
+                self.session_id,
+            )
+            state_key = str(eval_res.get("result", {}).get("result", {}).get("value") or f"t_{t:.3f}")
+            existing = state_files.get(state_key)
+            if existing is not None:
+                frame_paths.append(existing)
+                continue
+
+            self._call(
+                "Runtime.evaluate",
+                {
+                    "expression": "new Promise(r => requestAnimationFrame(() => r(true)))",
+                    "awaitPromise": True,
+                    "returnByValue": True,
+                },
+                self.session_id,
+            )
+            shot = self._call(
+                "Page.captureScreenshot",
+                {"format": "png", "fromSurface": True, "optimizeForSpeed": True},
+                self.session_id,
+            )
+            uniq_idx += 1
+            png_path = os.path.join(out_dir, f"u_{uniq_idx:04d}.png")
+            with open(png_path, "wb") as f:
+                f.write(base64.b64decode(shot["result"]["data"]))
+            state_files[state_key] = png_path
+            frame_paths.append(png_path)
+        return frame_paths
+
 
 def _build_fallback_png_bytes(width: int, height: int, bg_theme: Optional[str]) -> bytes:
     """Minimal pure-Python RGBA PNG generator used only if Chrome is unavailable."""
@@ -2885,29 +2938,38 @@ def _render_motion_card_base(
 ) -> None:
     """Turn a themed architectural grid PNG into a 30fps subtly breathing studio backdrop."""
     low_mem = sys.platform.startswith("linux") or bool(os.environ.get("LOW_MEM_FFMPEG"))
-    zw = _even(width * (1.22 if low_mem else 2.0), width)
-    zh = _even(height * (1.22 if low_mem else 2.0), height)
-    frames = max(1, int(round(dur * fps)))
-    if local_beats or motion == "punch-in":
-        base_z = 1.04 if motion == "punch-in" else 1.00
-        z_expr = _build_beat_zoom_expr(base_z, 0.028, local_beats, fps, ramp_zoom=0.04, total_frames=frames)
+    if low_mem:
+        in_args = ["-loop", "1", "-framerate", str(fps), "-t", f"{dur:.4f}", "-i", bg_png]
+        vf = (
+            f"scale={width}:{height}:flags=bilinear,"
+            f"drawbox=x=0:y='ih*(0.15+0.68*abs(sin(t*0.65)))':w=iw:h=3:color={accent_hex}@0.16:t=fill,"
+            f"scale=out_range=tv,setsar=1,format=yuv420p"
+        )
     else:
-        z_expr = f"1+0.05*min(on/{max(frames - 1, 1)},1)"
+        zw = _even(width * 2.0, width)
+        zh = _even(height * 2.0, height)
+        frames = max(1, int(round(dur * fps)))
+        if local_beats or motion == "punch-in":
+            base_z = 1.04 if motion == "punch-in" else 1.00
+            z_expr = _build_beat_zoom_expr(base_z, 0.028, local_beats, fps, ramp_zoom=0.04, total_frames=frames)
+        else:
+            z_expr = f"1+0.05*min(on/{max(frames - 1, 1)},1)"
 
-    vf = (
-        f"scale={zw}:{zh}:flags=bilinear,"
-        f"zoompan=z='{z_expr}':"
-        f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
-        f"d={frames}:s={width}x{height}:fps={fps},"
-        f"drawbox=x=0:y='ih*(0.15+0.68*abs(sin(t*0.65)))':w=iw:h=3:color={accent_hex}@0.16:t=fill,"
-        f"scale=out_range=tv,setsar=1,trim=duration={dur:.4f},setpts=PTS-STARTPTS,format=yuv420p"
-    )
+        in_args = ["-i", bg_png]
+        vf = (
+            f"scale={zw}:{zh}:flags=bilinear,"
+            f"zoompan=z='{z_expr}':"
+            f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
+            f"d={frames}:s={width}x{height}:fps={fps},"
+            f"drawbox=x=0:y='ih*(0.15+0.68*abs(sin(t*0.65)))':w=iw:h=3:color={accent_hex}@0.16:t=fill,"
+            f"scale=out_range=tv,setsar=1,trim=duration={dur:.4f},setpts=PTS-STARTPTS,format=yuv420p"
+        )
     cmd = [
         FFMPEG_BIN, "-y",
         "-threads", FFMPEG_THREADS, "-filter_threads", "1",
-        "-i", bg_png,
+        *in_args,
         "-vf", vf,
-        "-c:v", "libx264", "-preset", "veryfast", "-threads", FFMPEG_THREADS, "-crf", "19", "-pix_fmt", "yuv420p", "-color_range", "tv",
+        "-c:v", "libx264", "-preset", "ultrafast", "-threads", FFMPEG_THREADS, "-crf", "21", "-pix_fmt", "yuv420p", "-color_range", "tv",
         out_mp4,
     ]
     subprocess.run(cmd, check=True, capture_output=True, text=True)
@@ -2924,10 +2986,11 @@ def _render_scene_streaming(
     bg_png: Optional[str],
     accent_hex: str,
     local_beats: List[float],
-    renderer: ChromeOverlayRenderer,
+    renderer: Optional[ChromeOverlayRenderer],
     scene_payload: Dict[str, Any],
     scene_work_dir: str,
     out_mp4: str,
+    pre_rendered_frames: Optional[List[str]] = None,
 ) -> None:
     """Prepare 30fps base footage and pipe 15fps animated Chrome RGBA frames into FFmpeg overlay."""
     asset_type = str(scene.get("asset_type") or "stock_video").strip().lower()
@@ -3003,7 +3066,20 @@ def _render_scene_streaming(
             else:
                 base_input_args = ["-t", f"{dur + 0.25:.3f}", "-an", "-i", clip_path]
 
-        if motion == "punch-in":
+        if low_mem:
+            if motion == "punch-in":
+                base_vf = (
+                    f"[0:v]fps={fps},scale={zw}:{zh}:force_original_aspect_ratio=increase:flags=bilinear,"
+                    f"crop={width}:{height}{card_bg_fx},"
+                    f"scale=out_range=tv,setsar=1,trim=duration={dur:.4f},setpts=PTS-STARTPTS,format=yuv420p[base]"
+                )
+            else:
+                base_vf = (
+                    f"[0:v]fps={fps},scale={width}:{height}:force_original_aspect_ratio=increase:flags=bilinear,"
+                    f"crop={width}:{height}{card_bg_fx},"
+                    f"scale=out_range=tv,setsar=1,trim=duration={dur:.4f},setpts=PTS-STARTPTS,format=yuv420p[base]"
+                )
+        elif motion == "punch-in":
             # Crisp 0.20s impact whip snap-zoom (1.30 -> 1.18 settle) for talking-head / hook / proof cuts
             z_expr = _build_beat_zoom_expr(1.18, 0.032, local_beats, fps) + f"+0.12*max(0,1-on/{max(int(round(0.20 * fps)), 1)})"
             base_vf = (
@@ -3052,7 +3128,21 @@ def _render_scene_streaming(
     else:
         assert image_path is not None
         base_input_args = ["-i", image_path]
-        if motion == "punch-in":
+        if low_mem:
+            base_input_args = ["-loop", "1", "-framerate", str(fps), "-t", f"{dur:.4f}", "-i", image_path]
+            if motion == "punch-in":
+                base_vf = (
+                    f"[0:v]scale={zw}:{zh}:force_original_aspect_ratio=increase:flags=bilinear,"
+                    f"crop={width}:{height}{card_bg_fx},"
+                    f"scale=out_range=tv,setsar=1,format=yuv420p[base]"
+                )
+            else:
+                base_vf = (
+                    f"[0:v]scale={width}:{height}:force_original_aspect_ratio=increase:flags=bilinear,"
+                    f"crop={width}:{height}{card_bg_fx},"
+                    f"scale=out_range=tv,setsar=1,format=yuv420p[base]"
+                )
+        elif motion == "punch-in":
             z_expr = _build_beat_zoom_expr(1.18, 0.030, local_beats, fps) + f"+0.10*max(0,1-on/{max(int(round(0.22 * fps)), 1)})"
             base_vf = (
                 f"[0:v]scale={zw}:{zh}:force_original_aspect_ratio=increase:flags={scale_flags},crop={zw}:{zh},"
@@ -3090,7 +3180,7 @@ def _render_scene_streaming(
         "-f", "image2pipe", "-vcodec", "png", "-framerate", str(OVERLAY_FPS), "-i", "-",
         "-filter_complex", filter_complex,
         "-map", "[vout]",
-        "-c:v", "libx264", "-preset", "veryfast", "-threads", FFMPEG_THREADS, "-crf", "19", "-pix_fmt", "yuv420p", "-color_range", "tv",
+        "-c:v", "libx264", "-preset", "ultrafast", "-threads", FFMPEG_THREADS, "-crf", "21", "-pix_fmt", "yuv420p", "-color_range", "tv",
         "-t", f"{dur:.4f}",
         out_mp4,
     ]
@@ -3102,10 +3192,21 @@ def _render_scene_streaming(
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=err_f)
         try:
             assert proc.stdin is not None
-            for k in range(n_ov_frames):
-                t = min(dur - 0.001, k / float(OVERLAY_FPS))
-                png_bytes = renderer.render_frame_at_time(t, dur, scene_payload_json)
-                proc.stdin.write(png_bytes)
+            if pre_rendered_frames:
+                last_p: Optional[str] = None
+                last_b: bytes = b""
+                for p in pre_rendered_frames:
+                    if p != last_p:
+                        with open(p, "rb") as pf:
+                            last_b = pf.read()
+                        last_p = p
+                    proc.stdin.write(last_b)
+            else:
+                assert renderer is not None
+                for k in range(n_ov_frames):
+                    t = min(dur - 0.001, k / float(OVERLAY_FPS))
+                    png_bytes = renderer.render_frame_at_time(t, dur, scene_payload_json)
+                    proc.stdin.write(png_bytes)
             proc.stdin.close()
         except BrokenPipeError:
             pass
@@ -3318,7 +3419,7 @@ def _join_scenes_and_export(
         "-filter_complex", ";".join(filter_chains),
         "-map", final_v,
         "-map", f"{audio_idx}:a",
-        "-c:v", "libx264", "-crf", "20", "-preset", "fast", "-threads", FFMPEG_THREADS, "-pix_fmt", "yuv420p", "-color_range", "tv",
+        "-c:v", "libx264", "-crf", "21", "-preset", "veryfast", "-threads", FFMPEG_THREADS, "-pix_fmt", "yuv420p", "-color_range", "tv",
         "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
         "-movflags", "+faststart",
         "-t", f"{total_dur:.4f}",
@@ -3515,9 +3616,10 @@ def render_timeline(
         except Exception:
             master_wav = _fallback_mix_audio(resolved, master_wav, work_dir)
 
-    # 2. Multi-Frame Streaming Chrome Overlay -> FFmpeg Scene Compositing
+    # 2a. Render animated Chrome overlays to disk first, then exit Chromium to free ~250MB RAM before FFmpeg runs
     _notify_progress(progress_cb, 18, "Rendering animated motion graphics & captions")
     scene_mp4s: List[str] = []
+    scene_jobs: List[Dict[str, Any]] = []
     timeline_cursor = 0.0
     total_scenes = len(scenes)
 
@@ -3604,27 +3706,57 @@ def render_timeline(
                 "color_grade": style_prof.get("color_grade") if (style_prof and clone_style) else None,
             }
 
-            scene_out = os.path.join(scene_dir, f"scene_{idx}.mp4")
-            _render_scene_streaming(
-                scene=sc,
-                scene_idx=idx,
+            ov_scene_dir = os.path.join(ov_dir, f"s_{idx}")
+            ov_frames = renderer.render_scene_frames_to_disk(
                 dur=dur,
-                width=width,
-                height=height,
-                fps=fps,
-                raw_footage=raw_footage,
-                bg_png=bg_png,
-                accent_hex=accent_hex,
-                local_beats=local_beats,
-                renderer=renderer,
-                scene_payload=scene_payload,
-                scene_work_dir=scene_dir,
-                out_mp4=scene_out,
+                scene_payload_json=json.dumps(scene_payload, ensure_ascii=False),
+                out_dir=ov_scene_dir,
             )
-            scene_mp4s.append(scene_out)
-            renderer._png_cache.clear()
-            pct = 20 + int(round(((idx + 1) / total_scenes) * 60))
-            _notify_progress(progress_cb, pct, f"Animated scene {idx + 1}/{total_scenes}")
+            scene_jobs.append({
+                "idx": idx,
+                "sc": sc,
+                "dur": dur,
+                "bg_png": bg_png,
+                "local_beats": local_beats,
+                "scene_payload": scene_payload,
+                "ov_frames": ov_frames,
+                "ov_scene_dir": ov_scene_dir,
+                "scene_out": os.path.join(scene_dir, f"scene_{idx}.mp4"),
+            })
+            pct = 18 + int(round(((idx + 1) / total_scenes) * 26))
+            _notify_progress(progress_cb, pct, f"Prepared graphics {idx + 1}/{total_scenes}")
+
+    gc.collect()
+
+    # 2b. Composite each scene MP4 cleanly with Chromium completely closed
+    for job in scene_jobs:
+        idx = job["idx"]
+        _render_scene_streaming(
+            scene=job["sc"],
+            scene_idx=idx,
+            dur=job["dur"],
+            width=width,
+            height=height,
+            fps=fps,
+            raw_footage=raw_footage,
+            bg_png=job["bg_png"],
+            accent_hex=accent_hex,
+            local_beats=job["local_beats"],
+            renderer=None,
+            scene_payload=job["scene_payload"],
+            scene_work_dir=scene_dir,
+            out_mp4=job["scene_out"],
+            pre_rendered_frames=job["ov_frames"],
+        )
+        shutil.rmtree(job["ov_scene_dir"], ignore_errors=True)
+        if job["bg_png"] and os.path.exists(job["bg_png"]):
+            try:
+                os.remove(job["bg_png"])
+            except OSError:
+                pass
+        scene_mp4s.append(job["scene_out"])
+        pct = 45 + int(round(((idx + 1) / total_scenes) * 35))
+        _notify_progress(progress_cb, pct, f"Composited scene {idx + 1}/{total_scenes}")
 
     # 3. Join Scenes with Transitions + Progress Bar + Audio Mix + Master H.264 Export
     _notify_progress(progress_cb, 84, "Joining transitions & encoding master MP4")

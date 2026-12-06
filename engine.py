@@ -8,7 +8,7 @@ import urllib.error
 
 FFMPEG_BIN = "/opt/homebrew/bin/ffmpeg" if os.path.exists("/opt/homebrew/bin/ffmpeg") else "ffmpeg"
 FFPROBE_BIN = "/opt/homebrew/bin/ffprobe" if os.path.exists("/opt/homebrew/bin/ffprobe") else "ffprobe"
-FFMPEG_THREADS = os.environ.get("FFMPEG_THREADS", "2" if sys.platform.startswith("linux") else "4")
+FFMPEG_THREADS = os.environ.get("FFMPEG_THREADS", "1" if sys.platform.startswith("linux") else "4")
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ASSETS_DIR = os.path.join(BASE_DIR, "assets")

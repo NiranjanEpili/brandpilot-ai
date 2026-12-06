@@ -39,7 +39,7 @@ FFMPEG_BIN = (
     if os.path.exists("/opt/homebrew/bin/ffmpeg")
     else (shutil.which("ffmpeg") or "ffmpeg")
 )
-FFMPEG_THREADS = os.environ.get("FFMPEG_THREADS", "2" if sys.platform.startswith("linux") else "4")
+FFMPEG_THREADS = os.environ.get("FFMPEG_THREADS", "1" if sys.platform.startswith("linux") else "4")
 FFPROBE_BIN = (
     "/opt/homebrew/bin/ffprobe"
     if os.path.exists("/opt/homebrew/bin/ffprobe")
