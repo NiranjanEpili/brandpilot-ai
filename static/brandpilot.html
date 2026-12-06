@@ -270,9 +270,14 @@ footer{border-top:1px solid var(--l-border);padding:34px 32px;display:flex;justi
   .hstat:nth-child(1),.hstat:nth-child(2){border-bottom:1px solid var(--l-border)}
 }
 @media(max-width:720px){
-  .lnav{padding:12px 16px}
+  .lnav{padding:10px 14px;gap:8px}
+  .lnav .logo{font-size:16px;gap:8px;min-width:0}
+  .lnav .logo-mark{width:28px;height:28px;font-size:11px;border-radius:8px}
+  .lnav .logo-pill{display:none}
+  .lnav-actions{gap:7px;flex-shrink:0}
+  .lnav .btn-sm{padding:7px 11px;font-size:12.5px}
   .lnav-links,.lnav-signin-desk{display:none}
-  .lnav-mob-btn{display:grid}
+  .lnav-mob-btn{display:grid;width:36px;height:36px}
   .hero{padding:96px 16px 46px;min-height:auto}
   .hero-stats{margin-top:34px}
   .hstat{padding:15px 14px}
