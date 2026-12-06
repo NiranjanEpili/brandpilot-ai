@@ -1061,9 +1061,14 @@ def discover_trending_videos(
                 except Exception:
                     pass
             if not ig_token:
-                limitations.append(
-                    "Connect your Instagram Business/Creator or YouTube account via Composio in Social Accounts to unlock authenticated Instagram hashtag Reels discovery & personal analytics (Meta does not expose global IG Explore Reels without OAuth)."
-                )
+                if has_comp and "instagram" in (locals().get("conns") or set()):
+                    limitations.append(
+                        "Instagram connected via Composio, but Meta's Hashtag Top Media returned 0 matching posts for this sub-niche. Try broadening Sub-Niche/Genre or switching Platform to Both (YouTube Shorts + IG)."
+                    )
+                else:
+                    limitations.append(
+                        "Connect your Instagram Business/Creator or YouTube account via Composio in Social Accounts to unlock authenticated Instagram hashtag Reels discovery & personal analytics (Meta does not expose global IG Explore Reels without OAuth)."
+                    )
             else:
                 limitations.append(
                     "Instagram Graph API restricts hashtag queries to 30 hashtags per 7 days. Inspect your synced Reels & insights inside Social Accounts."

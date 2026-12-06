@@ -146,7 +146,15 @@ def handle_intel_get(handler: Any, path: str, query: Dict[str, List[str]]) -> bo
     if path == "/api/intel/calendar":
         cid = (query.get("id") or [""])[0]
         cal = intel_db.get_calendar(uid, cid)
-        handler.send_json({"ok": True, "calendar": cal, "calendars": intel_db.list_calendars(uid)})
+        briefs: Dict[str, Any] = {}
+        try:
+            for pr in intel_db.list_profiles(uid):
+                b = kalaos_backend.store.get(f"cal-brief:{uid}:{pr['id']}")
+                if isinstance(b, dict):
+                    briefs[pr["id"]] = b
+        except Exception:
+            pass
+        handler.send_json({"ok": True, "calendar": cal, "calendars": intel_db.list_calendars(uid), "briefs": briefs})
         return True
 
     if path == "/api/intel/calendar/job":
@@ -276,6 +284,22 @@ def handle_intel_write(handler: Any, method: str, path: str, query: Dict[str, Li
     if path == "/api/intel/profiles":
         prof = intel_db.upsert_profile(uid, data)
         handler.send_json({"ok": True, "profile": prof, "profiles": intel_db.list_profiles(uid)})
+        return True
+
+    if path == "/api/intel/profiles/analyze":
+        try:
+            res = intel_calendar.analyze_profile_and_brief(
+                user_id=uid,
+                instagram_input=str(data.get("instagram_input") or ""),
+                custom_brief=str(data.get("custom_brief") or ""),
+                apply_to_profile_id=str(data.get("profile_id") or ""),
+            )
+            handler.send_json({"ok": True, **res})
+        except ValueError as exc:
+            handler.send_json({"error": str(exc)}, 400)
+        except Exception as exc:
+            intel_db.log_error("profile_analyze", str(exc), {"user_id": uid})
+            handler.send_json({"error": f"Profile analysis failed: {exc}"}, 500)
         return True
 
     if path == "/api/intel/trends/research":

@@ -1230,33 +1230,46 @@ def discover_instagram_reels_authenticated(user_id: str, genre: str, niche: str,
     conns = [c for c in list_user_connections(user_id) if c["toolkit"] == "instagram" and c["status"] == "ACTIVE"]
     if not conns:
         return []
-    tag = re.sub(r"[^a-zA-Z0-9]", "", f"{niche or genre}".split()[0]).lower() or "trending"
     ok_u, u_data = execute_tool(user_id, "instagram", ["INSTAGRAM_GET_USER_INFO"], {})
     prof = (u_data.get("user") or u_data) if (ok_u and isinstance(u_data, dict)) else {}
     ig_uid = str(prof.get("id") or prof.get("user_id") or "")
     if not ig_uid:
         return []
 
-    ok_h, h_data = execute_tool(
-        user_id,
-        "instagram",
-        ["INSTAGRAM_GET_IG_HASHTAG_SEARCH", "INSTAGRAM_SEARCH_HASHTAGS"],
-        {"ig_user_id": ig_uid, "q": tag},
-    )
-    tag_items = (h_data.get("data") or []) if (ok_h and isinstance(h_data, dict)) else []
-    if not tag_items:
-        return []
-    tag_id = str(tag_items[0].get("id") or "")
-    if not tag_id:
-        return []
+    raw_niche = re.sub(r"[^a-zA-Z0-9]", "", f"{niche}".split()[0]).lower() if niche else ""
+    raw_genre = re.sub(r"[^a-zA-Z0-9]", "", f"{genre}".split()[0]).lower() if genre else ""
+    candidates: List[str] = []
+    for c_tag in (raw_niche, raw_genre, "reels", "trending"):
+        if c_tag and c_tag not in candidates:
+            candidates.append(c_tag)
 
-    ok_m, m_data = execute_tool(
-        user_id,
-        "instagram",
-        ["INSTAGRAM_GET_IG_HASHTAG_TOP_MEDIA", "INSTAGRAM_GET_IG_HASHTAG_RECENT_MEDIA"],
-        {"ig_hashtag_id": tag_id, "ig_user_id": ig_uid},
-    )
-    media_rows = (m_data.get("data") or []) if (ok_m and isinstance(m_data, dict)) else []
+    media_rows: List[Dict[str, Any]] = []
+    chosen_tag = candidates[0] if candidates else "trending"
+    for tag in candidates[:3]:
+        ok_h, h_data = execute_tool(
+            user_id,
+            "instagram",
+            ["INSTAGRAM_GET_IG_HASHTAG_SEARCH", "INSTAGRAM_SEARCH_HASHTAGS"],
+            {"ig_user_id": ig_uid, "q": tag},
+        )
+        tag_items = (h_data.get("data") or []) if (ok_h and isinstance(h_data, dict)) else []
+        if not tag_items:
+            continue
+        tag_id = str(tag_items[0].get("id") or "")
+        if not tag_id:
+            continue
+        ok_m, m_data = execute_tool(
+            user_id,
+            "instagram",
+            ["INSTAGRAM_GET_IG_HASHTAG_TOP_MEDIA", "INSTAGRAM_GET_IG_HASHTAG_RECENT_MEDIA"],
+            {"ig_hashtag_id": tag_id, "ig_user_id": ig_uid},
+        )
+        rows = (m_data.get("data") or []) if (ok_m and isinstance(m_data, dict)) else []
+        if rows:
+            media_rows = rows
+            chosen_tag = tag
+            break
+
     out: List[Dict[str, Any]] = []
     for idx, m in enumerate(media_rows[:limit], start=1):
         if not isinstance(m, dict) or not m.get("permalink"):
@@ -1265,8 +1278,8 @@ def discover_instagram_reels_authenticated(user_id: str, genre: str, niche: str,
         comments = m.get("comments_count")
         out.append({
             "platform": "Instagram Reels" if m.get("media_type") == "VIDEO" else "Instagram Post",
-            "title": str(m.get("caption") or f"#{tag} Trending Reel")[:120],
-            "creator_name": f"#{tag} Creator",
+            "title": str(m.get("caption") or f"#{chosen_tag} Trending Reel")[:120],
+            "creator_name": f"#{chosen_tag} Creator",
             "creator_url": str(m.get("permalink") or ""),
             "original_url": str(m.get("permalink") or ""),
             "thumbnail_url": str(m.get("thumbnail_url") or m.get("media_url") or ""),
@@ -1277,8 +1290,8 @@ def discover_instagram_reels_authenticated(user_id: str, genre: str, niche: str,
             "comments": int(comments) if comments is not None else None,
             "engagement_rate": None,
             "creator_size": "unknown",
-            "reason": f"Live Instagram #{tag} hashtag discovery via connected Composio IG account",
-            "source": f"Composio Instagram Graph (#{tag})",
+            "reason": f"Live Instagram #{chosen_tag} hashtag discovery via connected Composio IG account",
+            "source": f"Composio Instagram Graph (#{chosen_tag})",
         })
     return out
 

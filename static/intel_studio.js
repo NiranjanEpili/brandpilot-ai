@@ -12,6 +12,7 @@
     genres: [],
     profiles: [],
     calendars: [],
+    briefs: {},
     activeProfileId: '',
     activeCalendar: null,
     calView: 'month',
@@ -222,6 +223,7 @@
       const res = await _authFetch('/api/intel/calendar');
       INTEL.calendars = res.calendars || [];
       INTEL.activeCalendar = res.calendar || null;
+      INTEL.briefs = res.briefs || {};
       renderCalendarScreen();
     } catch (e) {
       host.innerHTML = `<div class="card card-p">${errRetry('loadCalendarModule', e.message)}</div>`;
@@ -242,7 +244,39 @@
       `<option value="${escA(c.id)}" ${cal && c.id === cal.id ? 'selected' : ''}>${esc(c.title)} (${c.entry_count}d)</option>`
     ).join('');
 
+    const activeBrief = (p && INTEL.briefs && INTEL.briefs[p.id]) || {};
+    const igPrefill = (p && (p.instagram_url || p.instagram_username)) || '';
+    const briefPrefill = activeBrief.custom_brief || '';
+
     let html = `
+      <div class="card card-p" style="margin-bottom:14px;border-color:rgba(37,99,235,.22);background:linear-gradient(135deg,#f8fbff 0%,#ffffff 100%)">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+          <div>
+            <b style="font-size:14px">🔍 AI Instagram Profile &amp; Custom Strategy Analyzer</b>
+            <div style="font-size:12px;color:var(--ink2)">Instagram profile link daalein ya niche/content requirements type karein — BrandPilot profile audit karke calendar tailor kar dega.</div>
+          </div>
+          ${(activeBrief.sources_used && activeBrief.sources_used.length) ? `<span class="chip chip-green">${esc(activeBrief.sources_used.join(' + '))}</span>` : ''}
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1.6fr auto;gap:10px;align-items:end">
+          <div>
+            <label class="lbl">Instagram Profile Link / @handle</label>
+            <input class="inp" id="calAnalyzeIgInp" value="${escA(igPrefill)}" placeholder="https://instagram.com/username or @handle">
+          </div>
+          <div>
+            <label class="lbl">Niche, Audience &amp; What Content You Want (Optional)</label>
+            <input class="inp" id="calAnalyzeBriefInp" value="${escA(briefPrefill)}" placeholder="e.g. Hinglish tech & AI reviews for Mumbai founders, funny + educational Reels for leads">
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn btn-ghost btn-sm" id="calAnalyzeBtn" onclick="window._analyzeCalendarTarget(false)">🔍 Analyze Profile</button>
+            <button class="btn btn-primary btn-sm" id="calAnalyzeGenBtn" onclick="window._analyzeCalendarTarget(true)">⚡ Analyze &amp; Generate</button>
+          </div>
+        </div>
+        ${activeBrief.analysis_summary ? `<div style="margin-top:10px;padding:9px 12px;border-radius:10px;background:#fff;border:1px solid var(--border);font-size:12.5px;color:var(--ink2);line-height:1.5">
+          <b>🧠 Audit Summary:</b> ${esc(activeBrief.analysis_summary)}
+          ${activeBrief.followers != null ? ` <span class="chip chip-blue" style="margin-left:6px">${Number(activeBrief.followers).toLocaleString()} followers</span>` : ''}
+        </div>` : ''}
+      </div>
+
       <div class="card card-p" style="margin-bottom:16px">
         <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end">
           <div style="flex:1.6;min-width:220px">
@@ -444,8 +478,56 @@
     } catch (e) { toast('Trend research failed: ' + e.message); }
   };
 
+  window._analyzeCalendarTarget = async function (alsoGenerate) {
+    const igInp = ($('calAnalyzeIgInp')?.value || '').trim();
+    const briefInp = ($('calAnalyzeBriefInp')?.value || '').trim();
+    if (!igInp && !briefInp) {
+      toast('Enter an Instagram profile link/@username or describe your niche & content style');
+      return;
+    }
+    const btn = $(alsoGenerate ? 'calAnalyzeGenBtn' : 'calAnalyzeBtn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Analyzing…'; }
+    toast('Analyzing Instagram profile & niche strategy…');
+    try {
+      const p = _activeProfile() || {};
+      const r = await _authFetch('/api/intel/profiles/analyze', {
+        method: 'POST',
+        body: JSON.stringify({
+          profile_id: p.id || '',
+          instagram_input: igInp,
+          custom_brief: briefInp,
+        }),
+      });
+      INTEL.profiles = r.profiles || INTEL.profiles;
+      if (r.profile && r.profile.id) {
+        INTEL.activeProfileId = r.profile.id;
+        INTEL.briefs = INTEL.briefs || {};
+        if (r.analysis) INTEL.briefs[r.profile.id] = r.analysis;
+      }
+      renderCalendarScreen();
+      toast(`Profile analyzed & applied (${r.profile?.genre || ''} · ${r.profile?.niche || ''}) ✓`);
+      if (alsoGenerate) {
+        await window._generateCalendarNow();
+      }
+    } catch (e) {
+      toast('Analyze error: ' + e.message);
+    } finally {
+      const b2 = $(alsoGenerate ? 'calAnalyzeGenBtn' : 'calAnalyzeBtn');
+      if (b2) { b2.disabled = false; b2.textContent = alsoGenerate ? '⚡ Analyze & Generate' : '🔍 Analyze Profile'; }
+    }
+  };
+
   window._generateCalendarNow = async function () {
     const btn = $('calGenBtn');
+    const igInp = ($('calAnalyzeIgInp')?.value || '').trim();
+    const briefInp = ($('calAnalyzeBriefInp')?.value || '').trim();
+    const curProf = _activeProfile() || {};
+    const curBrief = (curProf.id && INTEL.briefs && INTEL.briefs[curProf.id]) || {};
+    const briefDirty = briefInp && briefInp !== (curBrief.custom_brief || '');
+    const igDirty = igInp && igInp !== (curProf.instagram_url || curProf.instagram_username || '');
+    if (briefDirty || igDirty) {
+      await window._analyzeCalendarTarget(false);
+    }
     if (btn) { btn.disabled = true; btn.textContent = 'Starting…'; }
     toast('Starting live trend research & multi-platform calendar generation…');
     try {

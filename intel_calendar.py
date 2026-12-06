@@ -11,10 +11,13 @@ import csv
 from datetime import datetime, timedelta, timezone
 import io
 import json
+import re
 import secrets
 import threading
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
+import urllib.parse
+import urllib.request
 
 import intel_db
 import intel_sources
@@ -231,10 +234,12 @@ def _generate_batch_entries(
         for x in slot_specs
     ]
 
+    brief_note = str(profile.get("_custom_brief_ctx") or "").strip()
     user_prompt = (
         f"Profile: {profile.get('account_name')} ({profile.get('category')}) | Genre={profile.get('genre')} | Niche={profile.get('niche')} {profile.get('sub_niche')}\n"
         f"Audience: {profile.get('target_country')} {profile.get('region')} | Age={profile.get('age_group')} | Language={profile.get('preferred_language')} | Persona={profile.get('brand_personality')}\n"
-        f"Objectives={json.dumps(profile.get('objectives'))} | Evergreen={evergreen_only} | Synthesis={json.dumps(ai_synth)[:550]}\n\n"
+        + (f"Account & Custom User Brief: {brief_note[:700]}\n" if brief_note else "")
+        + f"Objectives={json.dumps(profile.get('objectives'))} | Evergreen={evergreen_only} | Synthesis={json.dumps(ai_synth)[:550]}\n\n"
         "Assigned days:\n"
         + "\n".join(trends_ctx)
         + "\n\nRules: Unique non-repetitive concepts, platform-specific angles (no identical copy across IG/YT/FB/LI), concise crisp strings.\n"
@@ -399,6 +404,7 @@ def generate_content_calendar(
         ig_auth = kalaos_backend.store.get(f"ig-auth:{user_id}")
         comp_ig = kalaos_backend.store.get(f"composio-ig:{user_id}")
         comp_yt = kalaos_backend.store.get(f"composio-yt:{user_id}")
+        saved_brief = kalaos_backend.store.get(f"cal-brief:{user_id}:{profile.get('id','')}") or {}
         has_ig_analytics = bool(
             (isinstance(ig_auth, dict) and ig_auth.get("accessToken"))
             or (isinstance(comp_ig, dict) and comp_ig.get("username"))
@@ -410,6 +416,22 @@ def generate_content_calendar(
             profile = {**profile, "instagram_username": comp_ig["username"]}
         if isinstance(comp_yt, dict) and comp_yt.get("channel_id") and not profile.get("youtube_url"):
             profile = {**profile, "youtube_url": f"https://www.youtube.com/channel/{comp_yt['channel_id']}"}
+        b_parts: List[str] = []
+        if isinstance(saved_brief, dict):
+            if saved_brief.get("custom_brief"):
+                b_parts.append(f"User Request: {saved_brief['custom_brief']}")
+            if saved_brief.get("analysis_summary"):
+                b_parts.append(f"IG/Account Audit: {saved_brief['analysis_summary']}")
+            if saved_brief.get("ig_handle"):
+                b_parts.append(f"Instagram Handle: @{saved_brief['ig_handle']}")
+        if isinstance(comp_ig, dict) and comp_ig.get("username"):
+            b_parts.append(f"Connected IG: @{comp_ig.get('username')} ({comp_ig.get('followers_count') or '?'} followers, {comp_ig.get('account_type') or ''})")
+        if isinstance(comp_yt, dict) and comp_yt.get("channel_title"):
+            b_parts.append(f"Connected YT: {comp_yt.get('channel_title')} ({comp_yt.get('subscriber_count') or '?'} subs)")
+        if profile.get("campaign_objective"):
+            b_parts.append(f"Campaign Goal: {profile.get('campaign_objective')}")
+        if b_parts:
+            profile = {**profile, "_custom_brief_ctx": " | ".join(b_parts)}
     except Exception:
         pass
 
@@ -587,6 +609,213 @@ def perform_entry_action(
         return intel_db.update_calendar_entry(user_id, entry_id, regen) or regen
 
     raise ValueError(f"Unsupported entry action: {act}")
+
+
+def _parse_ig_handle(raw_input: str) -> Tuple[str, str]:
+    """Normalize an Instagram URL or @handle into `(handle, clean_url)`."""
+    s = str(raw_input or "").strip()
+    if not s:
+        return "", ""
+    m = re.search(r"(?:https?://)?(?:www\.)?instagram\.com/([A-Za-z0-9._]+)", s, flags=re.IGNORECASE)
+    if m:
+        h = m.group(1).strip().strip("/")
+        if h.lower() not in ("p", "reel", "reels", "stories", "explore"):
+            return h, f"https://www.instagram.com/{h}/"
+    h = s.split("?")[0].strip().lstrip("@").strip("/")
+    h = re.sub(r"[^A-Za-z0-9._]", "", h)
+    return (h, f"https://www.instagram.com/{h}/") if h else ("", "")
+
+
+def _gather_ig_profile_signals(user_id: str, handle: str, clean_url: str) -> Dict[str, Any]:
+    """Gather legitimate profile metadata via Composio IG (own or Business Discovery), public OG tags, and web search."""
+    signals: Dict[str, Any] = {
+        "handle": handle,
+        "url": clean_url,
+        "sources_used": [],
+        "bio": "",
+        "name": "",
+        "followers": None,
+        "media_count": None,
+        "account_type": "",
+        "recent_captions": [],
+        "web_snippets": [],
+    }
+    try:
+        import composio_service
+        import kalaos_backend
+
+        comp_ig = kalaos_backend.store.get(f"composio-ig:{user_id}") or {}
+        own_handle = str(comp_ig.get("username") or "").lstrip("@").lower()
+        ig_posts = (kalaos_backend.store.get(f"ig-posts:{user_id}") or {}).get("posts") or []
+
+        if (not handle or (own_handle and handle.lower() == own_handle)) and isinstance(comp_ig, dict) and comp_ig.get("username"):
+            signals["handle"] = comp_ig.get("username") or handle
+            signals["url"] = f"https://www.instagram.com/{signals['handle'].lstrip('@')}/"
+            signals["name"] = comp_ig.get("name") or ""
+            signals["followers"] = comp_ig.get("followers_count")
+            signals["media_count"] = comp_ig.get("media_count")
+            signals["account_type"] = comp_ig.get("account_type") or ""
+            signals["bio"] = comp_ig.get("biography") or ""
+            signals["recent_captions"] = [str(p.get("caption") or "")[:180] for p in ig_posts[:8] if p.get("caption")]
+            signals["sources_used"].append("Connected Composio Instagram Account")
+            return signals
+
+        if handle and composio_service.is_configured(user_id):
+            conns = [c for c in composio_service.list_user_connections(user_id) if c["toolkit"] == "instagram" and c["status"] == "ACTIVE"]
+            if conns:
+                ok_u, u_data = composio_service.execute_tool(user_id, "instagram", ["INSTAGRAM_GET_USER_INFO"], {})
+                prof = (u_data.get("user") or u_data) if (ok_u and isinstance(u_data, dict)) else {}
+                ig_uid = str(prof.get("id") or prof.get("user_id") or "")
+                if ig_uid:
+                    ok_bd, bd = composio_service.execute_tool(
+                        user_id,
+                        "instagram",
+                        ["INSTAGRAM_GET_IG_BUSINESS_DISCOVERY", "INSTAGRAM_BUSINESS_DISCOVERY"],
+                        {"ig_user_id": ig_uid, "username": handle},
+                    )
+                    if ok_bd and isinstance(bd, dict):
+                        b_prof = bd.get("business_discovery") or bd
+                        if isinstance(b_prof, dict) and (b_prof.get("username") or b_prof.get("biography")):
+                            signals["name"] = str(b_prof.get("name") or "")
+                            signals["bio"] = str(b_prof.get("biography") or "")
+                            signals["followers"] = b_prof.get("followers_count")
+                            signals["media_count"] = b_prof.get("media_count")
+                            m_items = ((b_prof.get("media") or {}).get("data") or []) if isinstance(b_prof.get("media"), dict) else []
+                            signals["recent_captions"] = [str(m.get("caption") or "")[:180] for m in m_items[:8] if isinstance(m, dict) and m.get("caption")]
+                            signals["sources_used"].append("Composio Instagram Business Discovery")
+    except Exception:
+        pass
+
+    if handle and not signals["bio"]:
+        try:
+            req = urllib.request.Request(
+                f"https://www.instagram.com/{urllib.parse.quote(handle)}/",
+                headers={"User-Agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"},
+            )
+            with urllib.request.urlopen(req, timeout=4.5) as resp:
+                html_txt = resp.read().decode("utf-8", errors="ignore")[:80000]
+            m_desc = re.search(r'<meta\s+(?:property="og:description"|name="description")\s+content="([^"]+)"', html_txt, flags=re.IGNORECASE)
+            m_title = re.search(r'<meta\s+property="og:title"\s+content="([^"]+)"', html_txt, flags=re.IGNORECASE)
+            if m_title and "login" not in m_title.group(1).lower():
+                signals["name"] = m_title.group(1).split("(@")[0].strip()
+            if m_desc and "create an account" not in m_desc.group(1).lower():
+                signals["bio"] = m_desc.group(1).strip()
+                signals["sources_used"].append("Public Instagram Metadata")
+        except Exception:
+            pass
+
+        try:
+            q = urllib.parse.quote_plus(f'"{handle}" instagram')
+            req_s = urllib.request.Request(f"https://html.duckduckgo.com/html/?q={q}", headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req_s, timeout=4.5) as resp:
+                sr = resp.read().decode("utf-8", errors="ignore")[:90000]
+            snips = re.findall(r'class="result__snippet"[^>]*>(.*?)</a>', sr, flags=re.DOTALL)
+            clean_snips = [re.sub(r"<[^>]+>", " ", s).strip() for s in snips[:4] if s.strip()]
+            if clean_snips:
+                signals["web_snippets"] = clean_snips
+                signals["sources_used"].append("Public Web Search Signals")
+        except Exception:
+            pass
+
+    return signals
+
+
+def analyze_profile_and_brief(
+    *,
+    user_id: str,
+    instagram_input: str = "",
+    custom_brief: str = "",
+    apply_to_profile_id: str = "",
+) -> Dict[str, Any]:
+    """Analyze an Instagram profile URL/handle and/or custom user niche prompt, then update active calendar profile."""
+    raw_ig = str(instagram_input or "").strip()
+    raw_brief = str(custom_brief or "").strip()
+    if not raw_ig and not raw_brief:
+        raise ValueError("Please enter an Instagram profile link/@username or type your niche & content requirements.")
+
+    handle, clean_url = _parse_ig_handle(raw_ig)
+    existing = intel_db.get_profile(user_id, apply_to_profile_id) if apply_to_profile_id else None
+    if not existing:
+        profs = intel_db.list_profiles(user_id)
+        existing = profs[0] if profs else {}
+
+    signals = _gather_ig_profile_signals(user_id, handle, clean_url) if handle else {"handle": "", "url": "", "sources_used": []}
+    if raw_brief:
+        signals["sources_used"].append("Custom User Brief")
+
+    valid_genres = [g["name"] for g in (intel_db.list_genres() or []) if g.get("name")] or ["Food", "Fashion", "Fitness", "Beauty", "Gaming", "Technology", "Education", "Travel", "Business", "Entertainment"]
+    prompt = (
+        f"Instagram Input: {raw_ig or 'None'}\n"
+        f"Collected Real Account Signals: {json.dumps(signals, ensure_ascii=False)[:1800]}\n"
+        f"User Typed Niche/Requirements: {raw_brief or 'None'}\n"
+        f"Existing Profile Context: account={existing.get('account_name','')}, country={existing.get('target_country','India')}, language={existing.get('preferred_language','Hinglish')}\n"
+        f"Allowed Genres (pick closest exact string): {json.dumps(valid_genres)}\n\n"
+        "Analyze the creator/brand and infer a precise social media strategy profile.\n"
+        "If public Instagram metadata wasn't accessible and user typed a brief, rely honestly on the typed brief + handle without inventing fake follower counts.\n"
+        'Return ONLY valid JSON: {"account_name":"...","category":"Creator|Business|Personal Brand","industry":"...","genre":"one of Allowed Genres","niche":"2-5 words","sub_niche":"2-5 words","target_country":"India|USA|UK|UAE|Canada|Australia","region":"City/State or empty","age_group":"18-24|18-34|25-44|All Ages","preferred_language":"Hinglish|Hindi|English|...","brand_personality":"Relatable|Premium|Professional|Educational|Entertaining|Funny|Bold|Inspirational","audience_interests":["..."],"pain_points":["..."],"platforms":["Instagram","YouTube"],"objectives":["..."],"content_formats":["Reels","Carousels","Shorts"],"campaign_objective":"1-sentence strategy goal","analysis_summary":"2 crisp sentences explaining detected niche, style, target audience & content angle."}'
+    )
+    parsed = llm_router.generate_json(
+        system="You are an expert Social Media Account Auditor & Content Strategist. Output ONLY clean JSON.",
+        user=prompt,
+        temperature=0.3,
+        max_tokens=1200,
+        timeout=14.0,
+    ) or {}
+
+    chosen_genre = str(parsed.get("genre") or "").strip()
+    if chosen_genre not in valid_genres:
+        chosen_genre = next((g for g in valid_genres if g.lower() == chosen_genre.lower()), existing.get("genre") or "Technology")
+
+    up_payload: Dict[str, Any] = {
+        **(existing or {}),
+        "id": (existing or {}).get("id") or None,
+        "account_name": str(parsed.get("account_name") or signals.get("name") or (f"@{handle}" if handle else "") or existing.get("account_name") or "Brand Account"),
+        "instagram_username": f"@{handle}" if handle else (existing.get("instagram_username") or ""),
+        "instagram_url": clean_url or (existing.get("instagram_url") or ""),
+        "category": str(parsed.get("category") or existing.get("category") or "Creator"),
+        "industry": str(parsed.get("industry") or existing.get("industry") or chosen_genre),
+        "genre": chosen_genre,
+        "niche": str(parsed.get("niche") or raw_brief[:40] or existing.get("niche") or chosen_genre),
+        "sub_niche": str(parsed.get("sub_niche") or existing.get("sub_niche") or ""),
+        "target_country": str(parsed.get("target_country") or existing.get("target_country") or "India"),
+        "region": str(parsed.get("region") if parsed.get("region") is not None else (existing.get("region") or "")),
+        "age_group": str(parsed.get("age_group") or existing.get("age_group") or "18-34"),
+        "preferred_language": str(parsed.get("preferred_language") or existing.get("preferred_language") or "Hinglish"),
+        "brand_personality": str(parsed.get("brand_personality") or existing.get("brand_personality") or "Relatable"),
+        "audience_interests": parsed.get("audience_interests") or existing.get("audience_interests") or [chosen_genre],
+        "pain_points": parsed.get("pain_points") or existing.get("pain_points") or ["Consistent high-retention content"],
+        "platforms": parsed.get("platforms") or existing.get("platforms") or ["Instagram", "YouTube"],
+        "objectives": parsed.get("objectives") or existing.get("objectives") or ["Increase reach", "Increase engagement"],
+        "content_formats": parsed.get("content_formats") or existing.get("content_formats") or ["Reels", "Carousels", "Shorts"],
+        "campaign_objective": str(parsed.get("campaign_objective") or raw_brief[:160] or existing.get("campaign_objective") or ""),
+        "is_default": True,
+    }
+    saved_prof = intel_db.upsert_profile(user_id, up_payload)
+
+    analysis_summary = str(parsed.get("analysis_summary") or "").strip() or (
+        f"Configured {saved_prof['genre']} ({saved_prof['niche']}) strategy for {saved_prof['account_name']} in {saved_prof['preferred_language']}."
+    )
+    brief_record = {
+        "instagram_input": raw_ig,
+        "ig_handle": handle,
+        "custom_brief": raw_brief,
+        "analysis_summary": analysis_summary,
+        "sources_used": signals.get("sources_used") or ["Custom User Brief"],
+        "followers": signals.get("followers"),
+        "bio": signals.get("bio", "")[:240],
+        "analyzed_at": intel_db.utc_now_iso(),
+    }
+    try:
+        import kalaos_backend
+        kalaos_backend.store.set(f"cal-brief:{user_id}:{saved_prof['id']}", brief_record)
+    except Exception:
+        pass
+
+    return {
+        "profile": saved_prof,
+        "profiles": intel_db.list_profiles(user_id),
+        "analysis": brief_record,
+    }
 
 
 def export_calendar(cal: Dict[str, Any], fmt: str = "csv") -> Tuple[str, str, str]:
