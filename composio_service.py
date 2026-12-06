@@ -153,6 +153,44 @@ def _mcp_rpc(ck_key: str, method: str, params: Optional[Dict[str, Any]] = None, 
         return False, 0, {"error": str(exc)}, session_id
 
 
+def _extract_balanced_json(txt: str) -> Optional[Any]:
+    s = str(txt or "").strip()
+    if not s:
+        return None
+    try:
+        return json.loads(s)
+    except Exception:
+        pass
+    start = s.find("{")
+    if start == -1:
+        return None
+    depth = 0
+    in_str = False
+    esc_ch = False
+    for idx in range(start, len(s)):
+        ch = s[idx]
+        if esc_ch:
+            esc_ch = False
+            continue
+        if ch == "\\" and in_str:
+            esc_ch = True
+            continue
+        if ch == '"':
+            in_str = not in_str
+            continue
+        if not in_str:
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    try:
+                        return json.loads(s[start : idx + 1])
+                    except Exception:
+                        return None
+    return None
+
+
 def _mcp_tool_call(ck_key: str, tool_name: str, arguments: Dict[str, Any]) -> Tuple[bool, Any]:
     ok_i, code_i, init_res, sid = _mcp_rpc(
         ck_key,
@@ -161,6 +199,11 @@ def _mcp_tool_call(ck_key: str, tool_name: str, arguments: Dict[str, Any]) -> Tu
     )
     if not ok_i:
         return False, init_res
+    # Send MCP initialized notification cleanly (ignored if stateless)
+    try:
+        _mcp_rpc(ck_key, "notifications/initialized", {}, session_id=sid)
+    except Exception:
+        pass
     ok_c, code_c, call_res, _ = _mcp_rpc(
         ck_key,
         "tools/call",
@@ -169,16 +212,20 @@ def _mcp_tool_call(ck_key: str, tool_name: str, arguments: Dict[str, Any]) -> Tu
     )
     if not ok_c:
         return False, call_res
-    # Extract MCP tool content text JSON
     result_obj = call_res.get("result") if isinstance(call_res, dict) else call_res
     if isinstance(result_obj, dict):
-        content = result_obj.get("content") or []
-        for c in content:
+        is_err = bool(result_obj.get("isError"))
+        if isinstance(result_obj.get("structuredContent"), dict) and result_obj["structuredContent"]:
+            return not is_err, result_obj["structuredContent"]
+        texts: List[str] = []
+        for c in (result_obj.get("content") or []):
             if isinstance(c, dict) and c.get("type") == "text" and c.get("text"):
-                try:
-                    return not bool(result_obj.get("isError")), json.loads(c["text"])
-                except Exception:
-                    return not bool(result_obj.get("isError")), {"text": c["text"]}
+                parsed = _extract_balanced_json(c["text"])
+                if isinstance(parsed, dict):
+                    return not is_err, parsed
+                texts.append(str(c["text"]))
+        if texts:
+            return not is_err, {"text": "\n".join(texts)}
     return True, result_obj
 
 
@@ -358,7 +405,7 @@ def get_or_create_auth_config(toolkit_slug: str) -> str:
 
 
 def _extract_mcp_connections(res_obj: Any) -> Dict[str, Dict[str, Any]]:
-    """Extract toolkit -> connection info from COMPOSIO_MANAGE_CONNECTIONS payload (handles data.results & flat)."""
+    """Extract toolkit -> connection info from COMPOSIO_MANAGE_CONNECTIONS payload (JSON or text)."""
     out: Dict[str, Dict[str, Any]] = {}
     if not isinstance(res_obj, dict):
         return out
@@ -370,13 +417,24 @@ def _extract_mcp_connections(res_obj: Any) -> Dict[str, Dict[str, Any]]:
                 out[str(k).lower()] = v
     elif isinstance(results, list):
         for v in results:
-            if isinstance(v, dict) and (v.get("toolkit") or v.get("app")):
-                tk = str(v.get("toolkit") or v.get("app") or "").lower()
+            if isinstance(v, dict) and (v.get("toolkit") or v.get("app") or v.get("toolkitSlug")):
+                tk = str(v.get("toolkit") or v.get("app") or v.get("toolkitSlug") or "").lower()
                 out[tk] = v
     if not out and (res_obj.get("toolkit") or res_obj.get("redirect_url")):
         tk = str(res_obj.get("toolkit") or "").lower()
         if tk:
             out[tk] = res_obj
+    # Text/Markdown fallback if MCP returned prose summary instead of JSON
+    txt = str(res_obj.get("text") or "")
+    if txt and not out:
+        for line in txt.splitlines():
+            low = line.lower()
+            for slug in ("instagram", "youtube", "tiktok", "linkedin", "twitter"):
+                if slug in low:
+                    has_neg = ("not connected" in low or "no active" in low or "initiated" in low or "pending" in low or "http" in low)
+                    has_pos = ("active" in low or "already connected" in low or "connected" in low) and not has_neg
+                    if has_pos:
+                        out[slug] = {"toolkit": slug, "status": "ACTIVE"}
     return out
 
 
@@ -389,25 +447,40 @@ def list_user_connections(user_id: str) -> List[Dict[str, Any]]:
         ok_m, res_m = _mcp_tool_call(key, "COMPOSIO_MANAGE_CONNECTIONS", {"toolkits": [t["slug"] for t in SUPPORTED_TOOLKITS]})
         if not ok_m:
             ok_m, res_m = _mcp_tool_call(key, "COMPOSIO_MANAGE_CONNECTIONS", {"toolkits": ["instagram", "youtube"]})
+        print(f"[ComposioMCP] manage_connections ok={ok_m} preview={str(res_m)[:350]}", flush=True)
         out: List[Dict[str, Any]] = []
-        if ok_m and isinstance(res_m, dict):
-            parsed = _extract_mcp_connections(res_m)
-            for t in SUPPORTED_TOOLKITS:
-                info = parsed.get(t["slug"]) or {}
-                ca_id = str(info.get("connectedAccountId") or info.get("connected_account_id") or info.get("connection_id") or info.get("id") or "")
-                raw_st = str(info.get("status") or "").upper()
-                is_active = (
-                    raw_st in ("ACTIVE", "CONNECTED", "ALREADY_CONNECTED", "INITIATED_ACTIVE")
-                    or info.get("connected") is True
-                    or (bool(ca_id) and not info.get("redirect_url"))
-                )
-                out.append({
-                    "id": ca_id or f"ck_{t['slug']}",
-                    "toolkit": t["slug"],
-                    "status": "ACTIVE" if is_active else (raw_st or "DISCONNECTED"),
-                    "redirect_url": str(info.get("redirect_url") or ""),
-                    "created_at": "",
-                })
+        parsed = _extract_mcp_connections(res_m) if (ok_m and isinstance(res_m, dict)) else {}
+
+        # Also check attempted toolkits with direct tool probe if manage_connections didn't detect them active
+        attempted = kalaos_backend.store.get(f"composio-attempted:{user_id}") or []
+        for t in SUPPORTED_TOOLKITS:
+            slug = t["slug"]
+            info = parsed.get(slug) or {}
+            ca_id = str(info.get("connectedAccountId") or info.get("connected_account_id") or info.get("connection_id") or info.get("id") or "")
+            raw_st = str(info.get("status") or "").upper()
+            is_active = (
+                raw_st in ("ACTIVE", "CONNECTED", "ALREADY_CONNECTED", "INITIATED_ACTIVE")
+                or info.get("connected") is True
+                or (bool(ca_id) and not info.get("redirect_url"))
+            )
+            if not is_active and slug in attempted and slug in ("instagram", "youtube"):
+                # Live probe: call single-toolkit manage_connections first to re-check without stale batching
+                ok_s, res_s = _mcp_tool_call(key, "COMPOSIO_MANAGE_CONNECTIONS", {"toolkits": [slug]})
+                print(f"[ComposioMCP] single_probe {slug} ok={ok_s} preview={str(res_s)[:260]}", flush=True)
+                p_single = _extract_mcp_connections(res_s) if (ok_s and isinstance(res_s, dict)) else {}
+                s_info = p_single.get(slug) or {}
+                s_ca = str(s_info.get("connectedAccountId") or s_info.get("connected_account_id") or "")
+                s_st = str(s_info.get("status") or "").upper()
+                if s_st in ("ACTIVE", "CONNECTED", "ALREADY_CONNECTED") or s_info.get("connected") is True or (bool(s_ca) and not s_info.get("redirect_url")):
+                    is_active = True
+                    ca_id = s_ca or ca_id
+            out.append({
+                "id": ca_id or f"ck_{slug}",
+                "toolkit": slug,
+                "status": "ACTIVE" if is_active else (raw_st or "DISCONNECTED"),
+                "redirect_url": str(info.get("redirect_url") or ""),
+                "created_at": "",
+            })
         return out
 
     qs = urllib.parse.urlencode({"user_ids": user_id, "limit": "50"})
@@ -447,7 +520,12 @@ def initiate_connection(user_id: str, toolkit_slug: str, callback_url: str = "")
         raise ValueError(f"Unsupported social toolkit: {slug}")
 
     if _is_consumer_key(key):
+        att = list(kalaos_backend.store.get(f"composio-attempted:{user_id}") or [])
+        if slug not in att:
+            att.append(slug)
+            kalaos_backend.store.set(f"composio-attempted:{user_id}", att)
         ok_m, res_m = _mcp_tool_call(key, "COMPOSIO_MANAGE_CONNECTIONS", {"toolkits": [slug]})
+        print(f"[ComposioMCP] initiate {slug} ok={ok_m} preview={str(res_m)[:350]}", flush=True)
         if not ok_m:
             raise RuntimeError(f"Composio MCP manage connection failed for {slug}: {res_m}")
         parsed = _extract_mcp_connections(res_m)
