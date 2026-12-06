@@ -76,23 +76,92 @@ def _get_api_key() -> str:
         return cfg_k
     if os.path.isfile(_COMPOSIO_KEY_FILE):
         try:
-            return open(_COMPOSIO_KEY_FILE, "r", encoding="utf-8").read().strip()
+            k = open(_COMPOSIO_KEY_FILE, "r", encoding="utf-8").read().strip()
+            if k:
+                return k
         except OSError:
             pass
+    try:
+        kv_k = kalaos_backend.store.get("server:composio_api_key")
+        if isinstance(kv_k, str) and kv_k.strip():
+            return kv_k.strip()
+    except Exception:
+        pass
     return ""
 
 
+def _sanitize_key(raw: str) -> str:
+    s = str(raw or "").strip().strip("\"'` ")
+    s = re.sub(r"^(?:export\s+)?(?:COMPOSIO_API_KEY|COMPOSIO_ORG_API_KEY)\s*=\s*", "", s, flags=re.IGNORECASE).strip()
+    s = re.sub(r"^Bearer\s+", "", s, flags=re.IGNORECASE).strip()
+    return s.strip("\"'` ")
+
+
+def _exchange_org_key_for_project_key(org_key: str) -> Optional[str]:
+    """If user pasted an Organization API Key (oak_...), fetch or create a Project API Key (ak_...)."""
+    req = urllib.request.Request(
+        "https://backend.composio.dev/api/v3/org/owner/project/list",
+        headers={"x-org-api-key": org_key, "Accept": "application/json", "User-Agent": "BrandPilotAI/2.0"},
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=12.0) as resp:
+            plist = json.loads(resp.read().decode("utf-8"))
+        for p in (plist.get("data") or plist.get("items") or []):
+            if isinstance(p, dict) and p.get("api_key"):
+                return str(p["api_key"]).strip()
+        # Create a dedicated BrandPilot project and request an API key
+        creq = urllib.request.Request(
+            "https://backend.composio.dev/api/v3/org/owner/project/new",
+            data=json.dumps({"name": "brandpilot-ai-studio", "should_create_api_key": True}).encode("utf-8"),
+            headers={"x-org-api-key": org_key, "Content-Type": "application/json", "User-Agent": "BrandPilotAI/2.0"},
+            method="POST",
+        )
+        with urllib.request.urlopen(creq, timeout=12.0) as cresp:
+            cdata = json.loads(cresp.read().decode("utf-8"))
+            if isinstance(cdata, dict):
+                ak = cdata.get("api_key") or (cdata.get("data") or {}).get("api_key")
+                if ak:
+                    return str(ak).strip()
+    except Exception:
+        return None
+    return None
+
+
 def set_server_api_key(api_key: str) -> bool:
-    """Persist server-level Composio API key securely in data/.composio_key (never returned to UI)."""
-    clean = str(api_key or "").strip()
-    if len(clean) < 10:
+    """Validate & persist server-level Composio Project API key (auto-resolving oak_ Org keys too)."""
+    clean = _sanitize_key(api_key)
+    if len(clean) < 8:
         return False
-    # Verify key validity against /auth_configs?limit=1 before persisting
-    ok, code, _ = _composio_req("GET", "/auth_configs?limit=1", api_key_override=clean)
+
+    # Try as standard Project API key (ak_... or legacy) via v3 endpoints
+    ok, code, err_data = _composio_req("GET", "/toolkits?limit=1", api_key_override=clean)
+    if not ok:
+        ok, code, err_data = _composio_req("GET", "/auth_configs?limit=1", api_key_override=clean)
+
+    # If rejected as Project key, try as Organization API Key (oak_...) and mint/fetch project key
     if not ok and code in (401, 403):
-        raise ValueError("Invalid Composio API key (rejected by backend.composio.dev)")
+        proj_key = _exchange_org_key_for_project_key(clean)
+        if proj_key:
+            clean = proj_key
+            ok, code, err_data = _composio_req("GET", "/toolkits?limit=1", api_key_override=clean)
+
+    if not ok and code in (401, 403):
+        comp_msg = ""
+        if isinstance(err_data, dict):
+            eobj = err_data.get("error") if isinstance(err_data.get("error"), dict) else err_data
+            comp_msg = str(eobj.get("message") or eobj.get("error") or "")
+        hint = "Use a Project API Key (ak_...) or Org Key (oak_...) from app.composio.dev -> Settings -> API Keys."
+        if clean.startswith(("ck_", "uak_")):
+            hint = "Consumer/User keys (ck_/uak_) cannot manage OAuth — please copy a Project API Key (ak_...) from app.composio.dev -> Project Settings -> API Keys."
+        raise ValueError(f"Composio rejected key ({comp_msg or f'HTTP {code}'}). {hint}")
+
     with open(_COMPOSIO_KEY_FILE, "w", encoding="utf-8") as fh:
         fh.write(clean)
+    try:
+        kalaos_backend.store.set("server:composio_api_key", clean)
+    except Exception:
+        pass
     os.environ["COMPOSIO_API_KEY"] = clean
     return True
 

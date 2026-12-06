@@ -1068,9 +1068,9 @@
           Add your Composio Project API Key once on the server so <b>every user</b> can log into their own Instagram Business/Creator, YouTube, TikTok, LinkedIn &amp; X accounts directly for live A-to-Z insights &amp; discovery.
         </p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-          <input class="inp mono" type="password" id="composioKeyInp" style="max-width:340px;background:#fff" placeholder="Paste Composio API key (comp_... / ak_...)">
+          <input class="inp mono" type="password" id="composioKeyInp" style="max-width:360px;background:#fff" placeholder="Paste Project API Key (ak_...) or Org Key (oak_...)">
           <button class="btn btn-primary btn-sm" onclick="window._saveComposioKey()">Save &amp; Enable Composio ✓</button>
-          <a href="https://app.composio.dev/settings" target="_blank" rel="noopener" style="font-size:12px;color:var(--blue);font-weight:600">Get Composio Key ↗</a>
+          <a href="https://app.composio.dev/settings" target="_blank" rel="noopener" style="font-size:12px;color:var(--blue);font-weight:600">Copy Project API Key (ak_...) ↗</a>
         </div>
       </div>`;
     } else {
