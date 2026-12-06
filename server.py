@@ -57,10 +57,13 @@ from timeline_schema import (
 )
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR = os.path.join(BASE_DIR, "data")
+JOBS_DIR = os.path.join(DATA_DIR, "jobs")
 UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
 EXPORT_DIR = os.path.join(BASE_DIR, "exports")
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 
+os.makedirs(JOBS_DIR, exist_ok=True)
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(EXPORT_DIR, exist_ok=True)
 os.makedirs(STATIC_DIR, exist_ok=True)
@@ -255,6 +258,30 @@ def _generate_srt_safe(
 JOBS_LOCK = threading.Lock()
 JOBS: Dict[str, Dict[str, Any]] = {}
 LATEST_JOB_ID: Optional[str] = None
+SERVER_BOOT_ID: str = uuid.uuid4().hex[:8]
+
+
+def _job_file_path(job_id: str) -> Optional[str]:
+    clean = "".join(ch for ch in str(job_id or "") if ch.isalnum() or ch in ("-", "_"))
+    if not clean:
+        return None
+    return os.path.join(JOBS_DIR, f"{clean}.json")
+
+
+def _persist_job_locked(job_id: str, job: Dict[str, Any]) -> None:
+    """Persist lightweight job status metadata (omitting heavy full timeline if large) across restarts."""
+    fpath = _job_file_path(job_id)
+    if not fpath:
+        return
+    try:
+        slim = {k: v for k, v in job.items() if k != "timeline"}
+        slim["boot_id"] = job.get("boot_id") or SERVER_BOOT_ID
+        tmp_path = f"{fpath}.tmp"
+        with open(tmp_path, "w", encoding="utf-8") as fh:
+            json.dump(slim, fh, ensure_ascii=False)
+        os.replace(tmp_path, fpath)
+    except Exception:
+        pass
 
 
 def _build_stage_list(active_stage_id: str, job_status: str = "running") -> List[Dict[str, str]]:
@@ -286,14 +313,33 @@ def _update_job(job_id: str, **updates: Any) -> None:
         stage_id = str(job.get("stage_id") or "assets")
         status = str(job.get("status") or "running")
         job["stages"] = _build_stage_list(stage_id, status)
+        _persist_job_locked(job_id, job)
 
 
 def _get_job_snapshot(job_id: str) -> Optional[Dict[str, Any]]:
     with JOBS_LOCK:
         job = JOBS.get(job_id)
-        if not job:
+        if job:
+            return copy.deepcopy(job)
+        fpath = _job_file_path(job_id)
+        if not fpath or not os.path.isfile(fpath):
             return None
-        return copy.deepcopy(job)
+        try:
+            with open(fpath, "r", encoding="utf-8") as fh:
+                saved = json.load(fh)
+        except Exception:
+            return None
+        if not isinstance(saved, dict):
+            return None
+        if saved.get("status") == "running" and saved.get("boot_id") != SERVER_BOOT_ID:
+            msg = "Server updated or restarted while rendering — click Approve & Render MP4 to start a fresh render."
+            saved["status"] = "error"
+            saved["error"] = msg
+            saved["message"] = msg
+            saved["stages"] = _build_stage_list(str(saved.get("stage_id") or "assets"), "error")
+            _persist_job_locked(job_id, saved)
+        JOBS[job_id] = saved
+        return copy.deepcopy(saved)
 
 
 def _safe_contained_path(base_dir: str, rel_or_url_path: str) -> Optional[str]:
@@ -1774,7 +1820,9 @@ class StudioHandler(BaseHTTPRequestHandler):
                 "qa_report": None,
                 "duration": 0.0,
                 "error": None,
+                "boot_id": SERVER_BOOT_ID,
             }
+            _persist_job_locked(job_id, JOBS[job_id])
 
         worker = threading.Thread(
             target=_run_render_job,

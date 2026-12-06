@@ -3026,6 +3026,7 @@
         const data = await resp.json();
         if ((!data.success && !data.ok) || !data.job_id) throw new Error(data.error || "Failed to start render job");
         currentJobId = data.job_id;
+        pollErrorStreak = 0;
         pollTimer = setInterval(() => pollJobStatus(currentJobId), 700);
         pollJobStatus(currentJobId);
       } catch (err) {
@@ -3062,11 +3063,14 @@
       }
     }
 
+    let pollErrorStreak = 0;
+
     async function pollJobStatus(jobId) {
       try {
         const resp = await fetch(`/api/job/${encodeURIComponent(jobId)}`);
         const job = await resp.json();
         if (!job.success && !job.ok) throw new Error(job.error || "Job lookup failed");
+        pollErrorStreak = 0;
         updateRenderProgressUI(job);
         if (job.status === "done") {
           clearInterval(pollTimer); pollTimer = null;
@@ -3080,10 +3084,21 @@
           showBanner(`Render error: ${job.error || job.message}`, "error");
         }
       } catch (err) {
+        const msg = String(err?.message || err || "");
+        const isNotFound = /not found/i.test(msg);
+        pollErrorStreak += 1;
+        if (!isNotFound && pollErrorStreak < 4) {
+          return; // brief network/proxy hiccup; keep polling
+        }
         clearInterval(pollTimer); pollTimer = null;
         approveRenderBtn.disabled = false;
         approveRenderBtn.textContent = "🎬 Approve & Render MP4";
-        showBanner(`Job polling error: ${err.message}`, "error");
+        showBanner(
+          isNotFound
+            ? `Render session '${jobId}' expired after a server restart/deploy. Please click Approve & Render MP4 again.`
+            : `Job polling error: ${msg}`,
+          "error"
+        );
       }
     }
 
