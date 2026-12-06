@@ -1908,6 +1908,14 @@
       };
     }
 
+    function getUploadApiUrl(path, totalBytes = 0) {
+      const isVercel = window.location.hostname.endsWith(".vercel.app");
+      if (isVercel && totalBytes > 3.5 * 1024 * 1024) {
+        return `https://brandpilot-ai-production-3d375cdc.up.railway.app${path}`;
+      }
+      return path;
+    }
+
     extractRefBtn.addEventListener("click", async () => {
       hideBanner();
       const urlVal = refUrlInput.value.trim();
@@ -1928,7 +1936,7 @@
           fd.append("use_viral_drop", String(refViralDropToggle.checked));
           if (startVal !== "") fd.append("start_offset", startVal);
           fd.append("reduce_vocals", String(refReduceVocalsToggle.checked));
-          resp = await fetch("/api/reference/extract", { method: "POST", body: fd });
+          resp = await fetch(getUploadApiUrl("/api/reference/extract", refSelectedFile.size || 0), { method: "POST", body: fd });
         } else {
           resp = await fetch("/api/reference/extract", {
             method: "POST",
@@ -2134,7 +2142,7 @@
       const fd = new FormData();
       fd.append("video", file);
       try {
-        const resp = await fetch("/api/upload", { method: "POST", body: fd });
+        const resp = await fetch(getUploadApiUrl("/api/upload", file.size || 0), { method: "POST", body: fd });
         const data = await resp.json();
         if (!data.success && !data.ok) throw new Error(data.error || "Upload failed");
         rawFilename = data.filename;
@@ -2190,8 +2198,9 @@
       hideBanner();
       const fd = new FormData();
       files.forEach(f => fd.append("broll", f));
+      const totalBrollBytes = files.reduce((acc, f) => acc + (f.size || 0), 0);
       try {
-        const resp = await fetch("/api/upload_broll", { method: "POST", body: fd });
+        const resp = await fetch(getUploadApiUrl("/api/upload_broll", totalBrollBytes), { method: "POST", body: fd });
         const data = await resp.json();
         if (!data.ok && !data.success) throw new Error(data.error || "B-roll upload failed");
         (data.clips || []).forEach(c => uploadedBrollClips.push(c));

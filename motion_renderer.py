@@ -2477,7 +2477,7 @@ class ChromeOverlayRenderer:
             self.session_id,
         )
         png_bytes = base64.b64decode(shot["result"]["data"])
-        if len(self._png_cache) > 120:
+        if len(self._png_cache) > 36:
             self._png_cache.clear()
         self._png_cache[state_key] = png_bytes
         return png_bytes
@@ -2884,6 +2884,9 @@ def _render_motion_card_base(
     local_beats: List[float],
 ) -> None:
     """Turn a themed architectural grid PNG into a 30fps subtly breathing studio backdrop."""
+    low_mem = sys.platform.startswith("linux") or bool(os.environ.get("LOW_MEM_FFMPEG"))
+    zw = _even(width * (1.22 if low_mem else 2.0), width)
+    zh = _even(height * (1.22 if low_mem else 2.0), height)
     frames = max(1, int(round(dur * fps)))
     if local_beats or motion == "punch-in":
         base_z = 1.04 if motion == "punch-in" else 1.00
@@ -2892,7 +2895,7 @@ def _render_motion_card_base(
         z_expr = f"1+0.05*min(on/{max(frames - 1, 1)},1)"
 
     vf = (
-        f"scale={width * 2}:{height * 2},"
+        f"scale={zw}:{zh}:flags=bilinear,"
         f"zoompan=z='{z_expr}':"
         f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
         f"d={frames}:s={width}x{height}:fps={fps},"
@@ -2904,7 +2907,7 @@ def _render_motion_card_base(
         "-threads", FFMPEG_THREADS, "-filter_threads", "1",
         "-i", bg_png,
         "-vf", vf,
-        "-c:v", "libx264", "-preset", "ultrafast", "-threads", FFMPEG_THREADS, "-crf", "16", "-pix_fmt", "yuv420p", "-color_range", "tv",
+        "-c:v", "libx264", "-preset", "veryfast", "-threads", FFMPEG_THREADS, "-crf", "19", "-pix_fmt", "yuv420p", "-color_range", "tv",
         out_mp4,
     ]
     subprocess.run(cmd, check=True, capture_output=True, text=True)
@@ -2955,23 +2958,32 @@ def _render_scene_streaming(
     else:
         grade_eq = "eq=contrast=1.08:saturation=1.12:gamma=0.97"
 
-    retro_grain = ",noise=alls=7:allf=t+u" if (skill_id == "retro" and asset_type != "motion_card") else ""
+    low_mem = sys.platform.startswith("linux") or bool(os.environ.get("LOW_MEM_FFMPEG"))
+    zw = _even(width * (1.25 if low_mem else 2.0), width)
+    zh = _even(height * (1.25 if low_mem else 2.0), height)
+    scale_flags = "bilinear" if low_mem else "lanczos"
+
+    retro_grain = ",noise=alls=7:allf=t+u" if (not low_mem and skill_id == "retro" and asset_type != "motion_card") else ""
     beat_role = str(scene.get("beat_role") or "value").strip().lower()
     cut_flash = (
         ",eq=brightness='0.12*max(0,1-t/0.12)':eval=frame"
         if (asset_type != "motion_card" and (motion == "punch-in" or beat_role in ("hook", "proof")))
         else ""
     )
-    film_curves = ",curves=all='0/0 0.25/0.22 0.78/0.82 1/0.97'"
+    film_curves = "" if low_mem else ",curves=all='0/0 0.25/0.22 0.78/0.82 1/0.97'"
+    sharp_fx = "" if low_mem else ",unsharp=5:5:0.48:5:5:0.0"
+    blur_fx = "boxblur=4:1" if low_mem else "gblur=sigma=6:steps=1"
     card_bg_fx = (
-        ",gblur=sigma=6:steps=1,eq=brightness=-0.14:contrast=1.10:saturation=0.92,vignette=angle=PI/4.2"
+        f",{blur_fx},eq=brightness=-0.14:contrast=1.10:saturation=0.92,vignette=angle=PI/4.2"
         if asset_type == "motion_card"
-        else f",{grade_eq}{film_curves}{cut_flash}{retro_grain},unsharp=5:5:0.48:5:5:0.0,vignette=angle=PI/4.6"
+        else f",{grade_eq}{film_curves}{cut_flash}{retro_grain}{sharp_fx},vignette=angle=PI/4.6"
     )
 
+    temp_base_mp4: Optional[str] = None
     if (asset_type == "motion_card" and not clip_path and not image_path) or (not clip_path and not image_path):
         assert bg_png is not None
         base_mp4 = os.path.join(scene_work_dir, f"base_{scene_idx}.mp4")
+        temp_base_mp4 = base_mp4
         _render_motion_card_base(bg_png, base_mp4, dur, width, height, fps, motion, accent_hex, local_beats)
         base_input_args = ["-i", base_mp4]
         base_vf = f"[0:v]fps={fps},setsar=1,format=yuv420p[base]"
@@ -2995,8 +3007,8 @@ def _render_scene_streaming(
             # Crisp 0.20s impact whip snap-zoom (1.30 -> 1.18 settle) for talking-head / hook / proof cuts
             z_expr = _build_beat_zoom_expr(1.18, 0.032, local_beats, fps) + f"+0.12*max(0,1-on/{max(int(round(0.20 * fps)), 1)})"
             base_vf = (
-                f"[0:v]fps={fps},scale={width * 2}:{height * 2}:force_original_aspect_ratio=increase:flags=lanczos,"
-                f"crop={width * 2}:{height * 2},"
+                f"[0:v]fps={fps},scale={zw}:{zh}:force_original_aspect_ratio=increase:flags={scale_flags},"
+                f"crop={zw}:{zh},"
                 f"zoompan=z='{z_expr}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
                 f"d=1:s={width}x{height}:fps={fps}{card_bg_fx},"
                 f"scale=out_range=tv,setsar=1,trim=duration={dur:.4f},setpts=PTS-STARTPTS,format=yuv420p[base]"
@@ -3006,8 +3018,8 @@ def _render_scene_streaming(
                 # Seamless continuous motif slow dolly push
                 z_expr = _build_beat_zoom_expr(1.00, 0.020, local_beats, fps, ramp_zoom=0.07, total_frames=frames)
                 base_vf = (
-                    f"[0:v]fps={fps},scale={width * 2}:{height * 2}:force_original_aspect_ratio=increase:flags=lanczos,"
-                    f"crop={width * 2}:{height * 2},"
+                    f"[0:v]fps={fps},scale={zw}:{zh}:force_original_aspect_ratio=increase:flags={scale_flags},"
+                    f"crop={zw}:{zh},"
                     f"zoompan=z='{z_expr}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
                     f"d=1:s={width}x{height}:fps={fps}{card_bg_fx},"
                     f"scale=out_range=tv,setsar=1,trim=duration={dur:.4f},setpts=PTS-STARTPTS,format=yuv420p[base]"
@@ -3015,15 +3027,15 @@ def _render_scene_streaming(
             elif local_beats:
                 z_expr = _build_beat_zoom_expr(1.00, 0.025, local_beats, fps)
                 base_vf = (
-                    f"[0:v]fps={fps},scale={width * 2}:{height * 2}:force_original_aspect_ratio=increase:flags=lanczos,"
-                    f"crop={width * 2}:{height * 2},"
+                    f"[0:v]fps={fps},scale={zw}:{zh}:force_original_aspect_ratio=increase:flags={scale_flags},"
+                    f"crop={zw}:{zh},"
                     f"zoompan=z='{z_expr}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
                     f"d=1:s={width}x{height}:fps={fps}{card_bg_fx},"
                     f"scale=out_range=tv,setsar=1,trim=duration={dur:.4f},setpts=PTS-STARTPTS,format=yuv420p[base]"
                 )
             else:
                 base_vf = (
-                    f"[0:v]fps={fps},scale={width}:{height}:force_original_aspect_ratio=increase:flags=lanczos,"
+                    f"[0:v]fps={fps},scale={width}:{height}:force_original_aspect_ratio=increase:flags={scale_flags},"
                     f"crop={width}:{height}{card_bg_fx},"
                     f"scale=out_range=tv,setsar=1,trim=duration={dur:.4f},setpts=PTS-STARTPTS,format=yuv420p[base]"
                 )
@@ -3031,8 +3043,8 @@ def _render_scene_streaming(
             # Smooth Cinema Dolly Push + subtle gimbal handheld float on slow-zoom-in
             z_expr = _build_beat_zoom_expr(1.00, 0.028, local_beats, fps, ramp_zoom=0.11, total_frames=frames)
             base_vf = (
-                f"[0:v]fps={fps},scale={width * 2}:{height * 2}:force_original_aspect_ratio=increase:flags=lanczos,"
-                f"crop={width * 2}:{height * 2},"
+                f"[0:v]fps={fps},scale={zw}:{zh}:force_original_aspect_ratio=increase:flags={scale_flags},"
+                f"crop={zw}:{zh},"
                 f"zoompan=z='{z_expr}':x='iw/2-(iw/zoom/2)+3.5*sin(on*0.04)':y='ih/2-(ih/zoom/2)+2.0*cos(on*0.035)':"
                 f"d=1:s={width}x{height}:fps={fps}{card_bg_fx},"
                 f"scale=out_range=tv,setsar=1,trim=duration={dur:.4f},setpts=PTS-STARTPTS,format=yuv420p[base]"
@@ -3043,7 +3055,7 @@ def _render_scene_streaming(
         if motion == "punch-in":
             z_expr = _build_beat_zoom_expr(1.18, 0.030, local_beats, fps) + f"+0.10*max(0,1-on/{max(int(round(0.22 * fps)), 1)})"
             base_vf = (
-                f"[0:v]scale={width * 2}:{height * 2}:force_original_aspect_ratio=increase:flags=lanczos,crop={width * 2}:{height * 2},"
+                f"[0:v]scale={zw}:{zh}:force_original_aspect_ratio=increase:flags={scale_flags},crop={zw}:{zh},"
                 f"zoompan=z='{z_expr}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
                 f"d={frames}:s={width}x{height}:fps={fps}{card_bg_fx},"
                 f"scale=out_range=tv,setsar=1,trim=duration={dur:.4f},setpts=PTS-STARTPTS,format=yuv420p[base]"
@@ -3051,13 +3063,13 @@ def _render_scene_streaming(
         elif motion == "static" and not local_beats:
             base_input_args = ["-loop", "1", "-framerate", str(fps), "-t", f"{dur:.4f}", "-i", image_path]
             base_vf = (
-                f"[0:v]scale={width}:{height}:force_original_aspect_ratio=increase:flags=lanczos,crop={width}:{height}{card_bg_fx},"
+                f"[0:v]scale={width}:{height}:force_original_aspect_ratio=increase:flags={scale_flags},crop={width}:{height}{card_bg_fx},"
                 f"scale=out_range=tv,setsar=1,format=yuv420p[base]"
             )
         else:
             z_expr = _build_beat_zoom_expr(1.00, 0.025, local_beats, fps, ramp_zoom=0.09, total_frames=frames)
             base_vf = (
-                f"[0:v]scale={width * 2}:{height * 2}:force_original_aspect_ratio=increase:flags=lanczos,crop={width * 2}:{height * 2},"
+                f"[0:v]scale={zw}:{zh}:force_original_aspect_ratio=increase:flags={scale_flags},crop={zw}:{zh},"
                 f"zoompan=z='{z_expr}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
                 f"d={frames}:s={width}x{height}:fps={fps}{card_bg_fx},"
                 f"scale=out_range=tv,setsar=1,trim=duration={dur:.4f},setpts=PTS-STARTPTS,format=yuv420p[base]"
@@ -3078,7 +3090,7 @@ def _render_scene_streaming(
         "-f", "image2pipe", "-vcodec", "png", "-framerate", str(OVERLAY_FPS), "-i", "-",
         "-filter_complex", filter_complex,
         "-map", "[vout]",
-        "-c:v", "libx264", "-preset", "ultrafast", "-threads", FFMPEG_THREADS, "-crf", "16", "-pix_fmt", "yuv420p", "-color_range", "tv",
+        "-c:v", "libx264", "-preset", "veryfast", "-threads", FFMPEG_THREADS, "-crf", "19", "-pix_fmt", "yuv420p", "-color_range", "tv",
         "-t", f"{dur:.4f}",
         out_mp4,
     ]
@@ -3098,6 +3110,12 @@ def _render_scene_streaming(
         except BrokenPipeError:
             pass
         rc = proc.wait()
+
+    if temp_base_mp4 and os.path.exists(temp_base_mp4):
+        try:
+            os.remove(temp_base_mp4)
+        except OSError:
+            pass
 
     if rc != 0:
         err_tail = ""
@@ -3604,6 +3622,7 @@ def render_timeline(
                 out_mp4=scene_out,
             )
             scene_mp4s.append(scene_out)
+            renderer._png_cache.clear()
             pct = 20 + int(round(((idx + 1) / total_scenes) * 60))
             _notify_progress(progress_cb, pct, f"Animated scene {idx + 1}/{total_scenes}")
 
