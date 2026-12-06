@@ -10,247 +10,376 @@
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400;1,600&family=Inter:wght@400;500;600&family=Noto+Sans+Devanagari:wght@400;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 :root{
-  --bg:#FAFAFA; --surface:#FFFFFF; --surface2:#F4F5F7; --border:#E6E8EC; --border2:#D9DCE1;
-  --ink:#111318; --ink2:#5B616B; --ink3:#9AA0AA;
-  --blue:#1A73E8; --blue-soft:#E8F0FE; --green:#0F9D58; --green-soft:#E6F4EA;
-  --amber:#E37400; --amber-soft:#FEF3E2; --red:#D93025; --red-soft:#FCE8E6;
-  --violet:#7C3AED;
+  --bg:#F4F6FB; --surface:#FFFFFF; --surface2:#EEF2F7; --border:#E3E7F0; --border2:#CFD6E4;
+  --ink:#0D111A; --ink2:#4E5768; --ink3:#8792A6;
+  --blue:#2563EB; --blue-soft:#EBF2FF; --green:#059669; --green-soft:#E6F7EE;
+  --amber:#D97706; --amber-soft:#FEF3C7; --red:#DC2626; --red-soft:#FEE2E2;
+  --violet:#7C3AED; --lime:#C5F849;
   --sans:'Plus Jakarta Sans',system-ui,sans-serif; --ui:'Inter',system-ui,sans-serif;
   --dev:'Noto Sans Devanagari',sans-serif; --mono:'JetBrains Mono',monospace;
-  --r:14px; --r-sm:9px;
-  --shadow:0 1px 2px rgba(17,19,24,.04),0 8px 24px rgba(17,19,24,.06);
-  --shadow-lg:0 2px 6px rgba(17,19,24,.05),0 24px 64px rgba(17,19,24,.12);
+  --r:16px; --r-sm:10px;
+  --shadow:0 1px 2px rgba(13,17,26,.04),0 8px 24px rgba(13,17,26,.05);
+  --shadow-lg:0 4px 12px rgba(13,17,26,.06),0 24px 64px rgba(13,17,26,.12);
 }
 *{margin:0;padding:0;box-sizing:border-box}
-html{scroll-behavior:smooth}
-body{background:var(--bg);color:var(--ink);font-family:var(--ui);font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+html{scroll-behavior:smooth;max-width:100%;overflow-x:clip}
+body{background:var(--bg);color:var(--ink);font-family:var(--ui);font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased;overflow-x:clip;max-width:100%}
 ::selection{background:var(--blue);color:#fff}
-button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit;-webkit-tap-highlight-color:transparent}
 input,textarea,select{font-family:inherit;font-size:14px;color:var(--ink)}
 a{color:var(--blue);text-decoration:none}
-h1,h2,h3,h4{font-family:var(--sans);letter-spacing:-.02em}
+h1,h2,h3,h4{font-family:var(--sans);letter-spacing:-.025em}
 .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .dev{font-family:var(--dev)}
+.svg-ic{width:16px;height:16px;flex:none;display:inline-block;vertical-align:middle}
+.ic-badge{width:28px;height:28px;border-radius:9px;display:inline-grid;place-items:center;flex:none}
+.table-wrap-x{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
 
 /* ---------- grain ---------- */
-.grain{position:fixed;inset:-50%;width:200%;height:200%;pointer-events:none;z-index:2000;opacity:.05;
+.grain{position:fixed;inset:-50%;width:200%;height:200%;pointer-events:none;z-index:2000;opacity:.035;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
   animation:grain 8s steps(10) infinite}
 @keyframes grain{0%,100%{transform:translate(0,0)}20%{transform:translate(-2%,2%)}40%{transform:translate(2%,-1%)}60%{transform:translate(-1%,-2%)}80%{transform:translate(1%,2%)}}
 
-/* ---------- reveal ---------- */
-.rv{opacity:0;transform:translateY(26px);transition:opacity .8s cubic-bezier(.16,1,.3,1),transform .8s cubic-bezier(.16,1,.3,1)}
+/* ---------- reveal & motion ---------- */
+.rv{opacity:0;transform:translateY(24px);transition:opacity .75s cubic-bezier(.16,1,.3,1),transform .75s cubic-bezier(.16,1,.3,1)}
 .rv.in{opacity:1;transform:none}
+@keyframes floatOrb{0%,100%{transform:translate3d(0,0,0) scale(1)}50%{transform:translate3d(24px,-22px,0) scale(1.06)}}
+@keyframes gradFlow{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
+@keyframes eqBar{0%,100%{transform:scaleY(.35)}50%{transform:scaleY(1)}}
+@keyframes shimmer{0%{transform:translateX(-100%)}100%{transform:translateX(200%)}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.rv{opacity:1;transform:none}}
 
-/* ================= LANDING ================= */
-#landing{position:relative}
-.lnav{position:fixed;top:0;left:0;right:0;z-index:100;display:flex;align-items:center;justify-content:space-between;
-  padding:16px 32px;background:rgba(250,250,250,.82);backdrop-filter:blur(14px);border-bottom:1px solid var(--border)}
-.logo{display:flex;align-items:center;gap:10px;font-family:var(--sans);font-weight:800;font-size:19px;letter-spacing:-.03em}
-.logo-mark{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,var(--ink) 0%,#2A2E37 100%);display:grid;place-items:center;color:#fff;font-size:15px;font-weight:800;box-shadow:0 4px 12px rgba(17,19,24,.25)}
-.logo-mark .dev{font-weight:700}
-.lnav-links{display:flex;gap:28px;font-size:14px;font-weight:500;color:var(--ink2)}
-.lnav-links a{color:var(--ink2)}
-.lnav-links a:hover{color:var(--ink)}
-.btn{display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:14px;padding:11px 20px;border-radius:11px;transition:all .22s cubic-bezier(.16,1,.3,1);white-space:nowrap}
-.btn-primary{background:var(--ink);color:#fff;box-shadow:0 4px 14px rgba(17,19,24,.22)}
-.btn-primary:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(17,19,24,.28)}
-.btn-blue{background:var(--blue);color:#fff;box-shadow:0 4px 14px rgba(26,115,232,.3)}
-.btn-blue:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(26,115,232,.36)}
+/* ================= REDESIGNED LANDING (DARK STUDIO OBSIDIAN) ================= */
+#landing{
+  --l-bg:#06080F; --l-surface:#0D1220; --l-surface2:#131A2C;
+  --l-border:rgba(255,255,255,.09); --l-border2:rgba(255,255,255,.18);
+  --l-ink:#F8FAFC; --l-ink2:#94A3B8; --l-ink3:#64748B;
+  position:relative;background:var(--l-bg);color:var(--l-ink);overflow-x:clip;
+}
+#landing a{color:inherit}
+.lnav{
+  position:fixed;top:0;left:0;right:0;z-index:120;display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:14px 32px;background:rgba(6,8,15,.72);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+  border-bottom:1px solid var(--l-border);transition:background .25s,border-color .25s;
+}
+.logo{display:flex;align-items:center;gap:10px;font-family:var(--sans);font-weight:800;font-size:18px;letter-spacing:-.03em;white-space:nowrap}
+.logo-mark{width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,#2563EB 0%,#7C3AED 55%,#22D3EE 100%);display:grid;place-items:center;color:#fff;font-size:13px;font-weight:800;box-shadow:0 4px 18px rgba(37,99,235,.4);flex:none}
+.logo-pill{font-family:var(--mono);font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;background:rgba(197,248,73,.14);color:var(--lime);border:1px solid rgba(197,248,73,.3);letter-spacing:.04em}
+.lnav-links{display:flex;gap:26px;font-size:13.5px;font-weight:500;color:var(--l-ink2)}
+.lnav-links a{transition:color .18s}
+.lnav-links a:hover{color:#fff}
+.lnav-actions{display:flex;align-items:center;gap:9px}
+.lnav-mob-btn{display:none;width:38px;height:38px;border-radius:10px;border:1px solid var(--l-border2);background:rgba(255,255,255,.04);color:#fff;place-items:center}
+.lnav-mob-drawer{display:none;position:fixed;top:67px;left:12px;right:12px;z-index:119;background:rgba(13,18,32,.97);backdrop-filter:blur(22px);border:1px solid var(--l-border2);border-radius:16px;padding:14px;flex-direction:column;gap:6px;box-shadow:0 24px 60px rgba(0,0,0,.6)}
+.lnav-mob-drawer.on{display:flex;animation:fadeUp .25s}
+.lnav-mob-drawer a{padding:11px 12px;border-radius:10px;font-weight:600;font-size:14px;color:var(--l-ink2);display:flex;align-items:center;justify-content:space-between}
+.lnav-mob-drawer a:hover{background:rgba(255,255,255,.06);color:#fff}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:600;font-size:14px;padding:11px 20px;border-radius:11px;transition:all .22s cubic-bezier(.16,1,.3,1);white-space:nowrap}
+.btn:active{transform:scale(.97)}
+.btn-primary{background:var(--ink);color:#fff;box-shadow:0 4px 14px rgba(13,17,26,.18)}
+.btn-primary:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(13,17,26,.24)}
+.btn-blue{background:var(--blue);color:#fff;box-shadow:0 4px 14px rgba(37,99,235,.28)}
+.btn-blue:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(37,99,235,.36)}
 .btn-ghost{border:1px solid var(--border2);background:var(--surface);color:var(--ink)}
 .btn-ghost:hover{border-color:var(--ink)}
-.btn-sm{padding:7px 13px;font-size:13px;border-radius:9px}
-.hero{min-height:100vh;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:130px 24px 60px;position:relative;overflow:hidden}
-.hero-glow{position:absolute;width:900px;height:900px;border-radius:50%;filter:blur(120px);opacity:.5;pointer-events:none}
-.hg1{background:radial-gradient(circle,rgba(26,115,232,.16),transparent 65%);top:-320px;left:-200px}
-.hg2{background:radial-gradient(circle,rgba(15,157,88,.13),transparent 65%);bottom:-380px;right:-220px}
-.hg3{background:radial-gradient(circle,rgba(227,116,0,.10),transparent 60%);top:30%;left:55%}
-.hero-eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--ink2);
-  border:1px solid var(--border2);background:var(--surface);padding:7px 16px;border-radius:100px;margin-bottom:28px;box-shadow:var(--shadow)}
-.hero-eyebrow .dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px var(--green-soft);animation:pulse 2.4s infinite}
-@keyframes pulse{0%,100%{box-shadow:0 0 0 3px var(--green-soft)}50%{box-shadow:0 0 0 6px rgba(15,157,88,.12)}}
-.hero h1{font-size:clamp(44px,7.2vw,96px);font-weight:800;line-height:1.02;letter-spacing:-.045em;max-width:1000px}
-.hero h1 .accent{background:linear-gradient(100deg,var(--blue),var(--violet) 55%,var(--amber));-webkit-background-clip:text;background-clip:text;color:transparent}
-.hero h1 .dev{display:inline-block}
-.hero-sub{margin-top:26px;font-size:clamp(16px,2vw,20px);color:var(--ink2);max-width:640px;line-height:1.6}
-.hero-sub b{color:var(--ink);font-weight:600}
-.hero-cta{margin-top:38px;display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
-.hero-stats{margin-top:56px;display:flex;gap:0;flex-wrap:wrap;justify-content:center;border:1px solid var(--border);border-radius:18px;background:var(--surface);box-shadow:var(--shadow);overflow:hidden}
-.hstat{padding:20px 34px;border-right:1px solid var(--border);min-width:150px}
-.hstat:last-child{border-right:none}
-.hstat .num{font-family:var(--mono);font-size:26px;font-weight:700;letter-spacing:-.02em}
-.hstat .num em{font-style:normal;color:var(--blue)}
-.hstat .lbl{font-size:12px;color:var(--ink2);margin-top:3px;font-weight:500}
-/* app mockup */
-.mock-wrap{margin:70px auto 0;max-width:1120px;width:100%;perspective:1600px;padding:0 24px}
-.mock{background:var(--surface);border:1px solid var(--border);border-radius:20px;box-shadow:var(--shadow-lg);overflow:hidden;
-  transform:rotateX(7deg);transition:transform .6s cubic-bezier(.16,1,.3,1)}
-.mock-wrap:hover .mock{transform:rotateX(0deg)}
-.mock-bar{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--border);background:var(--surface2)}
-.mock-bar span{width:11px;height:11px;border-radius:50%}
-.mock-bar .r{background:#FF5F57}.mock-bar .y{background:#FEBC2E}.mock-bar .g{background:#28C840}
-.mock-url{margin-left:12px;flex:1;max-width:340px;background:var(--surface);border:1px solid var(--border);border-radius:8px;font-size:12px;color:var(--ink2);padding:5px 12px;font-family:var(--mono);text-align:left}
-.mock-body{display:grid;grid-template-columns:190px 1fr;min-height:420px;text-align:left}
-.mock-side{border-right:1px solid var(--border);padding:18px 12px;background:var(--bg)}
-.mock-side .ms-logo{display:flex;align-items:center;gap:8px;font-family:var(--sans);font-weight:800;font-size:15px;padding:4px 8px 16px}
-.mock-nav{display:flex;flex-direction:column;gap:2px}
-.mock-nav div{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:9px;font-size:13px;font-weight:500;color:var(--ink2)}
-.mock-nav div.on{background:var(--blue-soft);color:var(--blue);font-weight:600}
-.mock-nav .ic{width:15px;height:15px;border-radius:4px;background:currentColor;opacity:.35}
-.mock-nav div.on .ic{opacity:.7}
-.mock-main{padding:22px 26px;background:var(--surface)}
-.mock-banner{background:linear-gradient(115deg,#111318,#232838 60%,#1A73E8 160%);color:#fff;border-radius:14px;padding:18px 22px;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}
-.mock-banner .t{font-family:var(--sans);font-weight:700;font-size:16px}
-.mock-banner .s{font-size:12.5px;opacity:.75;margin-top:3px}
-.mock-banner .b{background:#fff;color:var(--ink);font-weight:700;font-size:12.5px;padding:8px 16px;border-radius:9px;white-space:nowrap}
-.mock-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:16px}
-.mock-card{border:1px solid var(--border);border-radius:12px;padding:14px;background:var(--bg)}
-.mock-card .tag{font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;padding:3px 8px;border-radius:6px;display:inline-block}
-.mock-card .h{font-weight:600;font-size:13px;margin-top:8px;line-height:1.35}
-.mock-card .m{font-family:var(--mono);font-size:11px;color:var(--ink2);margin-top:6px}
-/* marquee */
-.marquee{margin-top:90px;border-top:1px solid var(--border);border-bottom:1px solid var(--border);background:var(--surface);overflow:hidden;padding:18px 0;position:relative}
-.marquee-track{display:flex;gap:0;width:max-content;animation:mq 32s linear infinite}
-.marquee-track span{display:inline-flex;align-items:center;gap:12px;padding:0 26px;font-family:var(--sans);font-weight:700;font-size:15px;letter-spacing:.02em;color:var(--ink2);white-space:nowrap}
-.marquee-track span i{width:6px;height:6px;border-radius:50%;background:var(--blue);display:inline-block}
-@keyframes mq{to{transform:translateX(-50%)}}
-/* sections */
-.section{padding:110px 24px;max-width:1160px;margin:0 auto}
-.sec-eyebrow{font-size:12.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--blue);margin-bottom:14px}
-.sec-title{font-size:clamp(30px,4.4vw,52px);font-weight:800;letter-spacing:-.035em;line-height:1.08;max-width:720px}
-.sec-sub{margin-top:16px;color:var(--ink2);font-size:17px;max-width:600px;line-height:1.6}
-.feat-grid{margin-top:56px;display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
-.feat{border:1px solid var(--border);border-radius:18px;padding:28px;background:var(--surface);transition:all .3s cubic-bezier(.16,1,.3,1);position:relative;overflow:hidden}
-.feat:hover{transform:translateY(-4px);box-shadow:var(--shadow-lg);border-color:var(--border2)}
-.feat .fic{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;font-size:19px;margin-bottom:18px}
-.feat h3{font-size:17.5px;font-weight:700;margin-bottom:9px}
-.feat p{font-size:14px;color:var(--ink2);line-height:1.6}
-.feat .fchip{position:absolute;top:22px;right:22px;font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:4px 9px;border-radius:100px}
-/* killer band */
-.killer{background:var(--ink);color:#fff;border-radius:28px;padding:clamp(36px,6vw,72px);position:relative;overflow:hidden}
-.killer::before{content:"";position:absolute;width:600px;height:600px;border-radius:50%;background:radial-gradient(circle,rgba(26,115,232,.35),transparent 65%);top:-260px;right:-160px;filter:blur(60px)}
-.killer::after{content:"";position:absolute;width:500px;height:500px;border-radius:50%;background:radial-gradient(circle,rgba(15,157,88,.25),transparent 65%);bottom:-220px;left:-140px;filter:blur(60px)}
-.killer-grid{display:grid;grid-template-columns:1fr 1fr;gap:clamp(28px,5vw,64px);position:relative;z-index:1;align-items:center}
-.killer h2{font-size:clamp(28px,3.6vw,44px);font-weight:800;letter-spacing:-.03em;line-height:1.1}
-.killer .klist{display:flex;flex-direction:column;gap:14px}
-.kitem{display:flex;gap:16px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:18px 20px;backdrop-filter:blur(8px)}
-.kitem .kn{font-family:var(--mono);font-weight:700;color:#7EB3F7;font-size:13px;padding-top:2px}
-.kitem h4{font-size:15.5px;font-weight:700}
-.kitem p{font-size:13px;color:rgba(255,255,255,.65);margin-top:4px;line-height:1.55}
-/* workflow */
-.flow{margin-top:56px;display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
-.fstep{border:1px solid var(--border);border-radius:14px;padding:18px 16px;background:var(--surface);position:relative}
-.fstep .n{font-family:var(--mono);font-size:11px;font-weight:700;color:var(--blue);letter-spacing:.06em}
-.fstep h4{font-size:13.5px;font-weight:700;margin-top:8px;line-height:1.3}
-.fstep p{font-size:11.5px;color:var(--ink2);margin-top:6px;line-height:1.5}
-/* pricing */
-.price-grid{margin-top:56px;display:grid;grid-template-columns:repeat(4,1fr);gap:16px;align-items:stretch}
-.price{border:1px solid var(--border);border-radius:20px;padding:28px;background:var(--surface);display:flex;flex-direction:column;transition:all .3s cubic-bezier(.16,1,.3,1)}
-.price:hover{transform:translateY(-4px);box-shadow:var(--shadow-lg)}
-.price.pop{background:var(--ink);color:#fff;border-color:var(--ink);position:relative;overflow:hidden}
-.price.pop::before{content:"";position:absolute;width:300px;height:300px;border-radius:50%;background:radial-gradient(circle,rgba(26,115,232,.4),transparent 65%);top:-140px;right:-100px;filter:blur(40px)}
-.price .pname{font-family:var(--sans);font-weight:700;font-size:15px}
-.price .pprice{font-family:var(--mono);font-size:32px;font-weight:700;margin-top:12px;letter-spacing:-.02em}
-.price .pprice small{font-size:13px;font-weight:500;color:var(--ink3)}
-.price.pop .pprice small{color:rgba(255,255,255,.5)}
-.price .pfeats{margin:20px 0 24px;display:flex;flex-direction:column;gap:9px;font-size:13px;color:var(--ink2);flex:1;position:relative;z-index:1}
-.price.pop .pfeats{color:rgba(255,255,255,.72)}
-.price .pfeats div{display:flex;gap:8px;align-items:flex-start}
-.price .pfeats div::before{content:"✓";color:var(--green);font-weight:800;font-size:12px;padding-top:1px}
-.price .badge{position:absolute;top:18px;right:18px;background:var(--blue);color:#fff;font-size:10px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;padding:4px 10px;border-radius:100px;z-index:1}
-.price .btn{justify-content:center;position:relative;z-index:1}
-.price.pop .btn-primary{background:#fff;color:var(--ink)}
-/* faq */
-.faq{max-width:760px;margin:56px auto 0}
-.faq details{border:1px solid var(--border);border-radius:14px;background:var(--surface);margin-bottom:10px;overflow:hidden}
-.faq summary{padding:18px 22px;font-weight:600;font-size:15px;cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center}
-.faq summary::-webkit-details-marker{display:none}
-.faq summary::after{content:"+";font-size:20px;font-weight:400;color:var(--ink3);transition:transform .3s}
-.faq details[open] summary::after{transform:rotate(45deg)}
-.faq .fa-body{padding:0 22px 20px;color:var(--ink2);font-size:14px;line-height:1.65}
-/* cta band */
-.cta-band{text-align:center;padding:110px 24px}
-.cta-band h2{font-size:clamp(34px,5.4vw,64px);font-weight:800;letter-spacing:-.04em;line-height:1.05}
-.cta-band p{margin:20px auto 0;color:var(--ink2);max-width:520px;font-size:17px}
-.cta-band .hero-cta{margin-top:34px}
-footer{border-top:1px solid var(--border);padding:36px 32px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;color:var(--ink2);font-size:13px;background:var(--surface)}
-@media(max-width:1000px){.feat-grid{grid-template-columns:1fr 1fr}.price-grid{grid-template-columns:1fr 1fr}.flow{grid-template-columns:1fr 1fr 1fr}.killer-grid{grid-template-columns:1fr}}
-@media(max-width:640px){.feat-grid,.price-grid,.flow{grid-template-columns:1fr}.mock-body{grid-template-columns:1fr}.mock-side{display:none}.lnav-links{display:none}.hero-stats{flex-direction:column}.hstat{border-right:none;border-bottom:1px solid var(--border)}}
+.btn-sm{padding:8px 14px;font-size:13px;border-radius:9px}
 
-/* ================= APP ================= */
-#app{display:none;height:100vh;grid-template-columns:224px 1fr 320px;overflow:hidden}
+/* Landing-specific button aesthetics */
+#landing .btn-glow{
+  background:linear-gradient(135deg,#C5F849 0%,#4ADE80 100%);color:#06080F;font-weight:800;
+  box-shadow:0 6px 28px rgba(197,248,73,.32),0 0 0 1px rgba(197,248,73,.5);position:relative;overflow:hidden;
+}
+#landing .btn-glow::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.45),transparent);transform:translateX(-100%);animation:shimmer 4.2s infinite}
+#landing .btn-glow:hover{transform:translateY(-2px);box-shadow:0 12px 36px rgba(197,248,73,.42)}
+#landing .btn-lghost{background:rgba(255,255,255,.05);border:1px solid var(--l-border2);color:#F1F5F9;backdrop-filter:blur(10px)}
+#landing .btn-lghost:hover{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.35);transform:translateY(-1px)}
+
+/* Hero */
+.hero{min-height:100vh;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:122px 24px 64px;position:relative;overflow:hidden}
+.hero-grid-bg{
+  position:absolute;inset:0;pointer-events:none;
+  background-image:linear-gradient(to right,rgba(255,255,255,.04) 1px,transparent 1px),linear-gradient(to bottom,rgba(255,255,255,.04) 1px,transparent 1px);
+  background-size:56px 56px;
+  mask-image:radial-gradient(ellipse 75% 65% at 50% 35%,#000 20%,transparent 100%);
+  -webkit-mask-image:radial-gradient(ellipse 75% 65% at 50% 35%,#000 20%,transparent 100%);
+}
+.hero-glow{position:absolute;border-radius:50%;filter:blur(110px);pointer-events:none;animation:floatOrb 14s ease-in-out infinite}
+.hg1{width:680px;height:680px;background:radial-gradient(circle,rgba(37,99,235,.32),transparent 65%);top:-220px;left:-140px}
+.hg2{width:620px;height:620px;background:radial-gradient(circle,rgba(124,58,237,.28),transparent 65%);top:40px;right:-160px;animation-delay:-5s}
+.hg3{width:520px;height:520px;background:radial-gradient(circle,rgba(34,211,238,.18),transparent 65%);bottom:-180px;left:32%;animation-delay:-9s}
+
+.hero-eyebrow{
+  position:relative;display:inline-flex;align-items:center;gap:9px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+  color:#E2E8F0;border:1px solid rgba(129,140,248,.35);background:rgba(15,23,42,.75);backdrop-filter:blur(12px);
+  padding:7px 16px;border-radius:999px;margin-bottom:26px;box-shadow:0 8px 28px rgba(0,0,0,.35)
+}
+.hero-eyebrow .dot{width:8px;height:8px;border-radius:50%;background:var(--lime);box-shadow:0 0 0 4px rgba(197,248,73,.2);animation:pulse 2.2s infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 3px rgba(197,248,73,.22)}50%{box-shadow:0 0 0 7px rgba(197,248,73,.06)}}
+.hero h1{position:relative;font-size:clamp(38px,7vw,86px);font-weight:800;line-height:1.02;letter-spacing:-.045em;max-width:1020px;color:#fff}
+.hero h1 .accent{
+  background:linear-gradient(100deg,#60A5FA 0%,#C5F849 42%,#A78BFA 75%,#22D3EE 100%);
+  background-size:200% 200%;animation:gradFlow 7s ease infinite;
+  -webkit-background-clip:text;background-clip:text;color:transparent
+}
+.hero-sub{position:relative;margin-top:24px;font-size:clamp(15.5px,1.9vw,19.5px);color:var(--l-ink2);max-width:690px;line-height:1.62}
+.hero-sub b{color:#fff;font-weight:600}
+.hero-cta{position:relative;margin-top:34px;display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+.hero-trust{position:relative;margin-top:18px;display:flex;gap:18px;flex-wrap:wrap;justify-content:center;font-size:12px;color:var(--l-ink3);font-family:var(--mono)}
+.hero-trust span{display:inline-flex;align-items:center;gap:6px}
+.hero-trust svg{width:13px;height:13px;color:var(--lime)}
+
+.hero-stats{
+  position:relative;margin-top:46px;display:grid;grid-template-columns:repeat(4,1fr);
+  width:100%;max-width:920px;border:1px solid var(--l-border);border-radius:18px;
+  background:rgba(13,18,32,.78);backdrop-filter:blur(16px);box-shadow:0 20px 50px rgba(0,0,0,.4);overflow:hidden
+}
+.hstat{padding:20px 22px;border-right:1px solid var(--l-border);text-align:center}
+.hstat:last-child{border-right:none}
+.hstat .num{font-family:var(--mono);font-size:25px;font-weight:700;letter-spacing:-.02em;color:#fff}
+.hstat .lbl{font-size:11.5px;color:var(--l-ink2);margin-top:4px;font-weight:500}
+
+/* Hero Studio Cockpit Mockup */
+.mock-wrap{position:relative;margin:54px auto 0;max-width:1100px;width:100%;perspective:1600px}
+.mock{
+  background:linear-gradient(180deg,rgba(19,26,44,.95),rgba(11,15,27,.98));
+  border:1px solid rgba(255,255,255,.14);border-radius:22px;
+  box-shadow:0 30px 90px rgba(0,0,0,.65),0 0 60px rgba(37,99,235,.15);
+  overflow:hidden;transform:rotateX(5deg);transition:transform .55s cubic-bezier(.16,1,.3,1)
+}
+.mock-wrap:hover .mock{transform:rotateX(0deg)}
+.mock-bar{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--l-border);background:rgba(255,255,255,.03)}
+.mock-bar .dot-w{width:10px;height:10px;border-radius:50%}
+.mock-bar .r{background:#FF5F57}.mock-bar .y{background:#FEBC2E}.mock-bar .g{background:#28C840}
+.mock-url{margin-left:10px;flex:1;max-width:340px;background:rgba(255,255,255,.05);border:1px solid var(--l-border);border-radius:8px;font-size:11.5px;color:var(--l-ink2);padding:5px 12px;font-family:var(--mono);text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mock-live-pill{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:10.5px;color:var(--lime);background:rgba(197,248,73,.1);border:1px solid rgba(197,248,73,.28);padding:4px 10px;border-radius:999px}
+.mock-body{display:grid;grid-template-columns:205px 1fr;min-height:380px;text-align:left}
+.mock-side{border-right:1px solid var(--l-border);padding:16px 12px;background:rgba(6,8,15,.55)}
+.mock-side .ms-logo{display:flex;align-items:center;gap:8px;font-family:var(--sans);font-weight:800;font-size:14px;padding:4px 8px 14px;color:#fff}
+.mock-nav{display:flex;flex-direction:column;gap:3px}
+.mock-nav div{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:9px;font-size:12.5px;font-weight:500;color:var(--l-ink2)}
+.mock-nav div.on{background:rgba(37,99,235,.22);color:#93C5FD;font-weight:600;border:1px solid rgba(59,130,246,.3)}
+.mock-nav svg{width:14px;height:14px;flex:none}
+.mock-main{padding:20px 22px;display:flex;flex-direction:column;gap:14px}
+.mock-banner{
+  background:linear-gradient(120deg,rgba(37,99,235,.28),rgba(124,58,237,.22) 55%,rgba(197,248,73,.14));
+  border:1px solid rgba(129,140,248,.35);color:#fff;border-radius:14px;padding:16px 20px;
+  display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap
+}
+.mock-banner .t{font-family:var(--sans);font-weight:700;font-size:15.5px}
+.mock-banner .s{font-size:12px;color:#CBD5E1;margin-top:3px}
+.mock-banner .b{background:var(--lime);color:#06080F;font-weight:800;font-size:12px;padding:8px 15px;border-radius:9px;white-space:nowrap}
+.mock-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.mock-card{border:1px solid var(--l-border);border-radius:13px;padding:14px;background:rgba(255,255,255,.035);display:flex;flex-direction:column;gap:8px;transition:transform .25s,border-color .25s}
+.mock-card:hover{transform:translateY(-2px);border-color:rgba(129,140,248,.45)}
+.mock-card .tag{font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;padding:3px 8px;border-radius:6px;display:inline-flex;align-items:center;gap:5px;width:max-content}
+.mock-card .h{font-weight:600;font-size:13px;line-height:1.38;color:#F8FAFC}
+.mock-card .m{font-family:var(--mono);font-size:11px;color:var(--l-ink2);margin-top:auto}
+.eq-bars{display:inline-flex;align-items:flex-end;gap:2.5px;height:14px;margin-left:auto}
+.eq-bars span{width:3px;height:100%;border-radius:3px;background:var(--lime);transform-origin:bottom;animation:eqBar .9s ease-in-out infinite}
+.eq-bars span:nth-child(2){animation-delay:.2s;height:75%}
+.eq-bars span:nth-child(3){animation-delay:.45s;height:90%}
+.eq-bars span:nth-child(4){animation-delay:.1s;height:60%}
+
+/* marquee */
+.marquee{margin-top:78px;border-top:1px solid var(--l-border);border-bottom:1px solid var(--l-border);background:rgba(13,18,32,.7);overflow:hidden;padding:16px 0;position:relative}
+.marquee-track{display:flex;gap:0;width:max-content;animation:mq 32s linear infinite}
+.marquee-track span{display:inline-flex;align-items:center;gap:12px;padding:0 24px;font-family:var(--sans);font-weight:700;font-size:14px;letter-spacing:.02em;color:var(--l-ink2);white-space:nowrap}
+.marquee-track span i{width:6px;height:6px;border-radius:50%;background:var(--lime);display:inline-block}
+@keyframes mq{to{transform:translateX(-50%)}}
+
+/* sections */
+.section{padding:96px 24px;max-width:1180px;margin:0 auto}
+.sec-eyebrow{font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--lime);margin-bottom:12px;font-family:var(--mono)}
+.sec-title{font-size:clamp(28px,4.3vw,50px);font-weight:800;letter-spacing:-.035em;line-height:1.08;max-width:740px}
+#landing .sec-title{color:#fff}
+.sec-sub{margin-top:14px;color:var(--l-ink2);font-size:16.5px;max-width:620px;line-height:1.6}
+.feat-grid{margin-top:48px;display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.feat{
+  border:1px solid var(--l-border);border-radius:20px;padding:26px;background:linear-gradient(180deg,rgba(19,26,44,.72),rgba(13,18,32,.88));
+  transition:transform .3s cubic-bezier(.16,1,.3,1),border-color .3s,box-shadow .3s;position:relative;overflow:hidden
+}
+.feat:hover{transform:translateY(-4px);box-shadow:0 24px 54px rgba(0,0,0,.45),0 0 0 1px rgba(129,140,248,.35);border-color:rgba(129,140,248,.45)}
+.feat .fic{width:44px;height:44px;border-radius:13px;display:grid;place-items:center;margin-bottom:18px;border:1px solid rgba(255,255,255,.1)}
+.feat .fic svg{width:20px;height:20px}
+.feat h3{font-size:17px;font-weight:700;margin-bottom:8px;color:#fff}
+.feat p{font-size:13.8px;color:var(--l-ink2);line-height:1.62}
+.feat .fchip{position:absolute;top:22px;right:22px;font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:4px 10px;border-radius:100px}
+
+/* killer band */
+.killer{
+  background:linear-gradient(135deg,#0D1324 0%,#121B35 55%,#14152E 100%);
+  border:1px solid rgba(129,140,248,.25);color:#fff;border-radius:28px;padding:clamp(30px,5.5vw,66px);position:relative;overflow:hidden
+}
+.killer::before{content:"";position:absolute;width:540px;height:540px;border-radius:50%;background:radial-gradient(circle,rgba(37,99,235,.32),transparent 65%);top:-240px;right:-140px;filter:blur(55px)}
+.killer::after{content:"";position:absolute;width:440px;height:440px;border-radius:50%;background:radial-gradient(circle,rgba(197,248,73,.16),transparent 65%);bottom:-200px;left:-120px;filter:blur(55px)}
+.killer-grid{display:grid;grid-template-columns:1fr 1fr;gap:clamp(26px,5vw,60px);position:relative;z-index:1;align-items:center}
+.killer h2{font-size:clamp(26px,3.6vw,44px);font-weight:800;letter-spacing:-.03em;line-height:1.1}
+.killer .klist{display:flex;flex-direction:column;gap:14px}
+.kitem{display:flex;gap:16px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.11);border-radius:16px;padding:18px 20px;backdrop-filter:blur(8px);transition:border-color .2s,transform .2s}
+.kitem:hover{border-color:rgba(197,248,73,.4);transform:translateX(3px)}
+.kitem .kn{font-family:var(--mono);font-weight:700;color:var(--lime);font-size:14px;padding-top:2px;min-width:54px}
+.kitem h4{font-size:15px;font-weight:700;line-height:1.4}
+.kitem p{font-size:13px;color:var(--l-ink2);margin-top:4px;line-height:1.55}
+
+/* workflow */
+.flow{margin-top:48px;display:grid;grid-template-columns:repeat(6,1fr);gap:12px}
+#landing .fstep{border:1px solid var(--l-border);border-radius:16px;padding:18px 16px;background:rgba(13,18,32,.78);position:relative;transition:border-color .2s,transform .2s}
+#landing .fstep:hover{border-color:rgba(96,165,250,.45);transform:translateY(-3px)}
+#landing .fstep .n{font-family:var(--mono);font-size:11px;font-weight:700;color:var(--lime);letter-spacing:.06em}
+#landing .fstep h4{font-size:13.5px;font-weight:700;margin-top:8px;line-height:1.3;color:#fff}
+#landing .fstep p{font-size:11.8px;color:var(--l-ink2);margin-top:6px;line-height:1.5}
+
+/* pricing */
+.price-grid{margin-top:48px;display:grid;grid-template-columns:repeat(4,1fr);gap:16px;align-items:stretch}
+.price{border:1px solid var(--l-border);border-radius:20px;padding:26px;background:rgba(13,18,32,.78);display:flex;flex-direction:column;transition:all .3s cubic-bezier(.16,1,.3,1)}
+.price:hover{transform:translateY(-4px);border-color:var(--l-border2);box-shadow:0 20px 50px rgba(0,0,0,.4)}
+.price.pop{background:linear-gradient(160deg,#17213B 0%,#0E1425 100%);color:#fff;border-color:rgba(197,248,73,.48);position:relative;overflow:hidden;box-shadow:0 20px 60px rgba(37,99,235,.22)}
+.price .pname{font-family:var(--sans);font-weight:700;font-size:15px;color:#fff}
+.price .pprice{font-family:var(--mono);font-size:32px;font-weight:700;margin-top:12px;letter-spacing:-.02em;color:#fff}
+.price .pprice small{font-size:13px;font-weight:500;color:var(--l-ink3)}
+.price .pfeats{margin:20px 0 24px;display:flex;flex-direction:column;gap:9px;font-size:13px;color:var(--l-ink2);flex:1}
+.price .pfeats div{display:flex;gap:8px;align-items:flex-start}
+.price .pfeats div::before{content:"✓";color:var(--lime);font-weight:800;font-size:12px;padding-top:1px}
+.price .badge{position:absolute;top:18px;right:18px;background:var(--lime);color:#06080F;font-size:10px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;padding:4px 10px;border-radius:100px}
+.price .btn{justify-content:center}
+
+/* faq */
+.faq{max-width:780px;margin:48px auto 0}
+.faq details{border:1px solid var(--l-border);border-radius:14px;background:rgba(13,18,32,.78);margin-bottom:10px;overflow:hidden}
+.faq summary{padding:18px 22px;font-weight:600;font-size:15px;cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;color:#fff;gap:12px}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"+";font-size:20px;font-weight:400;color:var(--l-ink3);transition:transform .3s;flex:none}
+.faq details[open] summary::after{transform:rotate(45deg);color:var(--lime)}
+.faq .fa-body{padding:0 22px 20px;color:var(--l-ink2);font-size:14px;line-height:1.65}
+
+/* cta band */
+.cta-band{text-align:center;padding:96px 24px;position:relative;overflow:hidden}
+.cta-band h2{font-size:clamp(34px,5.4vw,64px);font-weight:800;letter-spacing:-.04em;line-height:1.05;color:#fff}
+.cta-band p{margin:18px auto 0;color:var(--l-ink2);max-width:560px;font-size:16.5px}
+.cta-band .hero-cta{margin-top:32px}
+footer{border-top:1px solid var(--l-border);padding:34px 32px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;color:var(--l-ink2);font-size:13px;background:#05070C}
+@media(max-width:1024px){
+  .feat-grid{grid-template-columns:1fr 1fr}
+  .price-grid{grid-template-columns:1fr 1fr}
+  .flow{grid-template-columns:1fr 1fr 1fr}
+  .killer-grid{grid-template-columns:1fr}
+  .hero-stats{grid-template-columns:1fr 1fr}
+  .hstat:nth-child(2){border-right:none}
+  .hstat:nth-child(1),.hstat:nth-child(2){border-bottom:1px solid var(--l-border)}
+}
+@media(max-width:720px){
+  .lnav{padding:12px 16px}
+  .lnav-links,.lnav-signin-desk{display:none}
+  .lnav-mob-btn{display:grid}
+  .hero{padding:96px 16px 46px;min-height:auto}
+  .hero-stats{margin-top:34px}
+  .hstat{padding:15px 14px}
+  .hstat .num{font-size:21px}
+  .mock-wrap{margin-top:36px}
+  .mock{transform:none!important;border-radius:16px}
+  .mock-body{grid-template-columns:1fr;min-height:auto}
+  .mock-side,.mock-live-pill{display:none}
+  .mock-main{padding:14px}
+  .mock-cards{grid-template-columns:1fr}
+  .section{padding:64px 16px}
+  .feat-grid,.price-grid,.flow{grid-template-columns:1fr}
+  .cta-band{padding:68px 16px}
+  footer{padding:26px 16px}
+}
+
+/* ================= APP SHELL (CLEAN MODERN WORKSPACE) ================= */
+#app{display:none;height:100vh;height:100dvh;grid-template-columns:236px 1fr 320px;overflow:hidden;background:var(--bg)}
 #app.on{display:grid}
-#app.video-mode{grid-template-columns:224px 1fr}
+#app.video-mode{grid-template-columns:236px 1fr}
 #app.video-mode .rail{display:none}
 #app.video-mode .canvas{padding:0;overflow:hidden}
-#scr-video.on{display:flex;flex-direction:column;height:100vh}
-.video-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 18px;background:#0b0d12;color:#f1f5f9;border-bottom:1px solid rgba(255,255,255,.1)}
+#scr-video.on{display:flex;flex-direction:column;height:100vh;height:100dvh}
+.video-top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 18px;background:#0b0d12;color:#f1f5f9;border-bottom:1px solid rgba(255,255,255,.1);flex-wrap:wrap}
 .video-frame{flex:1;width:100%;border:none;background:#0b0d12}
 .ai-pill{display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:10.5px;color:var(--green);background:var(--green-soft);padding:5px 9px;border-radius:8px;margin-top:8px}
 .ai-pill .dot{width:6px;height:6px;border-radius:50%;background:var(--green);flex:none}
 .sidebar{border-right:1px solid var(--border);background:var(--surface);display:flex;flex-direction:column;padding:16px 12px;overflow-y:auto}
 .side-logo{display:flex;align-items:center;gap:10px;font-family:var(--sans);font-weight:800;font-size:17px;padding:6px 10px 18px;letter-spacing:-.03em}
 .nav{display:flex;flex-direction:column;gap:2px;flex:1}
-.nav button{display:flex;align-items:center;gap:11px;padding:9px 11px;border-radius:10px;font-size:13.5px;font-weight:500;color:var(--ink2);text-align:left;transition:all .15s;width:100%}
-.nav button:hover{background:var(--surface2);color:var(--ink)}
-.nav button.on{background:var(--blue-soft);color:var(--blue);font-weight:600}
+.nav button{display:flex;align-items:center;gap:11px;padding:9px 12px;border-radius:10px;font-size:13.5px;font-weight:500;color:var(--ink2);text-align:left;transition:all .16s;width:100%}
+.nav button:hover{background:var(--surface2);color:var(--ink);transform:translateX(2px)}
+.nav button.on{background:var(--blue-soft);color:var(--blue);font-weight:650;box-shadow:inset 3px 0 0 var(--blue)}
 .nav button svg{width:16px;height:16px;flex:none}
+
+/* Mobile Header + Slide-over Drawer */
+.mob-top{display:none;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;background:rgba(255,255,255,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:350;min-height:56px}
+.mob-top-l{display:flex;align-items:center;gap:10px;min-width:0}
+.mob-menu-btn{width:38px;height:38px;border-radius:10px;border:1px solid var(--border);background:var(--surface);display:grid;place-items:center;flex:none;color:var(--ink)}
+.mob-title{font-family:var(--sans);font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mob-drawer-ov{display:none;position:fixed;inset:0;background:rgba(6,8,15,.55);backdrop-filter:blur(4px);z-index:600}
+.mob-drawer-ov.on{display:block;animation:fadeIn .2s}
+.mob-drawer{position:fixed;top:0;left:0;bottom:0;width:min(82vw,310px);background:var(--surface);border-right:1px solid var(--border);z-index:601;padding:16px 14px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;overflow-y:auto;transform:translateX(-105%);transition:transform .28s cubic-bezier(.16,1,.3,1);box-shadow:var(--shadow-lg)}
+.mob-drawer.on{transform:translateX(0)}
+
 .credit-meter{border-top:1px solid var(--border);padding:14px 10px 4px}
 .credit-meter .cm-top{display:flex;justify-content:space-between;font-size:11.5px;font-weight:600;color:var(--ink2);margin-bottom:7px}
 .credit-meter .cm-top b{color:var(--ink);font-family:var(--mono)}
 .cm-bar{height:6px;border-radius:100px;background:var(--surface2);overflow:hidden}
-.cm-fill{height:100%;border-radius:100px;background:linear-gradient(90deg,var(--blue),#7EB3F7);transition:width .5s cubic-bezier(.16,1,.3,1)}
+.cm-fill{height:100%;border-radius:100px;background:linear-gradient(90deg,var(--blue),#60A5FA);transition:width .5s cubic-bezier(.16,1,.3,1)}
 .cm-note{font-size:10.5px;color:var(--ink3);margin-top:7px}
-.canvas{overflow-y:auto;padding:26px 30px 90px;background:var(--bg);position:relative}
-.screen{display:none;animation:fadeUp .45s cubic-bezier(.16,1,.3,1)}
+.canvas{overflow-y:auto;overflow-x:hidden;padding:24px 28px 92px;background:var(--bg);position:relative;min-width:0}
+.screen{display:none;animation:fadeUp .38s cubic-bezier(.16,1,.3,1);min-width:0}
 .screen.on{display:block}
-@keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
-.page-head{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:22px;gap:16px;flex-wrap:wrap}
-.page-head h2{font-size:24px;font-weight:800;letter-spacing:-.03em}
+@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.page-head{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:20px;gap:14px;flex-wrap:wrap}
+.page-head h2{font-size:clamp(20px,2.4vw,25px);font-weight:800;letter-spacing:-.03em}
 .page-head .sub{color:var(--ink2);font-size:13.5px;margin-top:4px}
-.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);box-shadow:var(--shadow)}
-.card-p{padding:20px}
-.chip{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:4px 10px;border-radius:100px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);box-shadow:var(--shadow);min-width:0}
+.card-p{padding:18px 20px}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:4px 10px;border-radius:100px}
 .chip-blue{background:var(--blue-soft);color:var(--blue)}
 .chip-green{background:var(--green-soft);color:var(--green)}
 .chip-amber{background:var(--amber-soft);color:var(--amber)}
-.priv-note{display:flex;gap:9px;align-items:flex-start;font-size:12.5px;line-height:1.55;color:#8a5a00;background:var(--amber-soft);border:1px solid rgba(227,116,0,.3);border-radius:11px;padding:10px 13px;margin-bottom:16px}
+.priv-note{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12.5px;line-height:1.55;color:#8a5a00;background:var(--amber-soft);border:1px solid rgba(217,119,6,.28);border-radius:12px;padding:10px 14px;margin-bottom:16px}
 .chip-red{background:var(--red-soft);color:var(--red)}
 .chip-gray{background:var(--surface2);color:var(--ink2)}
-.inp{width:100%;border:1px solid var(--border2);border-radius:10px;padding:10px 13px;background:var(--surface);transition:border .2s,box-shadow .2s}
+.inp{width:100%;border:1px solid var(--border2);border-radius:10px;padding:10px 13px;background:var(--surface);transition:border .2s,box-shadow .2s;min-width:0}
 .inp:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px var(--blue-soft)}
 textarea.inp{resize:vertical;line-height:1.6}
 .lbl{font-size:12px;font-weight:600;color:var(--ink2);display:block;margin:0 0 6px 2px;letter-spacing:.02em}
-select.inp{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%235B616B' stroke-width='1.5' fill='none'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center}
+select.inp{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%235B616B' stroke-width='1.5' fill='none'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:30px}
+
+/* Responsive Utility Grids for Intel Studio & Kit */
+.intel-analyzer-grid{display:grid;grid-template-columns:1fr 1.6fr auto;gap:10px;align-items:end}
+.intel-filter-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;align-items:end}
+.kit-body-grid{padding:26px 30px;display:grid;grid-template-columns:1.2fr .8fr;gap:26px}
+
 /* today */
-.banner{background:linear-gradient(115deg,#111318 0%,#1D2330 55%,#1A73E8 190%);color:#fff;border-radius:18px;padding:26px 28px;display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;position:relative;overflow:hidden;box-shadow:var(--shadow-lg)}
-.banner::before{content:"";position:absolute;width:400px;height:400px;border-radius:50%;background:radial-gradient(circle,rgba(26,115,232,.4),transparent 65%);top:-200px;right:-80px;filter:blur(30px)}
-.banner .t{font-family:var(--sans);font-size:20px;font-weight:800;letter-spacing:-.02em;position:relative}
-.banner .s{font-size:13.5px;opacity:.72;margin-top:6px;position:relative;max-width:480px}
-.banner .btn{background:#fff;color:var(--ink);position:relative}
+.banner{background:linear-gradient(120deg,#0A0F1E 0%,#16213E 58%,#2563EB 180%);color:#fff;border-radius:18px;padding:24px 26px;display:flex;justify-content:space-between;align-items:center;gap:18px;flex-wrap:wrap;position:relative;overflow:hidden;box-shadow:var(--shadow-lg)}
+.banner::before{content:"";position:absolute;width:360px;height:360px;border-radius:50%;background:radial-gradient(circle,rgba(197,248,73,.22),transparent 65%);top:-180px;right:-60px;filter:blur(30px)}
+.banner .t{font-family:var(--sans);font-size:clamp(17px,2vw,20px);font-weight:800;letter-spacing:-.02em;position:relative}
+.banner .s{font-size:13.5px;opacity:.78;margin-top:6px;position:relative;max-width:520px}
+.banner .btn{background:var(--lime);color:#06080F;font-weight:800;position:relative}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
-.mini-card{border:1px solid var(--border);border-radius:12px;padding:15px 16px;background:var(--surface);transition:all .2s;cursor:pointer}
-.mini-card:hover{border-color:var(--blue);box-shadow:var(--shadow)}
-.mini-card .h{font-weight:600;font-size:13.5px;margin-top:9px;line-height:1.4}
-.mini-card .m{font-family:var(--mono);font-size:11px;color:var(--ink2);margin-top:7px}
-.sec-h{font-size:12px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--ink3);margin:26px 0 12px}
+.grid2 > *,.grid3 > *{min-width:0}
+.mini-card{border:1px solid var(--border);border-radius:13px;padding:15px 16px;background:var(--surface);transition:all .2s;cursor:pointer}
+.mini-card:hover{border-color:var(--blue);transform:translateY(-1px);box-shadow:var(--shadow)}
+.mini-card .mc-t,.mini-card .h{font-weight:600;font-size:13.5px;line-height:1.4}
+.mini-card .mc-m,.mini-card .m{font-family:var(--mono);font-size:11px;color:var(--ink2);margin-top:7px}
+.sec-h{font-size:11.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--ink3);margin:24px 0 12px}
 /* studio */
-.studio-grid{display:grid;grid-template-columns:240px 1fr;gap:16px;align-items:start}
+.studio-grid{display:grid;grid-template-columns:250px 1fr;gap:16px;align-items:start}
 .idea{border:1px solid var(--border);border-radius:12px;padding:13px 14px;background:var(--surface);cursor:pointer;transition:all .18s;margin-bottom:9px}
 .idea:hover{border-color:var(--blue)}
 .idea.on{border-color:var(--blue);background:var(--blue-soft);box-shadow:0 0 0 1px var(--blue)}
-.idea .h{font-weight:600;font-size:13px;line-height:1.4}
-.idea .m{font-size:11px;color:var(--ink2);margin-top:5px}
+.idea .i-t,.idea .h{font-weight:600;font-size:13px;line-height:1.4}
+.idea .i-m,.idea .m{font-size:11px;color:var(--ink2);margin-top:5px}
 .editor-tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
-.script-out{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:22px;min-height:340px;font-size:14.5px;line-height:1.75;white-space:pre-wrap;position:relative}
-.script-out .hook-line{background:linear-gradient(transparent 62%,rgba(26,115,232,.18) 62%);font-weight:600}
+.script-out{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:22px;min-height:300px;font-size:14.5px;line-height:1.75;white-space:pre-wrap;position:relative;overflow-wrap:anywhere}
+.script-out .hook-line{background:linear-gradient(transparent 62%,rgba(37,99,235,.18) 62%);font-weight:600}
 .script-cursor{display:inline-block;width:2px;height:1.1em;background:var(--blue);vertical-align:text-bottom;animation:blink 1s steps(2) infinite}
 @keyframes blink{50%{opacity:0}}
 .score-ring{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font-family:var(--mono);font-weight:700;font-size:15px;position:relative;flex:none}
 .repurp-tabs{display:flex;gap:6px;border-bottom:1px solid var(--border);margin-bottom:16px;flex-wrap:wrap}
-.repurp-tabs button{padding:9px 14px;font-size:13px;font-weight:600;color:var(--ink2);border-bottom:2px solid transparent;margin-bottom:-1px}
+.repurp-tabs button{padding:9px 14px;font-size:13px;font-weight:600;color:var(--ink2);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
 .repurp-tabs button.on{color:var(--blue);border-color:var(--blue)}
 /* rail */
 .rail{border-left:1px solid var(--border);background:var(--surface);overflow-y:auto;padding:20px 18px}
@@ -259,24 +388,24 @@ select.inp{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns
 .rail-card .rc-t{font-weight:600;font-size:13px;line-height:1.45}
 .rail-card .rc-m{font-family:var(--mono);font-size:11px;color:var(--ink2);margin-top:6px}
 /* brain */
-.drop-zone{border:2px dashed var(--border2);border-radius:16px;padding:34px;text-align:center;background:var(--surface);cursor:pointer;transition:all .25s}
+.drop-zone{border:2px dashed var(--border2);border-radius:16px;padding:30px 20px;text-align:center;background:var(--surface);cursor:pointer;transition:all .25s}
 .drop-zone:hover,.drop-zone.over{border-color:var(--blue);background:var(--blue-soft)}
 .metric-chip{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--border2);border-radius:10px;padding:6px 10px;background:var(--surface);margin:0 8px 8px 0;font-size:12.5px}
 .metric-chip .k{color:var(--ink2);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
 .metric-chip input{width:64px;border:none;font-family:var(--mono);font-size:12.5px;font-weight:600;background:transparent;border-bottom:1px dashed var(--border2);text-align:right}
 .metric-chip input:focus{outline:none;border-color:var(--blue)}
 table{width:100%;border-collapse:collapse;font-size:13px}
-th{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--ink3);text-align:left;padding:10px 12px;border-bottom:1px solid var(--border)}
+th{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--ink3);text-align:left;padding:10px 12px;border-bottom:1px solid var(--border);white-space:nowrap}
 td{padding:11px 12px;border-bottom:1px solid var(--border);font-family:var(--mono);font-size:12.5px}
 td:first-child{font-family:var(--ui);font-weight:500}
 tr:last-child td{border-bottom:none}
 /* deals */
 .deal-tabs{display:flex;gap:6px;border-bottom:1px solid var(--border);margin-bottom:20px;flex-wrap:wrap}
-.deal-tabs button{padding:10px 16px;font-size:13.5px;font-weight:600;color:var(--ink2);border-bottom:2px solid transparent;margin-bottom:-1px}
+.deal-tabs button{padding:10px 15px;font-size:13.5px;font-weight:600;color:var(--ink2);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;display:inline-flex;align-items:center;gap:7px}
 .deal-tabs button.on{color:var(--blue);border-color:var(--blue)}
 .slider-row{display:grid;grid-template-columns:1fr auto;gap:6px 14px;align-items:center;margin-bottom:16px}
 input[type=range]{-webkit-appearance:none;width:100%;height:5px;border-radius:100px;background:var(--surface2);outline:none}
-input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--blue);cursor:pointer;border:3px solid #fff;box-shadow:0 2px 6px rgba(26,115,232,.4)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--blue);cursor:pointer;border:3px solid #fff;box-shadow:0 2px 6px rgba(37,99,235,.4)}
 .rate-out{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:18px}
 .rate-box{border:1px solid var(--border);border-radius:14px;padding:18px;text-align:center;background:var(--surface)}
 .rate-box.hero-rate{background:var(--ink);color:#fff;border-color:var(--ink);transform:scale(1.04);box-shadow:var(--shadow-lg)}
@@ -287,7 +416,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
 .rate-box.hero-rate .rb-s{color:rgba(255,255,255,.6)}
 /* kit */
 .kit-frame{background:var(--surface);border:1px solid var(--border);border-radius:18px;overflow:hidden;box-shadow:var(--shadow)}
-.kit-hero{background:linear-gradient(120deg,#111318,#232A3A 60%,#0F9D58 200%);color:#fff;padding:34px 30px;position:relative;overflow:hidden}
+.kit-hero{background:linear-gradient(120deg,#0A0F1E,#1F293D 60%,#059669 200%);color:#fff;padding:32px 28px;position:relative;overflow:hidden}
 .kit-ava{width:74px;height:74px;border-radius:22px;background:linear-gradient(135deg,#F6C177,#E37400);display:grid;place-items:center;font-family:var(--sans);font-weight:800;font-size:26px;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.3);border:2px solid rgba(255,255,255,.35)}
 .kit-stats{display:grid;grid-template-columns:repeat(4,1fr)}
 .kit-stat{padding:18px;text-align:center;border-right:1px solid var(--border)}
@@ -303,32 +432,32 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
 .kcard .h{font-weight:600;font-size:12.5px;line-height:1.4}
 .kcard .m{font-size:10.5px;color:var(--ink2);margin-top:6px;font-family:var(--mono)}
 /* modal / cmdk / toast */
-.overlay{position:fixed;inset:0;background:rgba(17,19,24,.45);backdrop-filter:blur(6px);z-index:500;display:none;align-items:flex-start;justify-content:center;padding:8vh 20px 20px;overflow-y:auto}
-.overlay.on{display:flex;animation:fadeIn .25s}
+.overlay{position:fixed;inset:0;background:rgba(6,8,15,.55);backdrop-filter:blur(8px);z-index:700;display:none;align-items:flex-start;justify-content:center;padding:6vh 16px 20px;overflow-y:auto}
+.overlay.on{display:flex;animation:fadeIn .22s}
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
-.modal{background:var(--surface);border-radius:20px;width:100%;max-width:640px;box-shadow:var(--shadow-lg);animation:popIn .4s cubic-bezier(.16,1,.3,1);overflow:hidden;margin-bottom:40px}
+.modal{background:var(--surface);border-radius:20px;width:100%;max-width:640px;box-shadow:var(--shadow-lg);animation:popIn .35s cubic-bezier(.16,1,.3,1);overflow:hidden;margin-bottom:32px}
 .modal.wide{max-width:860px}
 @keyframes popIn{from{opacity:0;transform:translateY(18px) scale(.98)}to{opacity:1;transform:none}}
-.modal-h{padding:20px 26px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
-.modal-h h3{font-size:17px;font-weight:800;letter-spacing:-.02em}
-.modal-b{padding:26px;max-height:66vh;overflow-y:auto}
-.modal-f{padding:16px 26px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:10px;background:var(--bg)}
-.x{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;color:var(--ink2);font-size:17px}
+.modal-h{padding:18px 24px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:10px}
+.modal-h h3{font-size:16.5px;font-weight:800;letter-spacing:-.02em}
+.modal-b{padding:22px 24px;max-height:68vh;overflow-y:auto}
+.modal-f{padding:14px 24px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:10px;background:var(--bg);flex-wrap:wrap}
+.x{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;color:var(--ink2);font-size:17px;flex:none}
 .x:hover{background:var(--surface2);color:var(--ink)}
 #cmdk .modal{max-width:560px}
 .cmdk-list{padding:8px;max-height:340px;overflow-y:auto}
 .cmdk-item{display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:10px;cursor:pointer;font-size:14px;font-weight:500}
 .cmdk-item:hover,.cmdk-item.sel{background:var(--blue-soft);color:var(--blue)}
 .cmdk-item .kbd{margin-left:auto;font-family:var(--mono);font-size:10.5px;color:var(--ink3);background:var(--surface2);padding:3px 7px;border-radius:6px}
-#toasts{position:fixed;bottom:24px;right:24px;z-index:900;display:flex;flex-direction:column;gap:10px}
-.toast{background:var(--ink);color:#fff;padding:13px 18px;border-radius:12px;font-size:13.5px;font-weight:500;box-shadow:var(--shadow-lg);display:flex;align-items:center;gap:10px;animation:toastIn .4s cubic-bezier(.16,1,.3,1);max-width:340px}
+#toasts{position:fixed;bottom:24px;right:20px;z-index:950;display:flex;flex-direction:column;gap:10px;max-width:calc(100vw - 32px)}
+.toast{background:#0D111A;color:#fff;padding:12px 17px;border-radius:12px;font-size:13.5px;font-weight:500;box-shadow:0 14px 38px rgba(0,0,0,.3);display:flex;align-items:center;gap:10px;animation:toastIn .35s cubic-bezier(.16,1,.3,1);max-width:360px;border:1px solid rgba(255,255,255,.1)}
 @keyframes toastIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
-.toast .tdot{width:8px;height:8px;border-radius:50%;background:var(--green);flex:none}
+.toast .tdot{width:8px;height:8px;border-radius:50%;background:var(--lime);flex:none}
 /* dock */
-.dock{display:none;position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:var(--ink);border-radius:100px;padding:8px;z-index:400;box-shadow:var(--shadow-lg);gap:4px}
-.dock button{display:flex;flex-direction:column;align-items:center;gap:3px;color:rgba(255,255,255,.65);font-size:10px;font-weight:600;padding:8px 18px;border-radius:100px}
-.dock button.on{background:rgba(255,255,255,.14);color:#fff}
-.dock button svg{width:17px;height:17px}
+.dock{display:none;position:fixed;bottom:max(10px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:rgba(13,17,26,.92);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.12);border-radius:22px;padding:6px 8px;z-index:400;box-shadow:0 16px 40px rgba(0,0,0,.35);gap:4px;width:min(95vw,440px);justify-content:space-around}
+.dock button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:rgba(255,255,255,.65);font-size:10px;font-weight:600;padding:7px 8px;border-radius:14px;flex:1;min-width:0;transition:all .16s}
+.dock button.on{background:rgba(197,248,73,.16);color:var(--lime)}
+.dock button svg{width:18px;height:18px}
 /* onboarding */
 .ob-step{display:none}
 .ob-step.on{display:block;animation:fadeUp .4s}
@@ -349,23 +478,63 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
 .fstep{flex:1;min-width:130px;border:1px solid var(--border);border-radius:12px;padding:13px 14px;background:var(--surface);cursor:pointer;transition:all .18s;position:relative}
 .fstep:hover{border-color:var(--blue);box-shadow:var(--shadow)}
 .fstep.done{border-color:var(--green);background:var(--green-soft)}
-.fstep .fs-i{font-size:16px}
-.fstep .fs-t{font-weight:600;font-size:12.5px;margin-top:6px;line-height:1.35}
+.fstep .fs-i{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:8px;background:var(--surface2);color:var(--blue)}
+.fstep.done .fs-i{background:rgba(5,150,105,.14);color:var(--green)}
+.fstep .fs-t{font-weight:600;font-size:12.5px;margin-top:8px;line-height:1.35}
 .fstep .fs-s{font-size:10.5px;color:var(--ink2);margin-top:4px;font-family:var(--mono)}
 .fstep .fs-check{position:absolute;top:9px;right:11px;color:var(--green);font-weight:800;font-size:13px}
 .linkish{background:none;border:none;color:var(--blue);font-size:12px;font-weight:600;cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:2px}
 .mgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .mgrid .full{grid-column:1 / -1}
 .danger-link{color:var(--red);border-color:var(--red)}
-@media(max-width:640px){.mgrid{grid-template-columns:1fr}.fstep{min-width:46%}}
 /* print */
 @media print{body *{visibility:hidden}.print-area,.print-area *{visibility:visible}.print-area{position:absolute;inset:0;padding:40px}}
-@media(max-width:1180px){#app{grid-template-columns:224px 1fr}.rail{display:none}}
-@media(max-width:820px){
-  #app{grid-template-columns:1fr}.sidebar{display:none}.dock{display:flex;max-width:96vw;overflow-x:auto}.dock button{padding:7px 11px}
-  .canvas{padding:18px 16px 120px}.grid2,.grid3,.studio-grid{grid-template-columns:1fr}
-  .kanban{grid-template-columns:repeat(5,220px);overflow-x:auto}.rate-out{grid-template-columns:1fr}
-  .kit-stats{grid-template-columns:1fr 1fr}.kit-stat{border-bottom:1px solid var(--border)}
+@media(max-width:1180px){
+  #app{grid-template-columns:224px 1fr}
+  .rail{display:none}
+  .grid3{grid-template-columns:1fr 1fr}
+}
+@media(max-width:920px){
+  #app{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+  #app.video-mode{grid-template-columns:1fr}
+  #app.video-mode .dock{display:none}
+  #app.video-mode #scr-video.on{height:calc(100dvh - 56px)}
+  .sidebar{display:none}
+  .mob-top{display:flex}
+  .dock{display:flex}
+  .canvas{padding:16px 14px 104px}
+  .grid2,.grid3,.studio-grid,.kit-body-grid{grid-template-columns:1fr}
+  .intel-analyzer-grid{grid-template-columns:1fr}
+  .kanban{display:flex;gap:12px;overflow-x:auto;padding-bottom:8px;scroll-snap-type:x proximity}
+  .kcol{min-width:240px;flex:0 0 240px;scroll-snap-align:start}
+  .rate-out{grid-template-columns:1fr}
+  .rate-box.hero-rate{transform:none}
+  .kit-hero{padding:22px 18px}
+  .kit-body-grid{padding:18px}
+  .kit-stats{grid-template-columns:1fr 1fr}
+  .kit-stat{border-bottom:1px solid var(--border)}
+  #toasts{bottom:calc(78px + env(safe-area-inset-bottom));right:14px}
+}
+@media(max-width:640px){
+  input,textarea,select{font-size:16px}
+  .mgrid{grid-template-columns:1fr}
+  .fstep{min-width:46%}
+  .page-head{flex-direction:column;align-items:stretch}
+  .banner{padding:18px}
+  .card-p{padding:15px}
+  .intel-filter-grid{grid-template-columns:1fr 1fr}
+  .intel-filter-grid > :last-child{grid-column:1 / -1}
+  .deal-tabs,.repurp-tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-bottom:2px}
+  .deal-tabs::-webkit-scrollbar,.repurp-tabs::-webkit-scrollbar{display:none}
+  .overlay{align-items:flex-end;padding:0}
+  .modal{border-radius:22px 22px 0 0;margin-bottom:0;max-height:92dvh;max-width:100%!important}
+  .modal-h{padding:16px 18px}
+  .modal-b{padding:16px 18px;max-height:70dvh}
+  .modal-f{padding:12px 18px calc(14px + env(safe-area-inset-bottom))}
+  .video-top{padding:8px 12px}
+}
+@media(max-width:400px){
+  .intel-filter-grid{grid-template-columns:1fr}
 }
 </style>
 </head>
@@ -375,49 +544,110 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
 <!-- ================= LANDING ================= -->
 <div id="landing">
   <nav class="lnav">
-    <div class="logo"><div class="logo-mark" style="background:linear-gradient(135deg,#111318,#1A73E8)">BP</div>BrandPilot <span style="color:var(--blue)">AI</span></div>
-    <div class="lnav-links">
-      <a href="#features">Features</a><a href="#killers">Killer Loops</a><a href="#workflow">Workflow</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a>
+    <div class="logo">
+      <div class="logo-mark">BP</div>
+      <span>BrandPilot <span style="color:var(--lime)">AI</span></span>
+      <span class="logo-pill">STUDIO OS</span>
     </div>
-    <button class="btn btn-primary btn-sm" onclick="enterApp()">Open App →</button>
+    <div class="lnav-links">
+      <a href="#features">Modules</a>
+      <a href="#killers">Creator Brain</a>
+      <a href="#workflow">Workflow</a>
+      <a href="#pricing">Pricing</a>
+      <a href="#faq">FAQ</a>
+    </div>
+    <div class="lnav-actions">
+      <button class="btn btn-lghost btn-sm lnav-signin-desk" onclick="showLogin('login')">Sign In</button>
+      <button class="btn btn-glow btn-sm" onclick="enterApp()">Open Studio <svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14M13 5l7 7-7 7"/></svg></button>
+      <button class="lnav-mob-btn" aria-label="Menu" onclick="document.getElementById('lnavMobDrawer').classList.toggle('on')">
+        <svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
   </nav>
+  <div class="lnav-mob-drawer" id="lnavMobDrawer">
+    <a href="#features" onclick="this.parentElement.classList.remove('on')">Modules &amp; AI Tools <span>→</span></a>
+    <a href="#killers" onclick="this.parentElement.classList.remove('on')">Creator Brain Moat <span>→</span></a>
+    <a href="#workflow" onclick="this.parentElement.classList.remove('on')">6-Step Growth Loop <span>→</span></a>
+    <a href="#pricing" onclick="this.parentElement.classList.remove('on')">INR Pricing <span>→</span></a>
+    <a href="/studio" onclick="this.parentElement.classList.remove('on')">Video &amp; Motion Studio <span>↗</span></a>
+    <div style="display:flex;gap:8px;padding-top:8px;border-top:1px solid var(--l-border)">
+      <button class="btn btn-lghost btn-sm" style="flex:1" onclick="document.getElementById('lnavMobDrawer').classList.remove('on');showLogin('login')">Sign In</button>
+      <button class="btn btn-glow btn-sm" style="flex:1" onclick="document.getElementById('lnavMobDrawer').classList.remove('on');enterApp()">Launch Studio</button>
+    </div>
+  </div>
 
   <header class="hero">
+    <div class="hero-grid-bg"></div>
     <div class="hero-glow hg1"></div><div class="hero-glow hg2"></div><div class="hero-glow hg3"></div>
-    <div class="hero-eyebrow rv"><span class="dot"></span>AI Script, Video Production &amp; Brand-Deal OS</div>
-    <h1 class="rv">Script sharper.<br>Produce faster.<br><span class="accent">Get paid what you're worth.</span></h1>
-    <p class="hero-sub rv">BrandPilot AI turns trends into <b>high-retention scripts</b>, renders agency-grade <b>Reels &amp; Shorts with kinetic motion graphics</b>, and protects every brand deal with <b>live media kits, scope-locks</b> and <b>ASCI · CCPA · SEBI checks</b>.</p>
+    <div class="hero-eyebrow rv"><span class="dot"></span>All-in-One Creator Growth, AI Video &amp; Brand-Deal OS</div>
+    <h1 class="rv">Turn 1 trend into<br><span class="accent">30 viral Reels.</span><br>Get paid 2x faster.</h1>
+    <p class="hero-sub rv">Analyze any Instagram profile, discover breakout <b>Reels, Shorts &amp; Trending Audio</b>, draft scripts locked to your <b>Hinglish Voice DNA</b>, render <b>9:16 motion-graphics videos</b>, and quote <b>ASCI-safe brand deal rates</b> in seconds.</p>
     <div class="hero-cta rv">
-      <button class="btn btn-primary" onclick="enterApp()">Open App →</button>
-      <button class="btn btn-ghost" onclick="document.getElementById('features').scrollIntoView({behavior:'smooth'})">Explore the OS</button>
+      <button class="btn btn-glow" style="padding:14px 26px;font-size:15px" onclick="enterApp()">Launch Creator Studio <svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14M13 5l7 7-7 7"/></svg></button>
+      <a class="btn btn-lghost" style="padding:14px 22px;font-size:15px" href="/studio">
+        <svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+        Open Video Studio
+      </a>
     </div>
+    <div class="hero-trust rv">
+      <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6L9 17l-5-5"/></svg>Composio Social OAuth</span>
+      <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6L9 17l-5-5"/></svg>30-Day AI Content Calendar</span>
+      <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6L9 17l-5-5"/></svg>FFmpeg 9:16 Render Engine</span>
+    </div>
+
     <div class="hero-stats rv">
       <div class="hstat"><div class="num" data-count="4.12" data-suffix="M">0</div><div class="lbl">Creators in India</div></div>
       <div class="hstat"><div class="num" data-count="52" data-suffix="%">0</div><div class="lbl">Brand spend on micro-creators</div></div>
       <div class="hstat"><div class="num" data-count="97.3" data-suffix="%">0</div><div class="lbl">Audited ads needed fixes¹</div></div>
-      <div class="hstat"><div class="num">₹<span data-count="4551" data-comma="1">0</span></div><div class="lbl">Monthly fixed infra, not $500 tools</div></div>
+      <div class="hstat"><div class="num" data-count="12" data-suffix=" Modules">0</div><div class="lbl">Connected end-to-end</div></div>
     </div>
+
     <div class="mock-wrap rv">
       <div class="mock">
-        <div class="mock-bar"><span class="r"></span><span class="y"></span><span class="g"></span><div class="mock-url">app.brandpilot.ai/today</div></div>
+        <div class="mock-bar">
+          <span class="dot-w r"></span><span class="dot-w y"></span><span class="dot-w g"></span>
+          <div class="mock-url">brandpilot-ai-gamma.vercel.app</div>
+          <span class="mock-live-pill"><span style="width:6px;height:6px;border-radius:50%;background:var(--lime)"></span>Multi-AI · Live Studio</span>
+        </div>
         <div class="mock-body">
           <div class="mock-side">
-            <div class="ms-logo"><div class="logo-mark" style="width:24px;height:24px;font-size:11px;border-radius:7px;background:linear-gradient(135deg,#111318,#1A73E8)">BP</div>BrandPilot AI</div>
+            <div class="ms-logo"><div class="logo-mark" style="width:24px;height:24px;font-size:10px;border-radius:7px">BP</div>BrandPilot AI</div>
             <div class="mock-nav">
-              <div class="on"><span class="ic"></span>Today</div><div><span class="ic"></span>Script Studio</div>
-              <div><span class="ic"></span>Creator Brain</div><div><span class="ic"></span>Deal Desk</div>
-              <div><span class="ic"></span>Media Kit</div><div><span class="ic"></span>Pipeline</div>
+              <div class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>30-Day Calendar</div>
+              <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Trending Audio</div>
+              <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="6 4 20 12 6 20 6 4"/></svg>Reels &amp; Shorts</div>
+              <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>Script Studio</div>
+              <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="14" height="14" rx="2"/><path d="M16 10l6-3v10l-6-3z"/></svg>Video Studio</div>
+              <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Deal Desk</div>
             </div>
           </div>
           <div class="mock-main">
             <div class="mock-banner">
-              <div><div class="t">Drop Tuesday's Reel screenshot 📸</div><div class="s">48h post-publish — update your Creator Brain &amp; Media Kit metrics</div></div>
-              <div class="b">Snap Insights</div>
+              <div>
+                <div class="t">30-Day Content Calendar + Profile Audit Ready</div>
+                <div class="s">Audited Instagram niche + live trends · 30 word-for-word Hinglish scripts generated</div>
+              </div>
+              <div class="b" onclick="enterApp('calendar')" style="cursor:pointer">Inspect Plan →</div>
             </div>
             <div class="mock-cards">
-              <div class="mock-card"><span class="tag" style="background:var(--blue-soft);color:var(--blue)">Scripted</span><div class="h">"Niacinamide ka sach — dermat nahi batayegi"</div><div class="m">Hook 8.4/10 · 42s</div></div>
-              <div class="mock-card"><span class="tag" style="background:var(--amber-soft);color:var(--amber)">Deal · Net-30</span><div class="h">GlowCo Skincare — 1 Reel + 2 Stories</div><div class="m">₹18,000 · Scope-locked</div></div>
-              <div class="mock-card"><span class="tag" style="background:var(--green-soft);color:var(--green)">ASCI Clear</span><div class="h">Pre-Flight Shield passed</div><div class="m">#ad overlay ≥ 14s</div></div>
+              <div class="mock-card">
+                <span class="tag" style="background:rgba(59,130,246,.2);color:#93C5FD">Script Studio</span>
+                <div class="h">"Yeh AI tool tumhare 4 ghante bacha dega"</div>
+                <div class="m">Hook 9.1/10 · 42s · ASCI Clear</div>
+              </div>
+              <div class="mock-card">
+                <div style="display:flex;align-items:center;gap:8px">
+                  <span class="tag" style="background:rgba(197,248,73,.16);color:var(--lime)">Trending Audio</span>
+                  <div class="eq-bars" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+                </div>
+                <div class="h">Apple Music &amp; Deezer Top Viral Cut</div>
+                <div class="m">9:16 Beat Sync · Reels Fit 96%</div>
+              </div>
+              <div class="mock-card">
+                <span class="tag" style="background:rgba(167,139,250,.2);color:#DDD6FE">Deal · Net-30</span>
+                <div class="h">Fair-Rate Quote · 1 Reel + Whitelist</div>
+                <div class="m">₹28,500 Target · Scope-Locked</div>
+              </div>
             </div>
           </div>
         </div>
@@ -427,23 +657,63 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
 
   <div class="marquee">
     <div class="marquee-track" id="mqt">
-      <span><i></i>Hinglish Script Studio</span><span><i></i>AI Video &amp; Motion Studio</span><span><i></i>Creator Editing OS Captions</span>
-      <span><i></i>Snap-to-Brain Memory</span><span><i></i>ASCI Pre-Flight Shield</span><span><i></i>Fair-Rate Negotiator</span>
-      <span><i></i>WhatsApp Scope-Lock</span><span><i></i>Live Media Kit</span><span><i></i>Long-to-Shorts Clipper</span>
+      <span><i></i>30-Day AI Content Calendar</span><span><i></i>Trending Reels &amp; Shorts</span><span><i></i>Live Music Charts</span>
+      <span><i></i>Hinglish Script Studio</span><span><i></i>9:16 Video &amp; Motion Studio</span><span><i></i>Composio Social OAuth</span>
+      <span><i></i>ASCI Pre-Flight Shield</span><span><i></i>Fair-Rate Deal Desk</span><span><i></i>Live Verified Media Kit</span>
     </div>
   </div>
 
   <section class="section" id="features">
-    <div class="sec-eyebrow rv">Six connected modules</div>
-    <h2 class="sec-title rv">Not 20 half-finished AI widgets.<br>One compounding system.</h2>
-    <p class="sec-sub rv">Every action enriches the Creator Brain — so your scripts, rates, media kit and deal defense get sharper with every Reel you post.</p>
+    <div class="sec-eyebrow rv">Twelve integrated workspaces</div>
+    <h2 class="sec-title rv">Stop stitching 8 disconnected apps.<br>Run one compounding OS.</h2>
+    <p class="sec-sub rv">Every insight from your calendar, audio charts, connected socials, and Reel breakdowns feeds straight into your scripts, rendered videos, and brand rate cards.</p>
     <div class="feat-grid">
-      <div class="feat rv"><span class="fchip chip-blue">Core</span><div class="fic" style="background:var(--blue-soft)">✍️</div><h3>Hinglish Script Studio + Hook Surgeon</h3><p>Memory-aware scripting locked to your spoken cadence — 65% Roman Hinglish, 145 wpm, your slang bank. The Hook Surgeon scores your first 3 seconds and writes 5 sharper angles.</p></div>
-      <div class="feat rv"><span class="fchip chip-green">Killer #1</span><div class="fic" style="background:var(--green-soft)">🧠</div><h3>Snap-to-Brain Performance Memory</h3><p>Drop an Insights screenshot 48h after posting. Vision AI extracts views, watch time, shares and saves — then teaches your next script what actually worked. Zero OAuth, zero App Review.</p></div>
-      <div class="feat rv"><span class="fchip chip-red">Killer #2</span><div class="fic" style="background:var(--red-soft)">🛡️</div><h3>ASCI · CCPA · SEBI Pre-Flight Shield</h3><p>Deterministic statutory math (exact #ad overlay seconds) plus an LLM claim audit in Hinglish. Export a Compliance Check PDF for the 39.3% of brands running legal review.</p></div>
-      <div class="feat rv"><div class="fic" style="background:var(--amber-soft)">🤝</div><h3>Deal Desk Lite</h3><p>Indian Fair-Rate &amp; Usage-Rights calculator, WhatsApp Brief-to-Scope-Lock converter, and pitch writer that pulls your live media kit stats into every outbound DM.</p></div>
-      <div class="feat rv"><div class="fic" style="background:var(--blue-soft)">📇</div><h3>Live Brand-Ready Media Kit</h3><p>A shareable brandpilot.ai/@handle that refreshes from your screenshot-verified metrics — plus a one-click PDF. Static Canva kits go stale; this one never does.</p></div>
-      <div class="feat rv"><div class="fic" style="background:var(--surface2)">🎬</div><h3>AI Video &amp; Motion Studio + Clipper</h3><p>Turn any approved script into a finished 9:16 or 16:9 MP4 with Neural Voiceover, Stack/Duo/Marker kinetic captions, Flash/FilmBurn/Tear cuts, and -14 LUFS mastering.</p></div>
+      <div class="feat rv">
+        <span class="fchip" style="background:rgba(37,99,235,.2);color:#93C5FD">Strategy</span>
+        <div class="fic" style="background:rgba(37,99,235,.18);color:#60A5FA">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h4"/></svg>
+        </div>
+        <h3>AI Profile Audit &amp; 30-Day Calendar</h3>
+        <p>Paste any Instagram profile URL or custom brief. Two-stage AI audits your niche and builds 30 days of hooks, word-for-word scripts, carousels, and SEO tags.</p>
+      </div>
+      <div class="feat rv">
+        <span class="fchip" style="background:rgba(197,248,73,.16);color:var(--lime)">Discovery</span>
+        <div class="fic" style="background:rgba(197,248,73,.14);color:var(--lime)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+        </div>
+        <h3>Trending Audio, Reels &amp; Shorts Lab</h3>
+        <p>Live Apple Music &amp; Deezer audio previews plus view-sorted Reels &amp; Shorts discovery by country, genre, and language — with one-click AI recreation scripts.</p>
+      </div>
+      <div class="feat rv">
+        <span class="fchip" style="background:rgba(167,139,250,.2);color:#DDD6FE">Core AI</span>
+        <div class="fic" style="background:rgba(167,139,250,.18);color:#C4B5FD">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>
+        </div>
+        <h3>Hinglish Script Studio + Hook Surgeon</h3>
+        <p>Memory-aware scripting locked to your spoken cadence — 65% Roman Hinglish, 145 wpm, your slang bank. Scores the first 3 seconds and writes 5 sharper angles.</p>
+      </div>
+      <div class="feat rv">
+        <div class="fic" style="background:rgba(34,211,238,.16);color:#67E8F9">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="14" height="14" rx="2"/><path d="M16 10l6-3v10l-6-3z"/></svg>
+        </div>
+        <h3>AI Video &amp; Motion Studio</h3>
+        <p>Push any calendar day or script straight to the 9:16/16:9 studio with Neural Voiceover, Stack/Duo/Marker kinetic captions, beat cuts, and -14 LUFS mastering.</p>
+      </div>
+      <div class="feat rv">
+        <div class="fic" style="background:rgba(52,211,153,.16);color:#6EE7B7">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71"/></svg>
+        </div>
+        <h3>Composio OAuth + Snap-to-Brain</h3>
+        <p>Connect Instagram, YouTube, TikTok, LinkedIn &amp; X via isolated per-user OAuth — or drop a 48h Insights screenshot to train your private Retention Ledger.</p>
+      </div>
+      <div class="feat rv">
+        <span class="fchip" style="background:rgba(248,113,113,.2);color:#FCA5A5">Monetize</span>
+        <div class="fic" style="background:rgba(248,113,113,.16);color:#FCA5A5">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+        </div>
+        <h3>ASCI Shield, Deal Desk &amp; Media Kit</h3>
+        <p>Exact #ad overlay math, CCPA/SEBI claim audit, Fair-Rate &amp; whitelisting calculator, WhatsApp Scope-Lock converter, and a live shareable Media Kit PDF.</p>
+      </div>
     </div>
   </section>
 
@@ -451,42 +721,42 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
     <div class="killer rv">
       <div class="killer-grid">
         <div>
-          <div class="sec-eyebrow" style="color:#7EB3F7">The moat</div>
-          <h2>ChatGPT forgets you every session.<br>BrandPilot AI compounds.</h2>
-          <p style="margin-top:18px;color:rgba(255,255,255,.65);line-height:1.7;font-size:15.5px">Schedulers never see your drafts. Chatbots never see your retention. After 30–50 logged posts, your private Script-Structure-to-Retention graph becomes a switching cost no wrapper can copy.</p>
-          <button class="btn btn-blue" style="margin-top:26px" onclick="enterApp('brain')">See the Creator Brain →</button>
+          <div class="sec-eyebrow">The compounding moat</div>
+          <h2>Generic chatbots reset every tab.<br>BrandPilot AI compounds.</h2>
+          <p style="margin-top:16px;color:var(--l-ink2);line-height:1.7;font-size:15.5px">Schedulers never see your drafts. Generic wrappers never see your watch time or brand contracts. Every logged post trains a private Hook-to-Retention graph no wrapper can copy.</p>
+          <button class="btn btn-glow" style="margin-top:24px" onclick="enterApp('brain')">Explore Creator Brain <svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14M13 5l7 7-7 7"/></svg></button>
         </div>
         <div class="klist">
-          <div class="kitem"><div class="kn">2.8x</div><div><h4>"Contrarian Hinglish hooks under 11 opening words beat Question hooks on Shares across your last 8 Reels."</h4><p>Winning Patterns Ledger — injected into every future draft automatically.</p></div></div>
-          <div class="kitem"><div class="kn">≥14s</div><div><h4>Exact ASCI on-screen disclosure math for your 42-second sponsored Reel.</h4><p>1/3rd of video length for 15s–2m videos. ₹10L–₹50L CCPA penalties are not a vibe.</p></div></div>
-          <div class="kitem"><div class="kn">+60%</div><div><h4>Paid-ad whitelisting repriced before you quote.</h4><p>Usage rights typically add 50–100% to base fees. The Fair-Rate Engine catches it before WhatsApp does.</p></div></div>
+          <div class="kitem"><div class="kn">2.8x</div><div><h4>"Contrarian Hinglish hooks under 11 words win Shares across your last 8 Reels."</h4><p>Winning Patterns Ledger — injected automatically into every calendar &amp; script prompt.</p></div></div>
+          <div class="kitem"><div class="kn">≥14s</div><div><h4>Deterministic ASCI #ad disclosure math before you hit record.</h4><p>Exact 1/3rd overlay duration calculation + claim audit for sponsored Reels.</p></div></div>
+          <div class="kitem"><div class="kn">+60%</div><div><h4>Paid-ad whitelisting repriced before WhatsApp negotiations start.</h4><p>Scope-Lock engine catches hidden usage rights and auto-drafts firm Hinglish counters.</p></div></div>
         </div>
       </div>
     </div>
   </section>
 
   <section class="section" id="workflow">
-    <div class="sec-eyebrow rv">The Creator Brain loop</div>
-    <h2 class="sec-title rv">Every module reads. Every module writes back.</h2>
+    <div class="sec-eyebrow rv">End-to-end growth loop</div>
+    <h2 class="sec-title rv">From live trend to rendered Reel &amp; paid invoice.</h2>
     <div class="flow">
-      <div class="fstep rv"><div class="n">01</div><h4>Idea &amp; Angle Lab</h4><p>Reads your top hook archetypes + Indian retail calendar. Every idea carries a "why this will work".</p></div>
-      <div class="fstep rv"><div class="n">02</div><h4>Script Studio</h4><p>Locked to your Voice DNA. Hook Surgeon scores the first 3 seconds against your retention history.</p></div>
-      <div class="fstep rv"><div class="n">03</div><h4>Pre-Flight Shield</h4><p>ASCI overlay timing, banned claims, SEBI 30-day stock-lag — checked before you film.</p></div>
-      <div class="fstep rv"><div class="n">04</div><h4>Repurpose</h4><p>Reel → Short → LinkedIn carousel → X thread. Disclosure tags preserved across platforms.</p></div>
-      <div class="fstep rv"><div class="n">05</div><h4>Snap Insights</h4><p>48h later, drop a screenshot. Vision AI verifies metrics into your Performance Ledger.</p></div>
-      <div class="fstep rv"><div class="n">06</div><h4>Deal Desk</h4><p>Verified metrics refresh your media kit, recalibrate your rate, and pre-fill pitch proof.</p></div>
+      <div class="fstep rv"><div class="n">01 · DISCOVER</div><h4>Profile &amp; Trend Scan</h4><p>Audit an IG handle, pick trending audio charts, or break down viral Shorts.</p></div>
+      <div class="fstep rv"><div class="n">02 · PLAN</div><h4>30-Day Calendar</h4><p>Generate 30 day-by-day scripts, carousels, hooks, and posting SEO.</p></div>
+      <div class="fstep rv"><div class="n">03 · SCRIPT</div><h4>Studio + Hook Surgeon</h4><p>Refine in your Hinglish Voice DNA &amp; verify ASCI/CCPA compliance.</p></div>
+      <div class="fstep rv"><div class="n">04 · PRODUCE</div><h4>AI Video Studio</h4><p>Render 9:16 MP4 with Edge TTS, kinetic captions, and motion presets.</p></div>
+      <div class="fstep rv"><div class="n">05 · LEARN</div><h4>Brain + OAuth Sync</h4><p>Sync connected Instagram/YouTube stats or snap an Insights screenshot.</p></div>
+      <div class="fstep rv"><div class="n">06 · MONETIZE</div><h4>Deal Desk &amp; Kit</h4><p>Quote fair rates, lock WhatsApp scopes, and pitch with live proof.</p></div>
     </div>
   </section>
 
   <section class="section" id="pricing">
-    <div class="sec-eyebrow rv">INR pricing · UPI AutoPay</div>
+    <div class="sec-eyebrow rv">Transparent INR pricing</div>
     <h2 class="sec-title rv">One properly-priced Reel pays for 2.5 years.</h2>
-    <p class="sec-sub rv">Anchored to Indian creator economics — not $29/month Western tiers. Cancel anytime, keep reading and exporting forever.</p>
+    <p class="sec-sub rv">Built for Indian creator &amp; agency economics — not bloated $99 Western subscriptions. Your scripts, exports, and Media Kit stay yours.</p>
     <div class="price-grid">
-      <div class="price rv"><div class="pname">Free</div><div class="pprice">₹0<small> /forever</small></div><div class="pfeats"><div>25 AI credits / month</div><div>Script Studio + Hook Surgeon</div><div>Last 5 posts in Memory</div><div>3 compliance checks / mo</div><div>Media Kit with BrandPilot AI badge</div><div>Rate Calculator</div></div><button class="btn btn-ghost" onclick="enterApp()">Start free</button></div>
-      <div class="price pop rv"><span class="badge">Core Wedge</span><div class="pname">Starter</div><div class="pprice">₹499<small> /month</small></div><div class="pfeats"><div>200 AI credits / month</div><div>Unlimited Memory history</div><div>Unlimited compliance checks</div><div>Watermark-free Media Kit + custom slug</div><div>5 Scope-Locks / month</div><div>All 4 repurpose formats</div></div><button class="btn btn-primary" onclick="enterApp()">Start creating</button></div>
-      <div class="price rv"><div class="pname">Pro</div><div class="pprice">₹1,299<small> /month</small></div><div class="pfeats"><div>650 AI credits / month</div><div>Priority AI routing + multiple voices</div><div>Brand Compliance PDF export</div><div>Unlimited Scope-Locks</div><div>Custom domain Media Kit</div><div>2 seats (editor / VA)</div></div><button class="btn btn-ghost" onclick="enterApp()">Grow faster</button></div>
-      <div class="price rv"><div class="pname">Agency</div><div class="pprice">₹3,999<small> /month</small></div><div class="pfeats"><div>2,500 shared credits</div><div>5 creator profiles, 3 seats</div><div>Multi-creator Voice DNA</div><div>Cross-roster performance insights</div><div>White-label roster media kits</div><div>Agency-wide compliance log</div></div><button class="btn btn-ghost" onclick="enterApp()">Manage roster</button></div>
+      <div class="price rv"><div class="pname">Free</div><div class="pprice">₹0<small> /forever</small></div><div class="pfeats"><div>25 AI credits / month</div><div>Script Studio + Hook Surgeon</div><div>Calendar + Discovery previews</div><div>3 compliance checks / mo</div><div>Live Media Kit</div><div>Fair-Rate Calculator</div></div><button class="btn btn-lghost" onclick="enterApp()">Start free</button></div>
+      <div class="price pop rv"><span class="badge">Most Popular</span><div class="pname">Starter</div><div class="pprice">₹499<small> /month</small></div><div class="pfeats"><div>200 AI credits / month</div><div>Unlimited Memory + 30d Calendars</div><div>Unlimited ASCI compliance checks</div><div>Watermark-free custom Media Kit</div><div>5 Scope-Locks / month</div><div>1-Click Video Studio handoff</div></div><button class="btn btn-glow" onclick="enterApp()">Launch Starter</button></div>
+      <div class="price rv"><div class="pname">Pro</div><div class="pprice">₹1,299<small> /month</small></div><div class="pfeats"><div>650 AI credits / month</div><div>Priority Multi-AI routing</div><div>Brand Compliance PDF exports</div><div>Unlimited Scope-Locks</div><div>Custom domain Media Kit</div><div>2 team seats (editor / VA)</div></div><button class="btn btn-lghost" onclick="enterApp()">Scale with Pro</button></div>
+      <div class="price rv"><div class="pname">Agency</div><div class="pprice">₹3,999<small> /month</small></div><div class="pfeats"><div>2,500 shared credits</div><div>5 creator profiles, 3 seats</div><div>Multi-creator Voice DNA</div><div>Composio roster sync</div><div>White-label roster kits</div><div>Agency compliance ledger</div></div><button class="btn btn-lghost" onclick="enterApp()">Manage roster</button></div>
     </div>
   </section>
 
@@ -494,43 +764,61 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
     <div class="sec-eyebrow rv" style="text-align:center">Straight answers</div>
     <h2 class="sec-title rv" style="text-align:center;margin:0 auto">Questions creators actually ask.</h2>
     <div class="faq">
-      <details class="rv"><summary>Why not just use ChatGPT for scripts?</summary><div class="fa-body">ChatGPT resets every session and writes textbook Hindi 91% of creators delete. BrandPilot AI keeps a persistent Creator Brain — your hook archetypes, Hinglish ratio, slang bank and winning patterns — and injects them into every draft. It also does what no chatbot does: reads your Insights screenshots and reprices your brand deals.</div></details>
-      <details class="rv"><summary>Do I need to connect my Instagram or YouTube account?</summary><div class="fa-body">No. BrandPilot AI is zero-API by design. You drop your own Insights screenshots; Vision AI reads them in seconds. No OAuth, no Meta App Review, no 200-calls/hour token caps, works on personal and professional accounts.</div></details>
-      <details class="rv"><summary>Is the compliance shield legal advice?</summary><div class="fa-body">No — it's an automated compliance assistant aligned to ASCI, CCPA and SEBI guidelines, with a dated rulebook. It catches disclosure-timing math, banned claims and finfluencer traps before a brand's legal team or a regulator does. For deals above ₹1L, get a formal contract reviewed.</div></details>
-      <details class="rv"><summary>What happens when my AI credits run out?</summary><div class="fa-body">Nothing locks. You can still read every script, export PDFs, and your live Media Kit stays online. Credits only meter new AI generations, and they reset monthly.</div></details>
-      <details class="rv"><summary>Why no auto-posting or scheduling?</summary><div class="fa-body">Creators post Reels natively anyway — for trending audio and collab tags. Scheduling is commoditized by free tools, and Meta/LinkedIn app review stalls solo products for months. BrandPilot AI wins where the money is: scripts that learn, and deals that pay fairly.</div></details>
+      <details class="rv"><summary>Why not just use ChatGPT for scripts and calendars?</summary><div class="fa-body">ChatGPT resets every session and writes generic textbook copy creators immediately rewrite. BrandPilot AI combines real-time profile auditing, live chart/video discovery, your persistent Hinglish Voice DNA, and an ASCI/SEBI shield — plus direct handoff to a 9:16 Video &amp; Motion Studio.</div></details>
+      <details class="rv"><summary>How does connecting Instagram or YouTube work?</summary><div class="fa-body">You can connect Instagram, YouTube, TikTok, LinkedIn &amp; X via isolated Composio multi-user OAuth inside Social Accounts — or run completely zero-OAuth by dropping an Insights screenshot or pasting any public Instagram handle for audit.</div></details>
+      <details class="rv"><summary>Does it work smoothly on mobile phones?</summary><div class="fa-body">Yes. Every workspace — 30-Day Calendar, Trending Audio, Reels &amp; Shorts Discovery, Script Studio, Deal Desk, Media Kit, and Video Studio — adapts cleanly to phones and tablets with a quick bottom dock and full-app drawer.</div></details>
+      <details class="rv"><summary>Is the ASCI/CCPA/SEBI compliance shield legal advice?</summary><div class="fa-body">No — it is an automated pre-flight assistant using deterministic overlay math and AI claim auditing against published guidelines before a brand legal team reviews your cut.</div></details>
     </div>
   </section>
 
   <div class="cta-band">
-    <h2 class="rv">आपकी कला.<br><span style="color:var(--blue)">आपका दाम.</span></h2>
-    <p class="rv">Open the live studio — write Hinglish scripts with Creator Brain, verify ASCI/SEBI compliance, lock brand deals, and render full AI Reels in Video Studio.</p>
-    <div class="hero-cta rv"><button class="btn btn-primary" style="padding:15px 30px;font-size:15px" onclick="enterApp()">Open App →</button><a class="btn btn-ghost" style="padding:15px 24px;font-size:15px" href="/studio">🎬 Open Video Studio →</a></div>
-    <p class="rv" style="font-size:12px;margin-top:18px;color:var(--ink3)">Powered by Multi-AI Pool (Groq · Google Gemini · NVIDIA NIM) · FFmpeg + Edge TTS Video Studio · ¹ ASCI FY2025–26 compliance summary</p>
+    <h2 class="rv">आपकी कला.<br><span style="color:var(--lime)">आपका दाम.</span></h2>
+    <p class="rv">Step inside the OS — plan 30 days in minutes, script in your voice, verify compliance, price every deal fairly, and render 9:16 Reels ready to ship.</p>
+    <div class="hero-cta rv">
+      <button class="btn btn-glow" style="padding:15px 30px;font-size:15px" onclick="enterApp()">Launch Creator Studio <svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14M13 5l7 7-7 7"/></svg></button>
+      <a class="btn btn-lghost" style="padding:15px 24px;font-size:15px" href="/studio">Open Video Studio ↗</a>
+    </div>
+    <p class="rv" style="font-size:12px;margin-top:18px;color:var(--l-ink3)">Multi-AI Pool (Groq · Google Gemini · NVIDIA NIM) · Composio OAuth · FFmpeg + Edge TTS · ¹ ASCI FY2025–26 compliance summary</p>
   </div>
 
   <footer>
-    <div class="logo" style="font-size:15px"><div class="logo-mark" style="width:24px;height:24px;font-size:11px;border-radius:7px;background:linear-gradient(135deg,#111318,#1A73E8)">BP</div>BrandPilot AI</div>
-    <div>Write sharper. Stay compliant. Get paid what you're worth.</div>
-    <div style="font-family:var(--mono);font-size:11.5px">brandpilot.ai · Creator &amp; Brand AI Studio</div>
+    <div class="logo" style="font-size:15px;color:#fff"><div class="logo-mark" style="width:24px;height:24px;font-size:10px;border-radius:7px">BP</div>BrandPilot AI</div>
+    <div>Turn trends into viral Reels. Get paid what you're worth.</div>
+    <div style="font-family:var(--mono);font-size:11.5px">brandpilot-ai · Creator &amp; Brand OS</div>
   </footer>
 </div>
 
 <!-- ================= APP ================= -->
 <div id="app">
+  <header class="mob-top">
+    <div class="mob-top-l">
+      <button class="mob-menu-btn" aria-label="Open navigation" onclick="toggleMobileDrawer(true)">
+        <svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <div class="logo-mark" style="width:28px;height:28px;font-size:11px;border-radius:8px">BP</div>
+      <div class="mob-title" id="mobTitle">Today</div>
+    </div>
+    <div style="display:flex;gap:7px;align-items:center">
+      <button class="btn btn-ghost btn-sm" style="padding:7px 10px" aria-label="Command palette" onclick="openCmdk()">
+        <svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+      </button>
+      <button class="btn btn-blue btn-sm" onclick="go('studio');newScript()">+ Script</button>
+    </div>
+  </header>
+
   <aside class="sidebar">
-    <div class="side-logo"><div class="logo-mark" style="width:26px;height:26px;font-size:11px;border-radius:8px;background:linear-gradient(135deg,#111318,#1A73E8)">BP</div>BrandPilot AI</div>
+    <div class="side-logo"><div class="logo-mark" style="width:28px;height:28px;font-size:11px;border-radius:8px">BP</div>BrandPilot <span style="color:var(--blue)">AI</span></div>
     <nav class="nav" id="mainNav">
       <button onclick="go('today')" data-screen="today" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12l9-9 9 9M5 10v10h14V10"/></svg>Today</button>
       <button onclick="go('calendar')" data-screen="calendar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>30-Day Calendar</button>
       <button onclick="go('audio')" data-screen="audio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Trending Audio</button>
-      <button onclick="go('reels')" data-screen="reels"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12l-10-6v12l10-6z"/><rect x="2" y="4" width="20" height="16" rx="3"/></svg>Reels &amp; Shorts</button>
+      <button onclick="go('reels')" data-screen="reels"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="6 4 20 12 6 20 6 4"/></svg>Reels &amp; Shorts</button>
       <button onclick="go('studio')" data-screen="studio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>Script Studio</button>
       <button onclick="go('video')" data-screen="video"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="14" height="14" rx="2"/><path d="M16 10l6-3v10l-6-3z"/></svg>Video Studio</button>
       <button onclick="go('brain')" data-screen="brain"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M7 7l2 2M15 15l2 2M7 17l2-2M15 9l2-2"/></svg>Creator Brain</button>
       <button onclick="go('trends')" data-screen="trends"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2"/><path d="M12 2a10 10 0 019.54 7M12 2a10 10 0 00-9.54 7M12 22a10 10 0 009.54-7M12 22a10 10 0 01-9.54-7"/></svg>Trend Radar</button>
-      <button onclick="go('instagram')" data-screen="instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r="1"/></svg>Social Accounts</button>
-      <button onclick="go('deals')" data-screen="deals"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 12h8M12 8v8"/><circle cx="12" cy="12" r="9"/></svg>Deal Desk</button>
+      <button onclick="go('instagram')" data-screen="instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71"/></svg>Social Accounts</button>
+      <button onclick="go('deals')" data-screen="deals"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Deal Desk</button>
       <button onclick="go('kit')" data-screen="kit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v5"/></svg>Media Kit</button>
       <button onclick="go('pipeline')" data-screen="pipeline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="4" height="16" rx="1"/><rect x="10" y="4" width="4" height="10" rx="1"/><rect x="17" y="4" width="4" height="13" rx="1"/></svg>Pipeline</button>
     </nav>
@@ -539,7 +827,34 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
       <div class="cm-bar"><div class="cm-fill" id="creditBar" style="width:71%"></div></div>
       <div class="cm-note">1 credit per AI action · reading &amp; exports always free</div>
       <div class="ai-pill" id="aiPoolPill"><span class="dot"></span><span id="aiPoolText">Multi-AI Pool ready</span></div>
-      <button class="btn btn-ghost btn-sm" style="margin-top:10px;width:100%" onclick="openSettings()">⚙️ Profile &amp; Voice DNA</button><button class="btn btn-ghost btn-sm" style="margin-top:8px;width:100%" onclick="logout()">Log out</button>
+      <button class="btn btn-ghost btn-sm" style="margin-top:10px;width:100%" onclick="openSettings()"><svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9c.26.6.77 1 1.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>Profile &amp; Voice DNA</button>
+      <button class="btn btn-ghost btn-sm" style="margin-top:8px;width:100%" onclick="logout()">Log out</button>
+    </div>
+  </aside>
+
+  <div class="mob-drawer-ov" id="mobileDrawerOv" onclick="toggleMobileDrawer(false)"></div>
+  <aside class="mob-drawer" id="mobileDrawer" aria-label="Mobile Navigation">
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:4px 4px 16px">
+      <div class="side-logo" style="padding:0"><div class="logo-mark" style="width:28px;height:28px;font-size:11px;border-radius:8px">BP</div>BrandPilot <span style="color:var(--blue)">AI</span></div>
+      <button class="x" onclick="toggleMobileDrawer(false)">✕</button>
+    </div>
+    <nav class="nav" id="mobileNav">
+      <button onclick="go('today')" data-screen="today" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12l9-9 9 9M5 10v10h14V10"/></svg>Today</button>
+      <button onclick="go('calendar')" data-screen="calendar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>30-Day Calendar</button>
+      <button onclick="go('audio')" data-screen="audio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Trending Audio</button>
+      <button onclick="go('reels')" data-screen="reels"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="6 4 20 12 6 20 6 4"/></svg>Reels &amp; Shorts</button>
+      <button onclick="go('studio')" data-screen="studio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>Script Studio</button>
+      <button onclick="go('video')" data-screen="video"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="14" height="14" rx="2"/><path d="M16 10l6-3v10l-6-3z"/></svg>Video Studio</button>
+      <button onclick="go('brain')" data-screen="brain"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg>Creator Brain</button>
+      <button onclick="go('trends')" data-screen="trends"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2"/><path d="M12 2a10 10 0 019.54 7M12 2a10 10 0 00-9.54 7"/></svg>Trend Radar</button>
+      <button onclick="go('instagram')" data-screen="instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71"/></svg>Social Accounts</button>
+      <button onclick="go('deals')" data-screen="deals"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Deal Desk</button>
+      <button onclick="go('kit')" data-screen="kit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v5"/></svg>Media Kit</button>
+      <button onclick="go('pipeline')" data-screen="pipeline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="4" height="16" rx="1"/><rect x="10" y="4" width="4" height="10" rx="1"/><rect x="17" y="4" width="4" height="13" rx="1"/></svg>Pipeline</button>
+    </nav>
+    <div style="border-top:1px solid var(--border);padding-top:12px;margin-top:12px;display:flex;flex-direction:column;gap:8px">
+      <button class="btn btn-ghost btn-sm" style="width:100%" onclick="toggleMobileDrawer(false);openSettings()">Profile &amp; Voice DNA</button>
+      <button class="btn btn-ghost btn-sm" style="width:100%;color:var(--red)" onclick="logout()">Log out</button>
     </div>
   </aside>
 
@@ -563,7 +878,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
       <div class="grid3" id="dealPulse"></div>
       <div class="sec-h">Brain whisper</div>
       <div class="card card-p" style="display:flex;gap:14px;align-items:flex-start">
-        <div style="width:38px;height:38px;border-radius:11px;background:var(--blue-soft);display:grid;place-items:center;font-size:17px;flex:none">🧠</div>
+        <div class="ic-badge" style="width:38px;height:38px;border-radius:11px;background:var(--blue-soft);color:var(--blue)"><svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l2.5 2.5"/></svg></div>
         <div><div style="font-weight:600;font-size:14px;line-height:1.5" id="brainWhisper"></div><div class="mono" style="font-size:11px;color:var(--ink2);margin-top:6px" id="brainWhisperMeta"></div></div>
       </div>
     </section>
@@ -574,7 +889,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
         <div><h2>Script Studio</h2><div class="sub">Memory-aware Hinglish drafting · Hook Surgeon · Pre-Flight Shield · Repurposer</div></div>
         <button class="btn btn-blue btn-sm" onclick="newScript()">+ New Script</button>
       </div>
-      <div class="priv-note"><span>🔒</span><span><b>Privacy:</b> AI features route through your configured Groq, Google Gemini, and NVIDIA NIM keys. Use public, non-sensitive content — avoid personal or confidential data.</span></div>
+      <div class="priv-note"><svg class="svg-ic" style="color:#8a5a00" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg><span style="flex:1"><b>Privacy:</b> AI features route through your configured Groq, Google Gemini, and NVIDIA NIM keys. Use public, non-sensitive content — avoid personal or confidential data.</span></div>
       <div class="studio-grid">
         <div>
           <div class="sec-h" style="margin-top:0">Brain-suggested ideas</div>
@@ -590,18 +905,18 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
                 <select class="inp" id="tagInp"><option>Organic</option><option>Sponsored</option><option>Gifted</option><option>Affiliate</option></select></div>
             </div>
             <div class="editor-tools" style="margin-top:14px;margin-bottom:0">
-              <button class="btn btn-primary btn-sm" onclick="genScript()">✨ Generate Script · 1 credit</button>
-              <button class="btn btn-ghost btn-sm" onclick="hookSurgeon()">🪝 Hook Surgeon</button>
-              <button class="btn btn-ghost btn-sm" onclick="runShield()">🛡️ Pre-Flight Shield</button>
-              <button class="btn btn-ghost btn-sm" onclick="openRepurpose()">🔁 Repurpose</button>
-              <button class="btn btn-ghost btn-sm" onclick="saveDraft()">💾 Save draft</button><button class="btn btn-blue btn-sm" style="margin-left:auto" onclick="markPublished()">Mark Published</button>
+              <button class="btn btn-primary btn-sm" onclick="genScript()"><svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l2.5 5.5L20 11l-5.5 2.5L12 19l-2.5-5.5L4 11l5.5-2.5z"/></svg>Generate Script · 1 credit</button>
+              <button class="btn btn-ghost btn-sm" onclick="hookSurgeon()"><svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/></svg>Hook Surgeon</button>
+              <button class="btn btn-ghost btn-sm" onclick="runShield()"><svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Pre-Flight Shield</button>
+              <button class="btn btn-ghost btn-sm" onclick="openRepurpose()"><svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 014-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 01-4 4H3"/></svg>Repurpose</button>
+              <button class="btn btn-ghost btn-sm" onclick="saveDraft()">Save draft</button><button class="btn btn-blue btn-sm" style="margin-left:auto" onclick="markPublished()">Mark Published</button>
             </div>
           </div>
           <div class="script-out" id="scriptOut"><span style="color:var(--ink3)">Pick a Brain-suggested idea on the left, or type a topic and hit Generate. Scripts lock to your Voice DNA — <span class="mono" id="studioDnaHint" style="font-size:12.5px"></span>.</span></div>
           <div class="script-actions" id="scriptActions" style="display:none">
-            <button class="btn btn-ghost btn-sm" onclick="copyScriptOut()">📋 Copy</button>
-            <button class="btn btn-ghost btn-sm" id="editScriptBtn" onclick="toggleEditScript()">✏️ Edit</button>
-            <button class="btn btn-blue btn-sm" onclick="sendCurrentScriptToVideo()">🎬 🎬 Produce Video in Studio →</button>
+            <button class="btn btn-ghost btn-sm" onclick="copyScriptOut()">Copy</button>
+            <button class="btn btn-ghost btn-sm" id="editScriptBtn" onclick="toggleEditScript()">Edit</button>
+            <button class="btn btn-blue btn-sm" onclick="sendCurrentScriptToVideo()"><svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="14" height="14" rx="2"/><path d="M16 10l6-3v10l-6-3z"/></svg>Produce Video in Studio →</button>
             <span class="meta" id="scriptMeta"></span>
           </div>
           <div id="hookPanel" style="margin-top:16px;display:none" class="card card-p"></div>
@@ -613,9 +928,9 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
     <!-- VIDEO STUDIO (AI DIRECTOR) -->
     <section class="screen" id="scr-video">
       <div class="video-top">
-        <div style="display:flex;align-items:center;gap:10px">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
           <button class="btn btn-ghost btn-sm" style="background:rgba(255,255,255,.08);color:#fff;border-color:rgba(255,255,255,.15)" onclick="go('studio')">← Script Studio</button>
-          <b style="font-family:var(--sans);font-size:14px">🎬 BrandPilot AI · Video &amp; Motion Studio</b>
+          <b style="font-family:var(--sans);font-size:14px">BrandPilot AI · Video &amp; Motion Studio</b>
           <span class="mono" id="videoHandoffBadge" style="font-size:11px;color:#c5f849;display:none">Script synced ✓</span>
         </div>
         <div style="display:flex;gap:8px;align-items:center">
@@ -629,14 +944,14 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
     <section class="screen" id="scr-brain">
       <div class="page-head">
         <div><h2>Creator Brain</h2><div class="sub">Screenshot-trained performance memory · zero social APIs</div></div>
-        <button class="btn btn-blue btn-sm" onclick="go('brain');document.getElementById('dropZone').scrollIntoView({behavior:'smooth'})">📸 Snap Insights</button>
+        <button class="btn btn-blue btn-sm" onclick="go('brain');document.getElementById('dropZone').scrollIntoView({behavior:'smooth'})"><svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg>Snap Insights</button>
       </div>
       <div class="grid2" style="align-items:start">
         <div>
-          <div class="priv-note"><span>🔒</span><span><b>Before you upload:</b> screenshots are processed via your configured Google Gemini / NVIDIA Vision keys. Upload only public, non-sensitive analytics screenshots.</span></div>
+          <div class="priv-note"><svg class="svg-ic" style="color:#8a5a00" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg><span style="flex:1"><b>Before you upload:</b> screenshots are processed via your configured Google Gemini / NVIDIA Vision keys. Upload only public, non-sensitive analytics screenshots.</span></div>
           <div class="drop-zone" id="dropZone">
-            <div style="font-size:34px">📸</div>
-            <div style="font-weight:700;font-size:15px;margin-top:10px">Drop an Insights screenshot</div>
+            <div class="ic-badge" style="width:48px;height:48px;border-radius:14px;background:var(--blue-soft);color:var(--blue);margin:0 auto"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></div>
+            <div style="font-weight:700;font-size:15px;margin-top:12px">Drop an Insights screenshot</div>
             <div style="color:var(--ink2);font-size:13px;margin-top:5px">Instagram Insights or YouTube Studio · PNG/JPEG ≤ 5MB<br>Vision AI extracts metrics in ~4 seconds using your multi-provider Vision pool</div>
             <button class="btn btn-ghost btn-sm" style="margin-top:14px" onclick="event.stopPropagation();simulateSnap()">Use sample screenshot</button><input type="file" id="snapFile" accept="image/*" style="display:none">
           </div>
@@ -646,10 +961,10 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
         </div>
         <div>
           <div class="sec-h" style="margin-top:0">Post performance ledger</div>
-          <div class="card" style="overflow:hidden"><table id="ledgerTable"></table></div>
+          <div class="card table-wrap-x"><table id="ledgerTable"></table></div>
           <div class="sec-h">Voice DNA</div>
           <div class="card card-p">
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;font-size:13.5px">
+            <div class="mgrid" style="gap:14px;font-size:13.5px">
               <div><div class="lbl">Language mix</div><b id="vdMix"></b></div>
               <div><div class="lbl">Speaking pace</div><b class="mono" id="vdWpm"></b></div>
               <div><div class="lbl">Slang bank</div><b id="vdSlang" style="font-size:12px"></b></div>
@@ -665,9 +980,9 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
     <section class="screen" id="scr-trends">
       <div class="page-head">
         <div><h2>Trend Radar</h2><div class="sub">Abhi kya trend kar raha hai — India + US/UK · <span class="mono" id="trendMeta" style="font-size:11.5px"></span></div></div>
-        <button class="btn btn-blue btn-sm" onclick="loadTrends(true)">↻ Refresh</button>
+        <button class="btn btn-blue btn-sm" onclick="loadTrends(true)"><svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/></svg>Refresh</button>
       </div>
-      <div class="priv-note"><span>📡</span><span><b>Signal types:</b> Google Trends = search interest (platform engagement nahi) · YouTube = trending page · Instagram/X public live trends nahi dete — unke cards manual hain. Angles + structures AI suggestions hain (1 credit), measured data nahi.</span></div>
+      <div class="priv-note"><svg class="svg-ic" style="color:#8a5a00" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 010 8.49m-8.48-.01a6 6 0 010-8.49"/></svg><span style="flex:1"><b>Signal types:</b> Google Trends = search interest (platform engagement nahi) · YouTube = trending page · Instagram/X public live trends nahi dete — unke cards manual hain. Angles + structures AI suggestions hain (1 credit), measured data nahi.</span></div>
       <div id="trendGrid"></div>
     </section>
 
@@ -675,7 +990,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
     <section class="screen" id="scr-instagram">
       <div class="page-head">
         <div><h2>Connected Social Accounts</h2><div class="sub">Composio Multi-User OAuth · Connect Instagram, YouTube, TikTok, LinkedIn &amp; X for live A-to-Z insights</div></div>
-        <button class="btn btn-blue btn-sm" onclick="loadInstagram(true)">↻ Refresh Status</button>
+        <button class="btn btn-blue btn-sm" onclick="loadInstagram(true)"><svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/></svg>Refresh Status</button>
       </div>
       <div id="igBody"></div>
     </section>
@@ -686,12 +1001,12 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
         <div><h2>Deal Desk</h2><div class="sub">Fair rates · Scope-locks · Proof-backed pitches</div></div>
         <span class="chip chip-green" id="dealCountChip">2 active</span>
       </div>
-      <div class="priv-note"><span>🔒</span><span><b>Privacy:</b> AI features route through your configured Groq, Google Gemini, and NVIDIA NIM keys. Paste only content you're comfortable sharing — redact confidential terms if needed.</span></div>
+      <div class="priv-note"><svg class="svg-ic" style="color:#8a5a00" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg><span style="flex:1"><b>Privacy:</b> AI features route through your configured Groq, Google Gemini, and NVIDIA NIM keys. Paste only content you're comfortable sharing — redact confidential terms if needed.</span></div>
       <div class="deal-tabs" id="dealTabs">
-        <button class="on" data-tab="rate">💰 Fair-Rate Calculator</button>
-        <button data-tab="scope">🔒 Brief → Scope-Lock</button>
-        <button data-tab="pitch">📣 Pitch Generator</button>
-        <button data-tab="tracker">🗃️ Deal Tracker</button>
+        <button class="on" data-tab="rate"><svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9 9.5h6M9 14.5h6"/></svg>Fair-Rate Calculator</button>
+        <button data-tab="scope"><svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>Brief → Scope-Lock</button>
+        <button data-tab="pitch"><svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>Pitch Generator</button>
+        <button data-tab="tracker"><svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/></svg>Deal Tracker</button>
       </div>
 
       <div id="dtab-rate">
@@ -760,7 +1075,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
       </div>
 
       <div id="dtab-tracker" style="display:none">
-        <div class="card" style="overflow:hidden"><table id="dealTable"></table></div>
+        <div class="card table-wrap-x"><table id="dealTable"></table></div>
       </div>
     </section>
 
@@ -769,7 +1084,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
       <div class="page-head">
         <div><h2>Live Media Kit</h2><div class="sub"><span id="kitSubSlug"></span> · auto-synced with Snap-to-Brain metrics</div></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="btn btn-ghost btn-sm" onclick="window.open('/kit','_blank')">🔗 View live kit</button><button class="btn btn-ghost btn-sm" onclick="publishKit()">🚀 Publish &amp; copy live link</button>
+          <button class="btn btn-ghost btn-sm" onclick="window.open('/kit','_blank')">View live kit ↗</button><button class="btn btn-ghost btn-sm" onclick="publishKit()">Publish &amp; copy link</button>
           <button class="btn btn-blue btn-sm" onclick="exportKit()">⬇ Export PDF</button>
         </div>
       </div>
@@ -777,7 +1092,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
         <div class="kit-hero">
           <div style="display:flex;gap:20px;align-items:center;flex-wrap:wrap;position:relative">
             <div class="kit-ava" id="kitAva"></div>
-            <div style="flex:1;min-width:220px">
+            <div style="flex:1;min-width:200px">
               <div style="font-family:var(--sans);font-weight:800;font-size:26px;letter-spacing:-.02em" id="kitName"></div>
               <div style="opacity:.8;font-size:14px;margin-top:3px" id="kitMeta"></div>
               <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap" id="kitChips">
@@ -794,7 +1109,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
           </div>
         </div>
         <div class="kit-stats" id="kitStats"></div>
-        <div style="padding:26px 30px;display:grid;grid-template-columns:1.2fr .8fr;gap:26px" id="kitBody">
+        <div class="kit-body-grid" id="kitBody">
           <div>
             <div class="sec-h" style="margin-top:0">About · <button class="linkish" onclick="editKitAbout()">✏️ Edit</button></div>
             <p style="font-size:14.5px;line-height:1.7;color:var(--ink2)" id="kitAbout"></p><div id="kitAboutEdit"></div>
@@ -821,8 +1136,8 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
       <div class="page-head">
         <div><h2>AI 30-Day Content Calendar</h2><div class="sub">Real-time niche research · platform-specific scripts, hooks, carousels &amp; publishing SEO</div></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="btn btn-ghost btn-sm" onclick="window.openSavedIntelModal && window.openSavedIntelModal()">🗂️ Saved Hub</button>
-          <button class="btn btn-blue btn-sm" onclick="window.openIntelProfileModal && window.openIntelProfileModal()">⚙️ Account Profiles</button>
+          <button class="btn btn-ghost btn-sm" onclick="window.openSavedIntelModal && window.openSavedIntelModal()"><svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2z"/></svg>Saved Hub</button>
+          <button class="btn btn-blue btn-sm" onclick="window.openIntelProfileModal && window.openIntelProfileModal()"><svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9c.26.6.77 1 1.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>Account Profiles</button>
         </div>
       </div>
       <div id="calendarRoot"></div>
@@ -832,7 +1147,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
     <section class="screen" id="scr-audio">
       <div class="page-head">
         <div><h2>Trending Audio &amp; Music Discovery</h2><div class="sub">Apple Music &amp; Deezer live charts + previews · Reels &amp; Shorts format fit</div></div>
-        <button class="btn btn-blue btn-sm" onclick="window.loadAudioModule && window.loadAudioModule(true)">↻ Refresh Charts</button>
+        <button class="btn btn-blue btn-sm" onclick="window.loadAudioModule && window.loadAudioModule(true)"><svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/></svg>Refresh Charts</button>
       </div>
       <div id="audioRoot"></div>
     </section>
@@ -841,7 +1156,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
     <section class="screen" id="scr-reels">
       <div class="page-head">
         <div><h2>Trending Reels &amp; Shorts Discovery</h2><div class="sub">Genre-matched short video discovery · verified engagement metrics · AI breakdown &amp; recreation</div></div>
-        <button class="btn btn-blue btn-sm" onclick="window.loadReelsModule && window.loadReelsModule(true)">↻ Refresh Videos</button>
+        <button class="btn btn-blue btn-sm" onclick="window.loadReelsModule && window.loadReelsModule(true)"><svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/></svg>Refresh Videos</button>
       </div>
       <div id="reelsRoot"></div>
     </section>
@@ -859,12 +1174,12 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
 
   <aside class="rail" id="rail"></aside>
 
-  <nav class="dock">
-    <button onclick="go('calendar')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Calendar</button>
-    <button onclick="go('audio')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Audio</button>
-    <button onclick="go('reels')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12l-10-6v12l10-6z"/><rect x="2" y="4" width="20" height="16" rx="3"/></svg>Shorts</button>
-    <button onclick="go('studio');newScript()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>Script</button>
-    <button onclick="go('trends')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2"/><path d="M12 2a10 10 0 019.54 7M12 2a10 10 0 00-9.54 7"/></svg>Trends</button>
+  <nav class="dock" id="mobileDock">
+    <button onclick="go('today')" data-screen="today" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12l9-9 9 9M5 10v10h14V10"/></svg>Today</button>
+    <button onclick="go('calendar')" data-screen="calendar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Calendar</button>
+    <button onclick="go('reels')" data-screen="reels"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="6 4 20 12 6 20 6 4"/></svg>Reels</button>
+    <button onclick="go('studio');newScript()" data-screen="studio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>Script</button>
+    <button onclick="toggleMobileDrawer(true)" data-screen="drawer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>All Apps</button>
   </nav>
 </div>
 
@@ -906,7 +1221,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
       <div class="ob-step on" data-step="1">
         <h4 style="font-size:16px;margin-bottom:4px">Step 1 — Identity &amp; language mix</h4>
         <p style="font-size:13px;color:var(--ink2);margin-bottom:18px">Yeh details aapki Voice DNA, Media Kit aur Rate Card banayengi.</p>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div class="mgrid">
           <div><label class="lbl">Your name</label><input class="inp" id="obName" placeholder="e.g. Ananya Deshmukh"></div>
           <div><label class="lbl">Instagram handle</label><input class="inp mono" id="obHandle" placeholder="@yourname"></div>
           <div><label class="lbl">Platform focus</label><select class="inp" id="obPlatform"><option>Instagram Reels</option><option>YouTube Shorts</option><option>Both</option></select></div>
@@ -1044,10 +1359,25 @@ async function submitAuth() {
 function logout() { localStorage.removeItem('bp_token'); API.token = ''; location.reload(); }
 
 /* ================= NAV ================= */
+const SCREEN_TITLES = {
+  today: 'Today', calendar: '30-Day Calendar', audio: 'Trending Audio',
+  reels: 'Reels & Shorts', studio: 'Script Studio', video: 'Video Studio',
+  brain: 'Creator Brain', trends: 'Trend Radar', instagram: 'Social Accounts',
+  deals: 'Deal Desk', kit: 'Media Kit', pipeline: 'Pipeline'
+};
+function toggleMobileDrawer(open) {
+  const ov = $('mobileDrawerOv'), dr = $('mobileDrawer');
+  if (!ov || !dr) return;
+  const on = typeof open === 'boolean' ? open : !dr.classList.contains('on');
+  ov.classList.toggle('on', on);
+  dr.classList.toggle('on', on);
+}
 function go(scr) {
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('on'));
   $('scr-' + scr).classList.add('on');
-  document.querySelectorAll('#mainNav button').forEach(b => b.classList.toggle('on', b.dataset.screen === scr));
+  document.querySelectorAll('#mainNav button, #mobileNav button, #mobileDock button').forEach(b => b.classList.toggle('on', b.dataset.screen === scr));
+  if ($('mobTitle')) $('mobTitle').textContent = SCREEN_TITLES[scr] || scr;
+  toggleMobileDrawer(false);
   $('app').classList.toggle('video-mode', scr === 'video');
   renderRail(scr);
   $('canvas').scrollTop = 0;
@@ -1168,12 +1498,13 @@ function renderFlow() {
   const hasDraft = S.scripts.length > 0;
   const hasLive = S.scripts.some(x => x.stage === 'live' || x.stage === 'paid');
   const hasMetrics = S.scripts.some(x => x.metrics);
+  const ic = d => `<svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${d}</svg>`;
   const steps = [
-    ['💡', 'Idea pick karo', hasIdeas ? S.ideas.length + ' ready in Brain' : 'generate 4 fresh', hasIdeas, "go('studio')"],
-    ['✍️', 'Script draft karo', hasDraft ? S.scripts.length + ' in pipeline' : 'Voice DNA se likho', hasDraft, "go('studio')"],
-    ['🔴', 'Reel live karo', hasLive ? 'live hai — nice' : 'post + mark live', hasLive, "go('pipeline')"],
-    ['📸', 'Insights snap karo', hasMetrics ? 'Brain learning ✓' : '48h baad screenshot', hasMetrics, "go('brain')"],
-    ['💰', 'Rate check karo', 'brand reply se pehle', false, "go('deals')"]
+    [ic('<path d="M9 18h6M10 22h4M12 2a7 7 0 00-4 12.7c.7.6 1 1.3 1 2.3h6c0-1 .3-1.7 1-2.3A7 7 0 0012 2z"/>'), 'Idea pick karo', hasIdeas ? S.ideas.length + ' ready in Brain' : 'generate 4 fresh', hasIdeas, "go('studio')"],
+    [ic('<path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/>'), 'Script draft karo', hasDraft ? S.scripts.length + ' in pipeline' : 'Voice DNA se likho', hasDraft, "go('studio')"],
+    [ic('<polygon points="6 4 20 12 6 20 6 4"/>'), 'Reel live karo', hasLive ? 'live hai — nice' : 'post + mark live', hasLive, "go('pipeline')"],
+    [ic('<path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/>'), 'Insights snap karo', hasMetrics ? 'Brain learning ✓' : '48h baad screenshot', hasMetrics, "go('brain')"],
+    [ic('<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>'), 'Rate check karo', 'brand reply se pehle', false, "go('deals')"]
   ];
   el.innerHTML = steps.map(([i, t, sub, done, act]) => `<div class="fstep${done ? ' done' : ''}" onclick="${act}">
     ${done ? '<span class="fs-check">✓</span>' : ''}<div class="fs-i">${i}</div><div class="fs-t">${t}</div><div class="fs-s">${sub}</div></div>`).join('');

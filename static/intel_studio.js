@@ -252,12 +252,12 @@
       <div class="card card-p" style="margin-bottom:14px;border-color:rgba(37,99,235,.22);background:linear-gradient(135deg,#f8fbff 0%,#ffffff 100%)">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
           <div>
-            <b style="font-size:14px">🔍 AI Instagram Profile &amp; Custom Strategy Analyzer</b>
+            <b style="font-size:14px;display:inline-flex;align-items:center;gap:7px"><svg class="svg-ic" style="color:var(--blue)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>AI Instagram Profile &amp; Custom Strategy Analyzer</b>
             <div style="font-size:12px;color:var(--ink2)">Instagram profile link daalein ya niche/content requirements type karein — BrandPilot profile audit karke calendar tailor kar dega.</div>
           </div>
           ${(activeBrief.sources_used && activeBrief.sources_used.length) ? `<span class="chip chip-green">${esc(activeBrief.sources_used.join(' + '))}</span>` : ''}
         </div>
-        <div style="display:grid;grid-template-columns:1fr 1.6fr auto;gap:10px;align-items:end">
+        <div class="intel-analyzer-grid">
           <div>
             <label class="lbl">Instagram Profile Link / @handle</label>
             <input class="inp" id="calAnalyzeIgInp" value="${escA(igPrefill)}" placeholder="https://instagram.com/username or @handle">
@@ -267,8 +267,8 @@
             <input class="inp" id="calAnalyzeBriefInp" value="${escA(briefPrefill)}" placeholder="e.g. Hinglish tech & AI reviews for Mumbai founders, funny + educational Reels for leads">
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button class="btn btn-ghost btn-sm" id="calAnalyzeBtn" onclick="window._analyzeCalendarTarget(false)">🔍 Analyze Profile</button>
-            <button class="btn btn-primary btn-sm" id="calAnalyzeGenBtn" onclick="window._analyzeCalendarTarget(true)">⚡ Analyze &amp; Generate</button>
+            <button class="btn btn-ghost btn-sm" id="calAnalyzeBtn" onclick="window._analyzeCalendarTarget(false)">Analyze Profile</button>
+            <button class="btn btn-primary btn-sm" id="calAnalyzeGenBtn" onclick="window._analyzeCalendarTarget(true)">Analyze &amp; Generate</button>
           </div>
         </div>
         ${activeBrief.analysis_summary ? `<div style="margin-top:10px;padding:9px 12px;border-radius:10px;background:#fff;border:1px solid var(--border);font-size:12.5px;color:var(--ink2);line-height:1.5">
@@ -391,7 +391,7 @@
     if (!filtered.length) {
       html += '<div class="card card-p" style="text-align:center;color:var(--ink2)">No calendar entries match your active filters.</div>';
     } else if (INTEL.calView === 'list') {
-      html += `<div class="card" style="overflow-x:auto"><table><thead><tr><th>Day / Date</th><th>Title &amp; Trend</th><th>Platform</th><th>Pillar</th><th>Status</th><th>Actions</th></tr></thead><tbody>`
+      html += `<div class="card table-wrap-x"><table><thead><tr><th>Day / Date</th><th>Title &amp; Trend</th><th>Platform</th><th>Pillar</th><th>Status</th><th>Actions</th></tr></thead><tbody>`
         + filtered.map(e => {
           const st = e.strategy || {};
           return `<tr>
@@ -399,14 +399,14 @@
             <td><b style="cursor:pointer;color:var(--blue)" onclick="window.openCalEntryModal('${escA(e.id)}')">${esc(st.content_title || '')}</b><br><span style="font-size:11.5px;color:var(--ink2)">🔥 ${esc(st.relevant_trend || '')}</span></td>
             <td>${esc(e.primary_platform)} · ${esc(e.primary_format)}</td>
             <td><span class="chip chip-gray">${esc(st.content_pillar || '')}</span></td>
-            <td><span class="chip ${_statusColor(e.status)}">${e.locked ? '🔒 ' : ''}${esc(e.status || 'Planned')}</span></td>
+            <td><span class="chip ${_statusColor(e.status)}">${e.locked ? 'Locked · ' : ''}${esc(e.status || 'Planned')}</span></td>
             <td><button class="btn btn-ghost btn-sm" onclick="window.openCalEntryModal('${escA(e.id)}')">Inspect &amp; Edit</button></td>
           </tr>`;
         }).join('') + '</tbody></table></div>';
     } else {
       const shown = INTEL.calView === 'week' ? filtered.slice(0, 7) : filtered;
-      html += `<div style="font-size:11.5px;color:var(--ink3);margin-bottom:10px">💡 Click any card to view full word-for-word spoken script, carousel slides, captions &amp; platform angles — or drag &amp; drop cards to reschedule dates.</div>`;
-      html += `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(275px,1fr));gap:14px">` + shown.map(e => {
+      html += `<div style="font-size:11.5px;color:var(--ink3);margin-bottom:10px">Click any card to view full word-for-word spoken script, carousel slides, captions &amp; platform angles — or drag &amp; drop cards to reschedule dates.</div>`;
+      html += `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(275px,100%),1fr));gap:14px">` + shown.map(e => {
         const st = e.strategy || {};
         const hook = (e.hooks && e.hooks.primary_hook) || '';
         const concept = st.main_content_concept || '';
@@ -792,7 +792,7 @@
     const p = _activeProfile() || {};
     host.innerHTML = `
       <div class="card card-p" style="margin-bottom:16px">
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;align-items:end">
+        <div class="intel-filter-grid">
           <div><label class="lbl">Platform</label><select class="inp" id="auPlatform"><option>Both</option><option>Instagram Reels</option><option>YouTube Shorts</option></select></div>
           <div><label class="lbl">Country</label><select class="inp" id="auCountry">${_countryOptions(p.target_country || 'India')}</select></div>
           <div><label class="lbl">Region / City</label><input class="inp" id="auRegion" value="${escA(p.region || '')}" placeholder="State / City"></div>
@@ -801,7 +801,7 @@
           <div><label class="lbl">Time Range</label><select class="inp" id="auTime"><option value="24h">Last 24h</option><option value="7d" selected>Last 7 days</option><option value="30d">Last 30 days</option></select></div>
           <div><label class="lbl">Top Ranking</label><select class="inp" id="auTopN"><option value="10">Top 10</option><option value="20" selected>Top 20</option><option value="50">Top 50</option></select></div>
           <div><label class="lbl">Trend Status</label><select class="inp" id="auStatus"><option>All</option><option>Emerging</option><option>Rising</option><option>Viral</option><option>Peak</option><option>Declining</option></select></div>
-          <div><button class="btn btn-primary btn-sm" style="width:100%;justify-content:center" onclick="window.loadAudioModule(true)">🔍 Discover Audio</button></div>
+          <div><button class="btn btn-primary btn-sm" style="width:100%;justify-content:center" onclick="window.loadAudioModule(true)">Discover Audio</button></div>
         </div>
         <div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
           <input class="inp" id="auSearch" style="max-width:260px;padding:6px 10px;font-size:12.5px" placeholder="Filter by title or artist..." oninput="window._renderAudioResultsPublic()">
@@ -960,7 +960,7 @@
     const p = _activeProfile() || {};
     host.innerHTML = `
       <div class="card card-p" style="margin-bottom:16px">
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;align-items:end">
+        <div class="intel-filter-grid">
           <div><label class="lbl">Platform</label><select class="inp" id="vidPlatform"><option>Both</option><option>YouTube Shorts</option><option>Instagram Reels</option></select></div>
           <div><label class="lbl">Country</label><select class="inp" id="vidCountry">${_countryOptions(p.target_country || 'India')}</select></div>
           <div><label class="lbl">Region / City</label><input class="inp" id="vidRegion" value="${escA(p.region || '')}" placeholder="State / City"></div>
@@ -971,7 +971,7 @@
           <div><label class="lbl">Creator Size</label><select class="inp" id="vidCreatorSize"><option value="all">All Creators</option><option value="small">Small (&lt;50K)</option><option value="medium">Medium (50K–500K)</option><option value="large">Large (&gt;500K)</option></select></div>
           <div><label class="lbl">Duration Cap</label><select class="inp" id="vidDuration"><option value="60">&le; 60s</option><option value="90" selected>&le; 90s</option><option value="180">&le; 3 min</option></select></div>
           <div><label class="lbl">Top Results</label><select class="inp" id="vidTopN"><option value="10">Top 10</option><option value="20" selected>Top 20</option><option value="50">Top 50</option></select></div>
-          <div><button class="btn btn-primary btn-sm" style="width:100%;justify-content:center" onclick="window.loadReelsModule(true)">🔥 Find Trending Videos</button></div>
+          <div><button class="btn btn-primary btn-sm" style="width:100%;justify-content:center" onclick="window.loadReelsModule(true)">Find Trending Videos</button></div>
         </div>
         <div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
           <input class="inp" id="vidSearch" style="max-width:260px;padding:6px 10px;font-size:12.5px" placeholder="Search title or creator..." oninput="window._renderReelsResultsPublic()">
