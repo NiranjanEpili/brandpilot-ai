@@ -936,7 +936,8 @@ def _search_youtube_shorts_api(query: str, geo: str, days_back: int, max_res: in
 
 def _search_youtube_shorts_ytdlp(query: str, max_res: int = 25) -> List[Dict[str, Any]]:
     """Fetch genuine short-form YouTube Shorts using clean ytsearch queries (filtering to 11-char video IDs)."""
-    clean_q = re.sub(r"[#\"']", " ", str(query or "")).strip()
+    clean_q = re.sub(r"[#/|,&\"']+", " ", str(query or "")).strip()
+    clean_q = re.sub(r"\s+", " ", clean_q)
     queries = [f"ytsearch35:{clean_q} shorts", f"ytsearch25:{clean_q} viral short"]
     entries: List[Dict[str, Any]] = []
     seen_ids = set()
@@ -1012,7 +1013,8 @@ def discover_trending_videos(
     days_map = {"24h": 2, "7d": 7, "30d": 30}
     days_back = days_map.get(str(time_range).lower(), 7)
     query_parts = [genre, sub_niche, cinfo["name"] if cinfo["name"] != "USA" else "", region, language if language not in ("All", "Hinglish") else ""]
-    search_q = " ".join(p for p in query_parts if p).strip() or f"{genre} trending"
+    search_q = re.sub(r"\s+", " ", re.sub(r"[/|,&]+", " ", " ".join(p for p in query_parts if p))).strip() or f"{genre} trending"
+    broad_q = f"{genre} {cinfo['name']}".strip()
     want_yt = platform.lower() in ("both", "youtube", "youtube shorts", "youtube_shorts")
     want_ig = platform.lower() in ("both", "instagram", "instagram reels", "instagram_reels")
     comp_ig: List[Dict[str, Any]] = []
@@ -1052,12 +1054,23 @@ def discover_trending_videos(
         yt_rows = comp_yt if comp_yt else _search_youtube_shorts_api(search_q, cinfo["geo"], days_back, min(35, top_k + 10))
         if not yt_rows:
             yt_rows = _search_youtube_shorts_ytdlp(search_q, min(35, top_k + 10))
+        if not yt_rows and broad_q and broad_q != search_q:
+            yt_rows = _search_youtube_shorts_ytdlp(broad_q, min(35, top_k + 10))
         videos.extend(yt_rows)
 
     if want_ig:
         if comp_ig:
             videos = comp_ig + videos
         else:
+            # When IG-only is selected and Meta restricts public hashtag browse, pull verified genre-matching short-form references from YouTube Shorts so creators always see external genre trends (never their own uploaded Reels).
+            if not want_yt:
+                ig_ref_q = f"{broad_q} viral reels"
+                ref_rows = _search_youtube_shorts_api(ig_ref_q, cinfo["geo"], days_back, min(25, top_k)) or _search_youtube_shorts_ytdlp(ig_ref_q, min(25, top_k))
+                if not ref_rows:
+                    ref_rows = _search_youtube_shorts_ytdlp(broad_q, min(25, top_k))
+                for r in ref_rows:
+                    r["source"] = f"{r.get('source', 'YouTube Shorts')} (Reels Format Reference · {genre})"
+                videos.extend(ref_rows)
             ig_token = os.environ.get("INSTAGRAM_ACCESS_TOKEN", "").strip()
             if not ig_token and user_id:
                 try:
@@ -1070,11 +1083,11 @@ def discover_trending_videos(
             if not ig_token:
                 if has_comp and "instagram" in conns:
                     limitations.append(
-                        "Instagram connected via Composio, but Meta's Hashtag Top Media returned 0 matching posts for this sub-niche. Try broadening Sub-Niche/Genre or switching Platform to Both (YouTube Shorts + IG)."
+                        f"Instagram connected via Composio, but Meta's IG Login API restricts browsing other creators' global hashtag/Explore Reels. Showing trending external {genre} short-form videos from YouTube Shorts below so you can study hooks & recreate for Reels."
                     )
                 elif has_comp and "youtube" in conns:
                     limitations.append(
-                        "YouTube is connected via Composio. Connect Instagram in Social Accounts as well to unlock Instagram hashtag Reels discovery (or switch Platform to YouTube Shorts / Both)."
+                        f"YouTube is connected via Composio. Meta blocks public Instagram Explore Reels; showing verified {genre} YouTube Shorts below."
                     )
                 else:
                     limitations.append(

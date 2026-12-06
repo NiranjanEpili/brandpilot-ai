@@ -1338,31 +1338,8 @@ def discover_instagram_reels_authenticated(user_id: str, genre: str, niche: str,
         except Exception:
             pass
 
-    # Fallback 2: User's own connected IG Reels/media when public hashtag endpoints are scope-restricted
-    if not out:
-        ig_posts = (kalaos_backend.store.get(f"ig-posts:{user_id}") or {}).get("posts") or []
-        ig_prof = kalaos_backend.store.get(f"composio-ig:{user_id}") or {}
-        uname = str(ig_prof.get("username") or "Your Account")
-        for m in ig_posts[:limit]:
-            if not isinstance(m, dict) or not m.get("permalink"):
-                continue
-            out.append({
-                "platform": "Instagram Reels" if m.get("type") == "VIDEO" else "Instagram Post",
-                "title": str(m.get("caption") or f"@{uname} Reel")[:120],
-                "creator_name": f"@{uname.lstrip('@')}",
-                "creator_url": f"https://www.instagram.com/{uname.lstrip('@')}/",
-                "original_url": str(m.get("permalink") or ""),
-                "thumbnail_url": str(m.get("thumb") or ""),
-                "published_at": str(m.get("timestamp") or "")[:10],
-                "duration_sec": 30,
-                "views": (m.get("insights") or {}).get("views") or (m.get("insights") or {}).get("reach"),
-                "likes": m.get("likes"),
-                "comments": m.get("comments"),
-                "engagement_rate": None,
-                "creator_size": "small",
-                "reason": "From your connected Instagram account (Meta IG Login restricts public hashtag browse)",
-                "source": f"Connected Instagram (@{uname.lstrip('@')})",
-            })
+    # Note: Never substitute the user's own uploaded ig-posts into Genre Trending Discovery.
+    print(f"[ComposioMCP] discover_ig_reels genre={genre} niche={niche} found={len(out)}", flush=True)
     return out
 
 
@@ -1371,11 +1348,13 @@ def discover_youtube_shorts_authenticated(user_id: str, query: str, max_res: int
     conns = [c for c in list_user_connections(user_id) if c["toolkit"] == "youtube" and c["status"] == "ACTIVE"]
     if not conns:
         return []
+    clean_q = re.sub(r"[/|,&]+", " ", str(query or "")).strip()
+    clean_q = re.sub(r"\s+", " ", clean_q)
     ok_s, s_data = execute_tool(
         user_id,
         "youtube",
         ["YOUTUBE_SEARCH_YOU_TUBE"],
-        {"q": f"{query} #shorts", "type": "video", "videoDuration": "short", "maxResults": min(25, max_res)},
+        {"q": f"{clean_q} #shorts", "type": "video", "videoDuration": "short", "maxResults": min(25, max_res)},
     )
     items = (s_data.get("items") or s_data.get("results") or s_data.get("videos") or []) if (ok_s and isinstance(s_data, dict)) else []
     vid_ids = [str((it.get("id") or {}).get("videoId") or it.get("videoId") or (it.get("id") if isinstance(it.get("id"), str) else "") or "") for it in items if isinstance(it, dict)]
