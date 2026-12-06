@@ -197,7 +197,7 @@ def handle_intel_write(handler: Any, method: str, path: str, query: Dict[str, Li
 
     if path == "/api/composio/setup":
         try:
-            ok = composio_service.set_server_api_key(str(data.get("api_key") or ""))
+            ok = composio_service.set_server_api_key(str(data.get("api_key") or ""), user_id=uid)
             if not ok:
                 handler.send_json({"error": "Please enter a valid Composio API key."}, 400)
                 return True

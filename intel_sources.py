@@ -1014,7 +1014,7 @@ def discover_trending_videos(
     if user_id:
         try:
             import composio_service
-            if composio_service.is_configured():
+            if composio_service.is_configured(user_id):
                 conns = {c["toolkit"] for c in composio_service.list_user_connections(user_id) if c["status"] == "ACTIVE"}
                 has_comp = bool(conns)
                 if want_ig and "instagram" in conns:

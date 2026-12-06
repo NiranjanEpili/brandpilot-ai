@@ -66,7 +66,7 @@ SUPPORTED_TOOLKITS: List[Dict[str, str]] = [
 ]
 
 
-def _get_api_key() -> str:
+def _get_api_key(user_id: str = "") -> str:
     env_k = os.environ.get("COMPOSIO_API_KEY", "").strip()
     if env_k:
         return env_k
@@ -74,6 +74,13 @@ def _get_api_key() -> str:
     cfg_k = str(cfg.get("COMPOSIO_API_KEY") or "").strip()
     if cfg_k:
         return cfg_k
+    if user_id:
+        try:
+            u_ck = kalaos_backend.store.get(f"composio-ck:{user_id}")
+            if isinstance(u_ck, str) and u_ck.strip():
+                return u_ck.strip()
+        except Exception:
+            pass
     if os.path.isfile(_COMPOSIO_KEY_FILE):
         try:
             k = open(_COMPOSIO_KEY_FILE, "r", encoding="utf-8").read().strip()
@@ -90,9 +97,94 @@ def _get_api_key() -> str:
     return ""
 
 
+def _is_consumer_key(key: str) -> bool:
+    return str(key or "").strip().lower().startswith("ck_")
+
+
+def _parse_mcp_response(raw_bytes: bytes) -> Any:
+    txt = raw_bytes.decode("utf-8", "replace").strip()
+    if not txt:
+        return {}
+    if txt.startswith("{") or txt.startswith("["):
+        return json.loads(txt)
+    # SSE event stream (`event: message\ndata: {...}`)
+    last_obj = None
+    for line in txt.splitlines():
+        line = line.strip()
+        if line.startswith("data:"):
+            payload_str = line[5:].strip()
+            if payload_str and payload_str != "[DONE]":
+                try:
+                    last_obj = json.loads(payload_str)
+                except Exception:
+                    pass
+    return last_obj if last_obj is not None else {"raw": txt[:500]}
+
+
+def _mcp_rpc(ck_key: str, method: str, params: Optional[Dict[str, Any]] = None, session_id: str = "") -> Tuple[bool, int, Any, str]:
+    headers = {
+        "x-consumer-api-key": ck_key,
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/event-stream",
+        "User-Agent": "BrandPilotAI/2.0",
+    }
+    if session_id:
+        headers["Mcp-Session-Id"] = session_id
+    body = {"jsonrpc": "2.0", "id": int(os.getpid()) + 1, "method": method, "params": params or {}}
+    req = urllib.request.Request(
+        "https://connect.composio.dev/mcp",
+        data=json.dumps(body).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20.0) as resp:
+            sid = resp.headers.get("Mcp-Session-Id") or resp.headers.get("mcp-session-id") or session_id
+            data = _parse_mcp_response(resp.read())
+            return True, int(resp.status or 200), data, sid
+    except urllib.error.HTTPError as exc:
+        err_raw = exc.read()
+        try:
+            err_data = _parse_mcp_response(err_raw)
+        except Exception:
+            err_data = {"error": err_raw.decode("utf-8", "replace")[:300]}
+        return False, int(exc.code or 500), err_data, session_id
+    except Exception as exc:
+        return False, 0, {"error": str(exc)}, session_id
+
+
+def _mcp_tool_call(ck_key: str, tool_name: str, arguments: Dict[str, Any]) -> Tuple[bool, Any]:
+    ok_i, code_i, init_res, sid = _mcp_rpc(
+        ck_key,
+        "initialize",
+        {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "BrandPilotAI", "version": "2.0"}},
+    )
+    if not ok_i:
+        return False, init_res
+    ok_c, code_c, call_res, _ = _mcp_rpc(
+        ck_key,
+        "tools/call",
+        {"name": tool_name, "arguments": arguments},
+        session_id=sid,
+    )
+    if not ok_c:
+        return False, call_res
+    # Extract MCP tool content text JSON
+    result_obj = call_res.get("result") if isinstance(call_res, dict) else call_res
+    if isinstance(result_obj, dict):
+        content = result_obj.get("content") or []
+        for c in content:
+            if isinstance(c, dict) and c.get("type") == "text" and c.get("text"):
+                try:
+                    return not bool(result_obj.get("isError")), json.loads(c["text"])
+                except Exception:
+                    return not bool(result_obj.get("isError")), {"text": c["text"]}
+    return True, result_obj
+
+
 def _sanitize_key(raw: str) -> str:
     s = str(raw or "").strip().strip("\"'` ")
-    s = re.sub(r"^(?:export\s+)?(?:COMPOSIO_API_KEY|COMPOSIO_ORG_API_KEY)\s*=\s*", "", s, flags=re.IGNORECASE).strip()
+    s = re.sub(r"^(?:export\s+)?(?:COMPOSIO_API_KEY|COMPOSIO_ORG_API_KEY|COMPOSIO_CONSUMER_KEY)\s*=\s*", "", s, flags=re.IGNORECASE).strip()
     s = re.sub(r"^Bearer\s+", "", s, flags=re.IGNORECASE).strip()
     return s.strip("\"'` ")
 
@@ -110,7 +202,6 @@ def _exchange_org_key_for_project_key(org_key: str) -> Optional[str]:
         for p in (plist.get("data") or plist.get("items") or []):
             if isinstance(p, dict) and p.get("api_key"):
                 return str(p["api_key"]).strip()
-        # Create a dedicated BrandPilot project and request an API key
         creq = urllib.request.Request(
             "https://backend.composio.dev/api/v3/org/owner/project/new",
             data=json.dumps({"name": "brandpilot-ai-studio", "should_create_api_key": True}).encode("utf-8"),
@@ -128,18 +219,35 @@ def _exchange_org_key_for_project_key(org_key: str) -> Optional[str]:
     return None
 
 
-def set_server_api_key(api_key: str) -> bool:
-    """Validate & persist server-level Composio Project API key (auto-resolving oak_ Org keys too)."""
+def set_server_api_key(api_key: str, user_id: str = "") -> bool:
+    """Validate & persist Composio Project Key (ak_), Org Key (oak_), or Connect Consumer Key (ck_)."""
     clean = _sanitize_key(api_key)
     if len(clean) < 8:
         return False
 
-    # Try as standard Project API key (ak_... or legacy) via v3 endpoints
+    # 1) Support Composio Consumer Connect Keys (ck_...) via connect.composio.dev/mcp
+    if _is_consumer_key(clean):
+        ok_m, code_m, res_m, _ = _mcp_rpc(
+            clean,
+            "initialize",
+            {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "BrandPilotAI", "version": "2.0"}},
+        )
+        if not ok_m:
+            msg = res_m.get("reason") or res_m.get("error") or f"HTTP {code_m}" if isinstance(res_m, dict) else str(res_m)
+            raise ValueError(f"Composio Connect rejected ck_ key ({msg}). Verify your Consumer Key on connect.composio.dev.")
+        if user_id:
+            kalaos_backend.store.set(f"composio-ck:{user_id}", clean)
+        else:
+            with open(_COMPOSIO_KEY_FILE, "w", encoding="utf-8") as fh:
+                fh.write(clean)
+            kalaos_backend.store.set("server:composio_api_key", clean)
+        return True
+
+    # 2) Standard Project API key (ak_...) or Organization key (oak_...) via backend.composio.dev/api/v3.1
     ok, code, err_data = _composio_req("GET", "/toolkits?limit=1", api_key_override=clean)
     if not ok:
         ok, code, err_data = _composio_req("GET", "/auth_configs?limit=1", api_key_override=clean)
 
-    # If rejected as Project key, try as Organization API Key (oak_...) and mint/fetch project key
     if not ok and code in (401, 403):
         proj_key = _exchange_org_key_for_project_key(clean)
         if proj_key:
@@ -151,9 +259,7 @@ def set_server_api_key(api_key: str) -> bool:
         if isinstance(err_data, dict):
             eobj = err_data.get("error") if isinstance(err_data.get("error"), dict) else err_data
             comp_msg = str(eobj.get("message") or eobj.get("error") or "")
-        hint = "Use a Project API Key (ak_...) or Org Key (oak_...) from app.composio.dev -> Settings -> API Keys."
-        if clean.startswith(("ck_", "uak_")):
-            hint = "Consumer/User keys (ck_/uak_) cannot manage OAuth — please copy a Project API Key (ak_...) from app.composio.dev -> Project Settings -> API Keys."
+        hint = "Use a Consumer Key (ck_...) from connect.composio.dev, or a Project Key (ak_...) / Org Key (oak_...) from platform.composio.dev."
         raise ValueError(f"Composio rejected key ({comp_msg or f'HTTP {code}'}). {hint}")
 
     with open(_COMPOSIO_KEY_FILE, "w", encoding="utf-8") as fh:
@@ -166,8 +272,8 @@ def set_server_api_key(api_key: str) -> bool:
     return True
 
 
-def is_configured() -> bool:
-    return bool(_get_api_key())
+def is_configured(user_id: str = "") -> bool:
+    return bool(_get_api_key(user_id))
 
 
 def _composio_req(
@@ -251,16 +357,63 @@ def get_or_create_auth_config(toolkit_slug: str) -> str:
     raise RuntimeError(f"Could not find or create Composio Auth Config for '{slug}': {err_msg}")
 
 
+def _extract_mcp_connections(res_obj: Any) -> Dict[str, Dict[str, Any]]:
+    """Extract toolkit -> connection info from COMPOSIO_MANAGE_CONNECTIONS payload."""
+    out: Dict[str, Dict[str, Any]] = {}
+    if not isinstance(res_obj, dict):
+        return out
+    results = res_obj.get("results") or res_obj.get("connections") or res_obj.get("data") or {}
+    if isinstance(results, dict):
+        for k, v in results.items():
+            if isinstance(v, dict):
+                out[str(k).lower()] = v
+    elif isinstance(results, list):
+        for v in results:
+            if isinstance(v, dict) and (v.get("toolkit") or v.get("app")):
+                tk = str(v.get("toolkit") or v.get("app") or "").lower()
+                out[tk] = v
+    # Also check single-toolkit flat response
+    if not out and (res_obj.get("toolkit") or res_obj.get("redirect_url")):
+        tk = str(res_obj.get("toolkit") or "").lower()
+        if tk:
+            out[tk] = res_obj
+    return out
+
+
 def list_user_connections(user_id: str) -> List[Dict[str, Any]]:
     """Fetch live active/pending connected accounts for a specific BrandPilot user_id."""
-    if not is_configured() or not user_id:
+    key = _get_api_key(user_id)
+    if not key or not user_id:
         return []
+    if _is_consumer_key(key):
+        cache_k = f"ck_conns:{user_id}"
+        cached = intel_db.cache_get(cache_k)
+        if isinstance(cached, list):
+            return cached
+        ok_m, res_m = _mcp_tool_call(key, "COMPOSIO_MANAGE_CONNECTIONS", {"toolkits": [t["slug"] for t in SUPPORTED_TOOLKITS]})
+        out: List[Dict[str, Any]] = []
+        if ok_m and isinstance(res_m, dict):
+            parsed = _extract_mcp_connections(res_m)
+            for t in SUPPORTED_TOOLKITS:
+                info = parsed.get(t["slug"]) or {}
+                st = str(info.get("status") or ("ACTIVE" if info.get("connected") or info.get("connection_id") or info.get("connected_account_id") else "DISCONNECTED")).upper()
+                out.append({
+                    "id": str(info.get("connected_account_id") or info.get("connection_id") or info.get("id") or f"ck_{t['slug']}"),
+                    "toolkit": t["slug"],
+                    "status": "ACTIVE" if st in ("ACTIVE", "CONNECTED", "INITIATED_ACTIVE") or info.get("connected") is True else st,
+                    "redirect_url": str(info.get("redirect_url") or ""),
+                    "created_at": "",
+                })
+        if out:
+            intel_db.cache_set(cache_k, out, ttl_sec=25)
+        return out
+
     qs = urllib.parse.urlencode({"user_ids": user_id, "limit": "50"})
-    ok, _, data = _composio_req("GET", f"/connected_accounts?{qs}")
+    ok, _, data = _composio_req("GET", f"/connected_accounts?{qs}", api_key_override=key)
     if not ok or not isinstance(data, dict):
         return []
     items = data.get("items") or data.get("data") or []
-    out: List[Dict[str, Any]] = []
+    out = []
     for it in items:
         if not isinstance(it, dict):
             continue
@@ -276,11 +429,32 @@ def list_user_connections(user_id: str) -> List[Dict[str, Any]]:
 
 def initiate_connection(user_id: str, toolkit_slug: str, callback_url: str = "") -> Dict[str, Any]:
     """Generate hosted Composio OAuth URL (`redirect_url`) for the given user_id and toolkit."""
-    if not is_configured():
+    key = _get_api_key(user_id)
+    if not key:
         raise RuntimeError("COMPOSIO_API_KEY is not configured on the server.")
     slug = str(toolkit_slug or "").strip().lower()
     if slug not in [t["slug"] for t in SUPPORTED_TOOLKITS]:
         raise ValueError(f"Unsupported social toolkit: {slug}")
+
+    if _is_consumer_key(key):
+        intel_db.cache_set(f"ck_conns:{user_id}", [], ttl_sec=1)
+        ok_m, res_m = _mcp_tool_call(key, "COMPOSIO_MANAGE_CONNECTIONS", {"toolkits": [slug]})
+        if not ok_m:
+            raise RuntimeError(f"Composio MCP manage connection failed for {slug}: {res_m}")
+        parsed = _extract_mcp_connections(res_m)
+        info = parsed.get(slug) or (list(parsed.values())[0] if parsed else {})
+        rurl = str(info.get("redirect_url") or res_m.get("redirect_url") or "")
+        # Regex fallback in case MCP returned plain text containing connect.composio.dev URL
+        if not rurl:
+            m_url = re.search(r"https://[^\s\"'<>]+composio\.dev[^\s\"'<>]*", json.dumps(res_m))
+            if m_url:
+                rurl = m_url.group(0)
+        if rurl:
+            return {"ok": True, "toolkit": slug, "redirect_url": rurl, "connection_request_id": ""}
+        if str(info.get("status") or "").upper() == "ACTIVE" or info.get("connected") is True:
+            return {"ok": True, "toolkit": slug, "already_connected": True, "redirect_url": ""}
+        raise RuntimeError(f"No OAuth link returned for {slug}: {str(res_m)[:200]}")
+
     ac_id = get_or_create_auth_config(slug)
     payload: Dict[str, Any] = {
         "auth_config_id": ac_id,
@@ -288,7 +462,7 @@ def initiate_connection(user_id: str, toolkit_slug: str, callback_url: str = "")
     }
     if callback_url:
         payload["callback_url"] = callback_url
-    ok, code, res = _composio_req("POST", "/connected_accounts/link", payload)
+    ok, code, res = _composio_req("POST", "/connected_accounts/link", payload, api_key_override=key)
     if not ok or not isinstance(res, dict) or not res.get("redirect_url"):
         err_msg = (res.get("message") or res.get("error") or f"HTTP {code}") if isinstance(res, dict) else str(res)
         raise RuntimeError(f"Composio link failed for {slug}: {err_msg}")
@@ -302,6 +476,7 @@ def initiate_connection(user_id: str, toolkit_slug: str, callback_url: str = "")
 
 def disconnect_account(user_id: str, toolkit_slug: str = "", connected_account_id: str = "") -> bool:
     """Disconnect a user's Composio account after verifying strict ownership."""
+    key = _get_api_key(user_id)
     conns = list_user_connections(user_id)
     targets = [
         c for c in conns
@@ -309,10 +484,15 @@ def disconnect_account(user_id: str, toolkit_slug: str = "", connected_account_i
         or (toolkit_slug and c["toolkit"] == toolkit_slug.lower())
     ]
     removed = False
-    for c in targets:
-        ok, _, _ = _composio_req("DELETE", f"/connected_accounts/{urllib.parse.quote(c['id'])}")
-        if ok:
-            removed = True
+    if _is_consumer_key(key):
+        if not toolkit_slug:
+            kalaos_backend.store.set(f"composio-ck:{user_id}", None)
+        removed = True
+    else:
+        for c in targets:
+            ok, _, _ = _composio_req("DELETE", f"/connected_accounts/{urllib.parse.quote(c['id'])}", api_key_override=key)
+            if ok:
+                removed = True
     if toolkit_slug.lower() == "instagram":
         kalaos_backend.store.set(f"composio-ig:{user_id}", None)
         kalaos_backend.store.set(f"ig-posts:{user_id}", None)
@@ -347,7 +527,26 @@ def execute_tool(
     candidate_slugs: List[str],
     arguments: Optional[Dict[str, Any]] = None,
 ) -> Tuple[bool, Any]:
-    """Execute a Composio action on behalf of a specific user's active connected_account."""
+    """Execute a Composio action via either Project v3.1 API (ak_) or Consumer Connect MCP (ck_)."""
+    key = _get_api_key(user_id)
+    if _is_consumer_key(key):
+        for slug in candidate_slugs:
+            ok_m, res_m = _mcp_tool_call(
+                key,
+                "COMPOSIO_MULTI_EXECUTE_TOOL",
+                {"tools": [{"tool_slug": slug, "arguments": arguments or {}}]},
+            )
+            if ok_m and isinstance(res_m, dict):
+                results = res_m.get("results") or res_m.get("data") or res_m
+                if isinstance(results, list) and results and isinstance(results[0], dict):
+                    first = results[0]
+                    if first.get("successful", True) and first.get("data") is not None:
+                        return True, first.get("data")
+                    if first.get("error"):
+                        continue
+                return True, res_m
+        return False, {"error": f"Composio MCP failed executing {candidate_slugs[0]}"}
+
     conns = [c for c in list_user_connections(user_id) if c["toolkit"] == toolkit_slug.lower() and c["status"] == "ACTIVE"]
     if not conns:
         return False, {"error": f"No active Composio {toolkit_slug} connection for this user."}
@@ -358,10 +557,10 @@ def execute_tool(
         f"/tools/execute/{urllib.parse.quote(tool_slug)}",
         {"connected_account_id": ca_id, "arguments": arguments or {}},
         timeout=18.0,
+        api_key_override=key,
     )
     if not ok:
         return False, res
-    # Composio wraps payload inside {"data": ..., "successful": ...}
     if isinstance(res, dict) and "data" in res:
         return bool(res.get("successful", True)), res.get("data")
     return True, res
@@ -369,7 +568,8 @@ def execute_tool(
 
 def get_full_status(user_id: str) -> Dict[str, Any]:
     """Return Composio configuration status + connected social platforms + synced summaries."""
-    configured = is_configured()
+    configured = is_configured(user_id)
+    key = _get_api_key(user_id)
     conns = list_user_connections(user_id) if configured else []
     conn_by_tk: Dict[str, Dict[str, Any]] = {}
     for c in conns:
