@@ -16,12 +16,16 @@ from __future__ import annotations
 import json
 import os
 import re
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
+
+_MCP_SID_LOCK = threading.Lock()
+_CONN_USER_LOCKS: Dict[str, threading.Lock] = {}
 
 import intel_db
 import kalaos_backend
@@ -192,23 +196,33 @@ def _extract_balanced_json(txt: str) -> Optional[Any]:
     return None
 
 
-def _mcp_tool_call(ck_key: str, tool_name: str, arguments: Dict[str, Any], user_id: str = "") -> Tuple[bool, Any]:
+def _get_mcp_session(ck_key: str, user_id: str, force_new: bool = False) -> Tuple[bool, str, Any]:
     sid_key = f"composio-mcp-sid:{user_id}" if user_id else ""
-    sid = str(kalaos_backend.store.get(sid_key) or "") if sid_key else ""
-    if not sid:
-        ok_i, code_i, init_res, sid = _mcp_rpc(
+    with _MCP_SID_LOCK:
+        sid = "" if force_new else (str(kalaos_backend.store.get(sid_key) or "") if sid_key else "")
+        if sid:
+            return True, sid, None
+        ok_i, code_i, init_res, new_sid = _mcp_rpc(
             ck_key,
             "initialize",
             {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "BrandPilotAI", "version": "2.0"}},
         )
         if not ok_i:
-            return False, init_res
+            return False, "", init_res
         try:
-            _mcp_rpc(ck_key, "notifications/initialized", {}, session_id=sid)
+            _mcp_rpc(ck_key, "notifications/initialized", {}, session_id=new_sid)
         except Exception:
             pass
-        if sid_key and sid:
-            kalaos_backend.store.set(sid_key, sid)
+        if sid_key and new_sid:
+            kalaos_backend.store.set(sid_key, new_sid)
+        return True, new_sid, None
+
+
+def _mcp_tool_call(ck_key: str, tool_name: str, arguments: Dict[str, Any], user_id: str = "") -> Tuple[bool, Any]:
+    sid_key = f"composio-mcp-sid:{user_id}" if user_id else ""
+    ok_s, sid, init_err = _get_mcp_session(ck_key, user_id, force_new=False)
+    if not ok_s:
+        return False, init_err
 
     ok_c, code_c, call_res, new_sid = _mcp_rpc(
         ck_key,
@@ -216,21 +230,11 @@ def _mcp_tool_call(ck_key: str, tool_name: str, arguments: Dict[str, Any], user_
         {"name": tool_name, "arguments": arguments},
         session_id=sid,
     )
-    # If cached MCP session expired (400/404), re-initialize once and retry cleanly
+    # If cached MCP session expired (400/404), re-initialize once (locked) and retry cleanly
     if not ok_c and code_c in (400, 404):
-        ok_i, code_i, init_res, sid = _mcp_rpc(
-            ck_key,
-            "initialize",
-            {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "BrandPilotAI", "version": "2.0"}},
-        )
-        if not ok_i:
-            return False, init_res
-        try:
-            _mcp_rpc(ck_key, "notifications/initialized", {}, session_id=sid)
-        except Exception:
-            pass
-        if sid_key and sid:
-            kalaos_backend.store.set(sid_key, sid)
+        ok_s2, sid, init_err2 = _get_mcp_session(ck_key, user_id, force_new=True)
+        if not ok_s2:
+            return False, init_err2
         ok_c, code_c, call_res, new_sid = _mcp_rpc(
             ck_key,
             "tools/call",
@@ -238,7 +242,8 @@ def _mcp_tool_call(ck_key: str, tool_name: str, arguments: Dict[str, Any], user_
             session_id=sid,
         )
     elif sid_key and new_sid and new_sid != sid:
-        kalaos_backend.store.set(sid_key, new_sid)
+        with _MCP_SID_LOCK:
+            kalaos_backend.store.set(sid_key, new_sid)
 
     if not ok_c:
         return False, call_res
@@ -470,12 +475,16 @@ def _extract_mcp_connections(res_obj: Any) -> Dict[str, Dict[str, Any]]:
     return out
 
 
-_MCP_PROBE_TOOLS: Dict[str, Tuple[str, Dict[str, Any]]] = {
-    "instagram": ("INSTAGRAM_GET_USER_INFO", {}),
-    "youtube": ("YOUTUBE_GET_CHANNEL_STATISTICS", {"mine": True}),
-    "linkedin": ("LINKEDIN_GET_MY_INFO", {}),
-    "twitter": ("TWITTER_USER_LOOKUP_ME", {}),
-    "tiktok": ("TIKTOK_GET_USER_STATS", {}),
+_MCP_PROBE_TOOLS: Dict[str, List[Tuple[str, Dict[str, Any]]]] = {
+    "instagram": [("INSTAGRAM_GET_USER_INFO", {})],
+    "youtube": [
+        ("YOUTUBE_LIST_USER_PLAYLISTS", {"mine": True, "maxResults": 1}),
+        ("YOUTUBE_LIST_USER_SUBSCRIPTIONS", {}),
+        ("YOUTUBE_GET_CHANNEL_STATISTICS", {"id": "mine"}),
+    ],
+    "linkedin": [("LINKEDIN_GET_MY_INFO", {})],
+    "twitter": [("TWITTER_USER_LOOKUP_ME", {})],
+    "tiktok": [("TIKTOK_GET_USER_STATS", {})],
 }
 
 
@@ -509,18 +518,45 @@ def _is_not_connected_err(err_text: str) -> bool:
     )
 
 
+def _format_probe_err(first: Optional[Dict[str, Any]], res_p: Dict[str, Any]) -> str:
+    """Never return an empty error string when a probe fails — capture nested error or full payload snippet."""
+    if isinstance(first, dict):
+        d = first.get("data") if isinstance(first.get("data"), dict) else {}
+        cand = (
+            first.get("error")
+            or first.get("message")
+            or first.get("error_message")
+            or d.get("error")
+            or d.get("message")
+        )
+        if cand:
+            return str(cand)
+        return json.dumps(first, ensure_ascii=False)[:350]
+    inner_p = res_p.get("data") if isinstance(res_p.get("data"), dict) else res_p
+    cand2 = (
+        res_p.get("error")
+        or res_p.get("message")
+        or inner_p.get("error")
+        or inner_p.get("message")
+        or res_p.get("text")
+    )
+    if cand2:
+        return str(cand2)
+    return json.dumps(res_p, ensure_ascii=False)[:350]
+
+
 def _probe_mcp_toolkit(key: str, slug: str, user_id: str) -> Dict[str, Any]:
     """Directly probe a Consumer Connect MCP toolkit using a read-only action without initiating OAuth."""
-    probe_tool, probe_args = _MCP_PROBE_TOOLS.get(slug, ("", {}))
-    if not probe_tool:
+    probe_cands = _MCP_PROBE_TOOLS.get(slug) or []
+    if not probe_cands:
         return {"id": f"ck_{slug}", "toolkit": slug, "status": "DISCONNECTED", "error": "", "accounts": [], "selected_account": ""}
 
     acct_key = f"composio-acct:{user_id}:{slug}"
     accts_key = f"composio-accts:{user_id}:{slug}"
     saved_alias = str(kalaos_backend.store.get(acct_key) or "").strip()
 
-    def _run_probe(account_alias: str = "") -> Tuple[bool, Optional[Dict[str, Any]], str]:
-        t_item: Dict[str, Any] = {"tool_slug": probe_tool, "arguments": probe_args}
+    def _run_probe(tool_slug: str, tool_args: Dict[str, Any], account_alias: str = "") -> Tuple[bool, Optional[Dict[str, Any]], str]:
+        t_item: Dict[str, Any] = {"tool_slug": tool_slug, "arguments": tool_args}
         if account_alias:
             t_item["account"] = account_alias
         ok_p, res_p = _mcp_tool_call(key, "COMPOSIO_MULTI_EXECUTE_TOOL", {"tools": [t_item]}, user_id=user_id)
@@ -532,16 +568,32 @@ def _probe_mcp_toolkit(key: str, slug: str, user_id: str) -> Dict[str, Any]:
         if first is not None:
             if first.get("successful"):
                 return True, first.get("data") if isinstance(first.get("data"), dict) else {}, ""
-            return False, None, str(first.get("error") or res_p.get("text") or "")
+            return False, None, _format_probe_err(first, res_p)
         if ok_p and inner_p and not inner_p.get("error"):
             return True, inner_p, ""
-        return False, None, str(inner_p.get("error") or res_p.get("text") or res_p or "")
+        return False, None, _format_probe_err(None, res_p)
 
-    ok, data, err_str = _run_probe(saved_alias)
-    if not ok and saved_alias and _is_not_connected_err(err_str):
-        kalaos_backend.store.set(acct_key, "")
-        saved_alias = ""
-        ok, data, err_str = _run_probe("")
+    ok = False
+    data: Optional[Dict[str, Any]] = None
+    err_str = ""
+    chosen_tool, chosen_args = probe_cands[0]
+
+    for p_tool, p_args in probe_cands:
+        chosen_tool, chosen_args = p_tool, p_args
+        ok, data, err_str = _run_probe(p_tool, p_args, saved_alias)
+        if ok or _extract_multi_accounts(err_str):
+            break
+        if saved_alias:
+            # Always fall back to default (no account arg) if saved_alias failed for ANY reason!
+            print(f"[ComposioMCP] probe {slug} alias={saved_alias} retry_default err={err_str[:180]}", flush=True)
+            ok, data, err_str = _run_probe(p_tool, p_args, "")
+            if ok or _extract_multi_accounts(err_str):
+                if not _extract_multi_accounts(err_str):
+                    kalaos_backend.store.set(acct_key, "")
+                    saved_alias = ""
+                break
+        if _is_not_connected_err(err_str):
+            break
 
     aliases = _extract_multi_accounts(err_str)
     if not ok and aliases:
@@ -549,17 +601,16 @@ def _probe_mcp_toolkit(key: str, slug: str, user_id: str) -> Dict[str, Any]:
         kalaos_backend.store.set(acct_key, chosen)
         kalaos_backend.store.set(accts_key, aliases)
         saved_alias = chosen
-        ok2, data2, _ = _run_probe(chosen)
+        ok2, data2, err2 = _run_probe(chosen_tool, chosen_args, chosen)
         if ok2 and data2:
             data = data2
-        # Even if secondary data call differs, Composio explicitly confirmed active aliases
-        print(f"[ComposioMCP] probe {slug} ACTIVE multi={aliases} chosen={chosen}", flush=True)
+        print(f"[ComposioMCP] probe {slug} ACTIVE multi={aliases} chosen={chosen} verify_ok={ok2} verify_err={err2[:160]}", flush=True)
         return {
             "id": chosen,
             "toolkit": slug,
             "status": "ACTIVE",
             "redirect_url": "",
-            "error": "",
+            "error": "" if ok2 else "",
             "accounts": aliases,
             "selected_account": chosen,
             "created_at": "",
@@ -583,13 +634,13 @@ def _probe_mcp_toolkit(key: str, slug: str, user_id: str) -> Dict[str, Any]:
             "created_at": "",
         }
 
-    print(f"[ComposioMCP] probe {slug} disconnected err={err_str[:160]}", flush=True)
+    print(f"[ComposioMCP] probe {slug} disconnected err={err_str[:220]}", flush=True)
     return {
         "id": f"ck_{slug}",
         "toolkit": slug,
         "status": "DISCONNECTED",
         "redirect_url": "",
-        "error": "" if _is_not_connected_err(err_str) else err_str[:180],
+        "error": "" if _is_not_connected_err(err_str) else err_str[:220],
         "accounts": [],
         "selected_account": "",
         "created_at": "",
@@ -612,15 +663,18 @@ def list_user_connections(user_id: str, force_refresh: bool = False) -> List[Dic
         return []
     if _is_consumer_key(key):
         cache_k = f"composio_mcp_conns:{user_id}"
-        if not force_refresh:
-            cached = intel_db.cache_get(cache_k)
-            if isinstance(cached, list) and cached:
-                return cached
-        slugs = [t["slug"] for t in SUPPORTED_TOOLKITS]
-        with ThreadPoolExecutor(max_workers=len(slugs)) as pool:
-            out = list(pool.map(lambda s: _probe_mcp_toolkit(key, s, user_id), slugs))
-        intel_db.cache_set(cache_k, out, ttl_sec=20)
-        return out
+        with _MCP_SID_LOCK:
+            ulock = _CONN_USER_LOCKS.setdefault(user_id, threading.Lock())
+        with ulock:
+            if not force_refresh:
+                cached = intel_db.cache_get(cache_k)
+                if isinstance(cached, list) and cached:
+                    return cached
+            slugs = [t["slug"] for t in SUPPORTED_TOOLKITS]
+            with ThreadPoolExecutor(max_workers=len(slugs)) as pool:
+                out = list(pool.map(lambda s: _probe_mcp_toolkit(key, s, user_id), slugs))
+            intel_db.cache_set(cache_k, out, ttl_sec=20)
+            return out
 
     qs = urllib.parse.urlencode({"user_ids": user_id, "limit": "50"})
     ok, _, data = _composio_req("GET", f"/connected_accounts?{qs}", api_key_override=key)
@@ -764,6 +818,7 @@ def execute_tool(
     if _is_consumer_key(key):
         tk_low = toolkit_slug.strip().lower()
         saved_acct = str(kalaos_backend.store.get(f"composio-acct:{user_id}:{tk_low}") or "").strip()
+        last_err = f"Composio MCP failed executing {candidate_slugs[0]}"
         for slug in candidate_slugs:
             t_item: Dict[str, Any] = {"tool_slug": slug, "arguments": arguments or {}}
             if saved_acct:
@@ -781,8 +836,26 @@ def execute_tool(
                     first = results[0]
                     if first.get("successful", True) and first.get("data") is not None:
                         return True, first.get("data")
-                    err_txt = str(first.get("error") or "")
+                    err_txt = _format_probe_err(first, res_m)
+                    last_err = err_txt
                     aliases = _extract_multi_accounts(err_txt)
+                    if not aliases and saved_acct:
+                        # Retry without account alias in case saved alias rotated on MCP session refresh
+                        ok_d, res_d = _mcp_tool_call(
+                            key,
+                            "COMPOSIO_MULTI_EXECUTE_TOOL",
+                            {"tools": [{"tool_slug": slug, "arguments": arguments or {}}]},
+                            user_id=user_id,
+                        )
+                        if ok_d and isinstance(res_d, dict):
+                            in_d = res_d.get("data") if isinstance(res_d.get("data"), dict) else res_d
+                            dl = in_d.get("results") or in_d.get("data") or []
+                            if isinstance(dl, list) and dl and isinstance(dl[0], dict):
+                                if dl[0].get("successful") and dl[0].get("data") is not None:
+                                    return True, dl[0].get("data")
+                                err_txt = _format_probe_err(dl[0], res_d)
+                                last_err = err_txt
+                                aliases = _extract_multi_accounts(err_txt)
                     if aliases:
                         chosen = saved_acct if saved_acct in aliases else aliases[0]
                         kalaos_backend.store.set(f"composio-acct:{user_id}:{tk_low}", chosen)
@@ -797,14 +870,16 @@ def execute_tool(
                         if ok_r and isinstance(res_r, dict):
                             in_r = res_r.get("data") if isinstance(res_r.get("data"), dict) else res_r
                             r_list = in_r.get("results") or in_r.get("data") or res_r.get("results") or []
-                            if isinstance(r_list, list) and r_list and isinstance(r_list[0], dict) and r_list[0].get("successful", True) and r_list[0].get("data") is not None:
-                                return True, r_list[0].get("data")
-                    if err_txt:
-                        continue
-                if isinstance(inner, dict) and inner and "results" not in inner:
+                            if isinstance(r_list, list) and r_list and isinstance(r_list[0], dict):
+                                if r_list[0].get("successful", True) and r_list[0].get("data") is not None:
+                                    return True, r_list[0].get("data")
+                                last_err = _format_probe_err(r_list[0], res_r)
+                    continue
+                if isinstance(inner, dict) and inner and "results" not in inner and not inner.get("error"):
                     return True, inner
-                return True, res_m
-        return False, {"error": f"Composio MCP failed executing {candidate_slugs[0]}"}
+            elif isinstance(res_m, dict):
+                last_err = _format_probe_err(None, res_m)
+        return False, {"error": last_err}
 
     conns = [c for c in list_user_connections(user_id) if c["toolkit"] == toolkit_slug.lower() and c["status"] == "ACTIVE"]
     if not conns:
@@ -985,9 +1060,17 @@ def sync_youtube_account(user_id: str) -> Dict[str, Any]:
     ok_c, c_data = execute_tool(
         user_id,
         "youtube",
-        ["YOUTUBE_GET_CHANNEL_STATISTICS", "YOUTUBE_LIST_CHANNEL_VIDEOS"],
+        ["YOUTUBE_GET_CHANNEL_STATISTICS", "YOUTUBE_LIST_USER_PLAYLISTS", "YOUTUBE_LIST_CHANNEL_VIDEOS"],
         {"mine": True},
     )
+    if not ok_c or not isinstance(c_data, dict):
+        ok_p, p_data = execute_tool(user_id, "youtube", ["YOUTUBE_LIST_USER_PLAYLISTS"], {"mine": True, "maxResults": 5})
+        if ok_p and isinstance(p_data, dict) and (p_data.get("items") or []):
+            ch_id_found = str(((p_data.get("items") or [{}])[0].get("snippet") or {}).get("channelId") or "")
+            if ch_id_found:
+                ok_c, c_data = execute_tool(user_id, "youtube", ["YOUTUBE_GET_CHANNEL_STATISTICS"], {"id": ch_id_found})
+            else:
+                ok_c, c_data = True, p_data
     if not ok_c or not isinstance(c_data, dict):
         raise RuntimeError(f"Failed to read YouTube channel via Composio: {c_data}")
 
