@@ -982,7 +982,9 @@
     const limEl = $('reelsLimitsBox'), box = $('reelsCardsList');
     if (!box) return;
     if (limEl) {
-      limEl.innerHTML = (res.limitations || []).map(l => `<div class="priv-note"><span>📡</span><span style="flex:1"><b>Data Scope:</b> ${esc(l)}</span><button class="btn btn-ghost btn-sm" style="flex:none" onclick="go('instagram')">🔗 Connect via Composio</button></div>`).join('');
+      const connPlats = Array.isArray(res.connected_platforms) ? res.connected_platforms : [];
+      const btnLbl = connPlats.length ? `✅ Connected (${connPlats.join(', ').toUpperCase()}) · Manage Socials` : '🔗 Connect via Composio';
+      limEl.innerHTML = (res.limitations || []).map(l => `<div class="priv-note"><span>📡</span><span style="flex:1"><b>Data Scope:</b> ${esc(l)}</span><button class="btn btn-ghost btn-sm" style="flex:none" onclick="go('instagram')">${btnLbl}</button></div>`).join('');
     }
     const q = ($('vidSearch')?.value || '').trim().toLowerCase();
     const sortBy = $('vidSort')?.value || 'rank';

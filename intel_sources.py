@@ -1017,6 +1017,7 @@ def discover_trending_videos(
     want_ig = platform.lower() in ("both", "instagram", "instagram reels", "instagram_reels")
     comp_ig: List[Dict[str, Any]] = []
     comp_yt: List[Dict[str, Any]] = []
+    conns: set = set()
     has_comp = False
     if user_id:
         try:
@@ -1025,9 +1026,15 @@ def discover_trending_videos(
                 conns = {c["toolkit"] for c in composio_service.list_user_connections(user_id) if c["status"] == "ACTIVE"}
                 has_comp = bool(conns)
                 if want_ig and "instagram" in conns:
-                    comp_ig = composio_service.discover_instagram_reels_authenticated(user_id, genre, sub_niche, limit=min(20, top_k))
+                    try:
+                        comp_ig = composio_service.discover_instagram_reels_authenticated(user_id, genre, sub_niche, limit=min(20, top_k))
+                    except Exception:
+                        comp_ig = []
                 if want_yt and "youtube" in conns:
-                    comp_yt = composio_service.discover_youtube_shorts_authenticated(user_id, search_q, max_res=min(25, top_k))
+                    try:
+                        comp_yt = composio_service.discover_youtube_shorts_authenticated(user_id, search_q, max_res=min(25, top_k))
+                    except Exception:
+                        comp_yt = []
         except Exception:
             pass
 
@@ -1061,9 +1068,13 @@ def discover_trending_videos(
                 except Exception:
                     pass
             if not ig_token:
-                if has_comp and "instagram" in (locals().get("conns") or set()):
+                if has_comp and "instagram" in conns:
                     limitations.append(
                         "Instagram connected via Composio, but Meta's Hashtag Top Media returned 0 matching posts for this sub-niche. Try broadening Sub-Niche/Genre or switching Platform to Both (YouTube Shorts + IG)."
+                    )
+                elif has_comp and "youtube" in conns:
+                    limitations.append(
+                        "YouTube is connected via Composio. Connect Instagram in Social Accounts as well to unlock Instagram hashtag Reels discovery (or switch Platform to YouTube Shorts / Both)."
                     )
                 else:
                     limitations.append(
@@ -1090,7 +1101,7 @@ def discover_trending_videos(
             "ranking": idx,
             "lifecycle": lifecycle,
             "growth_signal": f"{views:,} verified views" if views is not None else "Public search rank (views hidden)",
-            "reason": f"Matched live {genre} ({sub_niche or language}) short-form query in {cinfo['name']}.",
+            "reason": v.get("reason") or f"Matched live {genre} ({sub_niche or language}) short-form query in {cinfo['name']}.",
             "fetched_at": now_iso,
         }
         v_obj["id"] = intel_db.save_video_record(v_obj)
@@ -1120,6 +1131,7 @@ def discover_trending_videos(
         "sub_niche": sub_niche,
         "language": language,
         "time_range": time_range,
+        "connected_platforms": sorted(conns),
         "videos": final_videos,
         "limitations": limitations,
         "cached": False,

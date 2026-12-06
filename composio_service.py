@@ -1293,6 +1293,76 @@ def discover_instagram_reels_authenticated(user_id: str, genre: str, niche: str,
             "reason": f"Live Instagram #{chosen_tag} hashtag discovery via connected Composio IG account",
             "source": f"Composio Instagram Graph (#{chosen_tag})",
         })
+
+    # Fallback 1: Public web index for real clickable instagram.com/reel/... links in this genre/niche
+    if len(out) < 4:
+        try:
+            q_terms = " ".join(p for p in (genre, niche, "trending reel") if p).strip()
+            q = urllib.parse.quote_plus(f"site:instagram.com/reel {q_terms}")
+            req = urllib.request.Request(f"https://html.duckduckgo.com/html/?q={q}", headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=5.0) as resp:
+                html_s = resp.read().decode("utf-8", errors="ignore")[:120000]
+            seen_urls = {r["original_url"] for r in out}
+            links = re.findall(r'href="([^"]*instagram\.com/reel/[^"&]+)"[^>]*>(.*?)</a>', html_s, flags=re.IGNORECASE | re.DOTALL)
+            for raw_u, raw_t in links:
+                if "uddg=" in raw_u:
+                    qs = urllib.parse.parse_qs(urllib.parse.urlparse(raw_u).query)
+                    clean_u = (qs.get("uddg") or [""])[0]
+                else:
+                    clean_u = raw_u
+                clean_u = clean_u.split("?")[0].rstrip("/") + "/"
+                if "instagram.com/reel/" not in clean_u or clean_u in seen_urls:
+                    continue
+                seen_urls.add(clean_u)
+                title_txt = re.sub(r"<[^>]+>", " ", raw_t).strip()
+                title_txt = re.sub(r"\s+", " ", title_txt)[:120] or f"{genre} Trending Instagram Reel"
+                out.append({
+                    "platform": "Instagram Reels",
+                    "title": title_txt,
+                    "creator_name": "Instagram Creator",
+                    "creator_url": clean_u,
+                    "original_url": clean_u,
+                    "thumbnail_url": "",
+                    "published_at": "",
+                    "duration_sec": 30,
+                    "views": None,
+                    "likes": None,
+                    "comments": None,
+                    "engagement_rate": None,
+                    "creator_size": "unknown",
+                    "reason": f"Public Instagram Reel web-indexed for {genre} {niche}".strip(),
+                    "source": "Instagram Reels Web Index (Views hidden by Meta)",
+                })
+                if len(out) >= limit:
+                    break
+        except Exception:
+            pass
+
+    # Fallback 2: User's own connected IG Reels/media when public hashtag endpoints are scope-restricted
+    if not out:
+        ig_posts = (kalaos_backend.store.get(f"ig-posts:{user_id}") or {}).get("posts") or []
+        ig_prof = kalaos_backend.store.get(f"composio-ig:{user_id}") or {}
+        uname = str(ig_prof.get("username") or "Your Account")
+        for m in ig_posts[:limit]:
+            if not isinstance(m, dict) or not m.get("permalink"):
+                continue
+            out.append({
+                "platform": "Instagram Reels" if m.get("type") == "VIDEO" else "Instagram Post",
+                "title": str(m.get("caption") or f"@{uname} Reel")[:120],
+                "creator_name": f"@{uname.lstrip('@')}",
+                "creator_url": f"https://www.instagram.com/{uname.lstrip('@')}/",
+                "original_url": str(m.get("permalink") or ""),
+                "thumbnail_url": str(m.get("thumb") or ""),
+                "published_at": str(m.get("timestamp") or "")[:10],
+                "duration_sec": 30,
+                "views": (m.get("insights") or {}).get("views") or (m.get("insights") or {}).get("reach"),
+                "likes": m.get("likes"),
+                "comments": m.get("comments"),
+                "engagement_rate": None,
+                "creator_size": "small",
+                "reason": "From your connected Instagram account (Meta IG Login restricts public hashtag browse)",
+                "source": f"Connected Instagram (@{uname.lstrip('@')})",
+            })
     return out
 
 
