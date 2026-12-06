@@ -1,0 +1,705 @@
+"""AI-Powered 30-Day Content Calendar Engine, Entry Actions, Exports & Background Trend Scheduler.
+
+Connects Account Profiles, Real-Time Trend Research, Trending Audio Discovery,
+and Trending Video Discovery into a strategic, niche-specific, multi-platform 7/15/30/Custom-day calendar.
+"""
+
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+import csv
+from datetime import datetime, timedelta, timezone
+import io
+import json
+import secrets
+import threading
+import time
+from typing import Any, Dict, List, Optional
+
+import intel_db
+import intel_sources
+import llm_router
+
+PILLAR_ROTATION = [
+    "Trending",
+    "Educational",
+    "Entertainment",
+    "Brand Building",
+    "Community Engagement",
+    "Promotional",
+    "Conversion",
+]
+
+EVERGREEN_PILLAR_ROTATION = [
+    "Educational",
+    "Authority & Myth-Busting",
+    "Community Engagement",
+    "Brand Building",
+    "Entertainment & Relatable",
+    "Case Study / Proof",
+    "Conversion",
+]
+
+FORMAT_BY_PLATFORM: Dict[str, List[str]] = {
+    "Instagram": ["Reels", "Carousels", "Stories", "Static Posts"],
+    "YouTube": ["Shorts", "Long-form Video", "Community Post"],
+    "Facebook": ["Reels", "Posts", "Stories"],
+    "LinkedIn": ["Carousels", "Text Posts", "Video"],
+    "TikTok": ["Short Video", "Photo Carousel"],
+    "X": ["Thread", "Short Video Post"],
+    "Pinterest": ["Idea Pin", "Video Pin"],
+}
+
+
+def _date_list(start_str: str, days_count: int) -> List[Dict[str, Any]]:
+    try:
+        base = datetime.strptime(start_str[:10], "%Y-%m-%d")
+    except Exception:
+        base = datetime.now(timezone.utc)
+    out: List[Dict[str, Any]] = []
+    for i in range(days_count):
+        dt = base + timedelta(days=i)
+        out.append({
+            "day_number": i + 1,
+            "publish_date": dt.strftime("%Y-%m-%d"),
+            "weekday": dt.strftime("%a"),
+        })
+    return out
+
+
+def _posting_time_label(profile: Dict[str, Any], has_ig_analytics: bool) -> str:
+    pref = str(profile.get("preferred_time") or "19:00").strip()
+    if has_ig_analytics:
+        return f"{pref} (Account insights-informed)"
+    if "estimate" in pref.lower():
+        return pref
+    return f"{pref} (Estimated best window — connect account analytics for personalized timing)"
+
+
+def _build_default_entry(
+    slot: Dict[str, Any],
+    profile: Dict[str, Any],
+    pillar: str,
+    platform: str,
+    fmt: str,
+    trend_item: Optional[Dict[str, Any]],
+    audio_item: Optional[Dict[str, Any]],
+    posting_label: str,
+) -> Dict[str, Any]:
+    genre = profile.get("genre") or "Creator"
+    niche = profile.get("niche") or genre
+    topic = trend_item.get("name") if trend_item else f"{niche} mistake people still make"
+    audio_txt = (
+        f"{audio_item['title']} — {audio_item['artist']} ({audio_item.get('source', '')})"
+        if audio_item
+        else "Clean voiceover + subtle lo-fi bed"
+    )
+    return {
+        "day_number": slot["day_number"],
+        "publish_date": slot["publish_date"],
+        "weekday": slot["weekday"],
+        "primary_platform": platform,
+        "primary_format": fmt,
+        "status": "Planned",
+        "locked": False,
+        "attached_audio": audio_item or {},
+        "attached_video": {},
+        "strategy": {
+            "day_number": slot["day_number"],
+            "publish_date": slot["publish_date"],
+            "content_title": f"{pillar}: {str(topic)[:68]}",
+            "main_content_concept": f"Break down {topic} specifically for {profile.get('age_group','18-34')} {niche} followers in {profile.get('target_country','India')}.",
+            "content_pillar": pillar,
+            "strategic_objective": (profile.get("objectives") or ["Increase reach"])[0],
+            "target_audience_segment": f"{profile.get('target_country','India')} {profile.get('age_group','18-34')} ({niche})",
+            "relevant_trend": trend_item.get("name") if trend_item else f"Evergreen {niche} core problem",
+            "reason_for_topic": f"Directly connects live {genre} interest with audience pain point.",
+            "trend_source": trend_item.get("source") if trend_item else "Evergreen Niche Intelligence",
+            "trend_freshness": trend_item.get("lifecycle") if trend_item else "Evergreen",
+            "expected_response": "High saves & comments from target demographic.",
+        },
+        "platform_adaptations": {
+            "Instagram": {"format": "Reels" if fmt == "Shorts" else fmt, "angle": f"Fast {profile.get('preferred_language','Hinglish')} hook + visual proof"},
+            "YouTube": {"format": "Shorts" if "Reel" in fmt else fmt, "angle": "Search-friendly title + step-by-step payoff"},
+            "Facebook": {"format": "Reels / Native Post", "angle": "Community question in first 2 lines"},
+            "LinkedIn": {"format": "Carousel / Insight Post", "angle": "Professional takeaway & framework"},
+        },
+        "hooks": {
+            "primary_hook": f"Stop scrolling if you're in {niche} — here is what actually works right now.",
+            "alt_hook_1": f"Nobody talks about this {genre} shift in {profile.get('target_country','India')}...",
+            "alt_hook_2": f"3 things I wish I knew before starting {niche}.",
+            "visual_opening": "Close-up pattern interrupt + bold 3-word kinetic banner.",
+            "first_3_sec_strategy": "Deliver tension + visual contrast before second 2.5.",
+            "curiosity_trigger": "Open loop contrasting common myth vs real observation.",
+            "retention_strategy": "Numbered payoff every 5 seconds with on-screen b-roll cutaways.",
+        },
+        "execution": {
+            "video": {
+                "video_title": f"{str(topic)[:55]} Explained",
+                "recommended_duration": "32-45s",
+                "opening_hook": f"Wait — most people get {niche} completely wrong.",
+                "scene_breakdown": [
+                    {"scene": 1, "dialogue_vo": "Open with the surprising hook.", "visual_instruction": "Tight face framing + rapid zoom", "camera_angle": "Eye-level MCU", "editing_note": "Jump cut at 1.8s", "transition": "Whip pan", "on_screen_text": "STOP DOING THIS", "broll_suggestion": f"{niche} mistake shot"},
+                    {"scene": 2, "dialogue_vo": "Explain the core insight with proof.", "visual_instruction": "Split-screen comparison / live example", "camera_angle": "Overhead / Screen", "editing_note": "Add whoosh SFX", "transition": "Slide up", "on_screen_text": "THE REAL FIX", "broll_suggestion": f"{genre} workflow demo"},
+                    {"scene": 3, "dialogue_vo": "Deliver the payoff and ask for a save/comment.", "visual_instruction": "Checklist card + clear CTA", "camera_angle": "Medium shot", "editing_note": "End card chime", "transition": "Clean cut", "on_screen_text": "SAVE THIS", "broll_suggestion": "Final result reveal"},
+                ],
+                "bgm_recommendation": audio_txt,
+                "ending_payoff": "Clear actionable 1-minute takeaway.",
+                "cta": "Comment your biggest struggle below & save this for later.",
+            },
+            "carousel": {
+                "slides": [
+                    f"Slide 1: The {niche} Blueprint Most People Miss",
+                    "Slide 2: Why conventional advice fails in 2026",
+                    "Slide 3: Step 1 — Audit your current setup",
+                    "Slide 4: Step 2 — Apply the 80/20 framework",
+                    "Slide 5: Real example & benchmark",
+                    "Slide 6: Quick checklist to save",
+                    "Slide 7: Save + Share this carousel or DM for template!",
+                ],
+                "visual_design_direction": f"{profile.get('brand_personality','Clean')} editorial layout with high-contrast headline cards.",
+            },
+            "static_post": {
+                "creative_concept": f"High-contrast infographic comparing myth vs truth in {niche}.",
+                "headline": f"Stop Guessing in {niche}",
+                "supporting_copy": "3 practical rules that compound every week.",
+                "visual_direction": "Clean 4:5 card with scannable bullet callouts.",
+            },
+            "stories": {
+                "story_sequence": ["Frame 1: Behind-the-scenes setup", "Frame 2: Poll on biggest challenge", "Frame 3: Link / DM CTA"],
+                "interactive_poll_or_question": f"What's harder in {niche} right now? (A) Consistency (B) Strategy",
+                "engagement_sticker": "Poll + Question Box",
+                "final_cta": "Reply with 'GUIDE' to get today's checklist.",
+            },
+        },
+        "publishing": {
+            "caption": f"{topic} — broken down cleanly for {niche} creators & brands in {profile.get('target_country','India')}. Which point surprised you most?",
+            "cta": "Save this post and share with one friend who needs this.",
+            "hashtags": [f"#{genre.replace(' ', '')}", f"#{niche.replace(' ', '')[:20]}", "#ContentStrategy", "#CreatorGrowth", "#2026Trends"],
+            "seo_keywords": [genre.lower(), niche.lower(), f"{niche.lower()} tips 2026"],
+            "searchable_phrases": [f"how to grow in {niche.lower()}", f"{genre.lower()} strategy 2026"],
+            "suggested_audio": audio_txt,
+            "thumbnail_concept": "Expressive reaction + 3-word bold contrast label on clean background.",
+            "best_posting_time": posting_label,
+            "first_comment": "Drop 'YES' if you want Part 2 with real templates!",
+            "repurposing_instructions": "Clip first 20s for YT Shorts & X video; convert key steps into a LinkedIn 5-slide carousel.",
+        },
+    }
+
+
+def _generate_batch_entries(
+    slots: List[Dict[str, Any]],
+    profile: Dict[str, Any],
+    trends: List[Dict[str, Any]],
+    audios: List[Dict[str, Any]],
+    videos: List[Dict[str, Any]],
+    ai_synth: Dict[str, Any],
+    evergreen_only: bool,
+    has_ig_analytics: bool,
+) -> List[Dict[str, Any]]:
+    """Generate a 5-day strategic batch via structured LLM JSON with deterministic fallback."""
+    platforms = profile.get("platforms") or ["Instagram", "YouTube"]
+    formats = profile.get("content_formats") or ["Reels", "Shorts", "Carousels"]
+    pillar_seq = EVERGREEN_PILLAR_ROTATION if evergreen_only else PILLAR_ROTATION
+    posting_label = _posting_time_label(profile, has_ig_analytics)
+
+    slot_specs: List[Dict[str, Any]] = []
+    for s in slots:
+        d = s["day_number"] - 1
+        pillar = pillar_seq[d % len(pillar_seq)]
+        plat = platforms[d % len(platforms)]
+        fmt_choices = FORMAT_BY_PLATFORM.get(plat, formats)
+        fmt = fmt_choices[d % len(fmt_choices)]
+        tr = trends[d % len(trends)] if (trends and not evergreen_only) else None
+        au = audios[d % len(audios)] if audios else None
+        vid = videos[d % len(videos)] if videos else None
+        slot_specs.append({
+            **s,
+            "pillar": pillar,
+            "platform": plat,
+            "format": fmt,
+            "trend": tr,
+            "audio": au,
+            "video": vid,
+        })
+
+    trends_ctx = [
+        f"Day {x['day_number']} ({x['publish_date']} {x['weekday']}): Pillar={x['pillar']} | Primary={x['platform']} {x['format']} | "
+        f"Trend='{x['trend']['name'] if x['trend'] else 'Evergreen core pain-point'}' (Source={x['trend']['source'] if x['trend'] else 'Evergreen Niche'}, Freshness={x['trend']['lifecycle'] if x['trend'] else 'Evergreen'}) | "
+        f"Audio='{x['audio']['title'] + ' - ' + x['audio']['artist'] if x['audio'] else 'Original Voiceover'}' | "
+        f"Viral Video Pattern='{x['video']['title'] if x['video'] else 'Clean educational breakdown'}'"
+        for x in slot_specs
+    ]
+
+    user_prompt = (
+        f"Profile: {profile.get('account_name')} ({profile.get('category')}) | Genre={profile.get('genre')} | Niche={profile.get('niche')} {profile.get('sub_niche')}\n"
+        f"Audience: {profile.get('target_country')} {profile.get('region')} | Age={profile.get('age_group')} | Language={profile.get('preferred_language')} | Persona={profile.get('brand_personality')}\n"
+        f"Objectives={json.dumps(profile.get('objectives'))} | Evergreen={evergreen_only} | Synthesis={json.dumps(ai_synth)[:550]}\n\n"
+        "Assigned days:\n"
+        + "\n".join(trends_ctx)
+        + "\n\nRules: Unique non-repetitive concepts, platform-specific angles (no identical copy across IG/YT/FB/LI), concise crisp strings.\n"
+        'Return ONLY valid JSON: {"entries":[{"day_number":1,"publish_date":"YYYY-MM-DD","primary_platform":"Instagram","primary_format":"Reels",'
+        '"strategy":{"content_title":"...","main_content_concept":"...","content_pillar":"...","strategic_objective":"...","target_audience_segment":"...","relevant_trend":"...","reason_for_topic":"...","trend_source":"...","trend_freshness":"...","expected_response":"..."},'
+        '"platform_adaptations":{"Instagram":{"format":"Reels","angle":"..."},"YouTube":{"format":"Shorts","angle":"..."},"Facebook":{"format":"Reels","angle":"..."},"LinkedIn":{"format":"Carousel","angle":"..."}},'
+        '"hooks":{"primary_hook":"...","alt_hook_1":"...","alt_hook_2":"...","visual_opening":"...","first_3_sec_strategy":"...","curiosity_trigger":"...","retention_strategy":"..."},'
+        '"script_steps":[{"scene":1,"vo":"...","visual":"...","camera":"...","text":"...","broll":"..."},{"scene":2,"vo":"...","visual":"...","camera":"...","text":"...","broll":"..."},{"scene":3,"vo":"...","visual":"...","camera":"...","text":"...","broll":"..."}],'
+        '"carousel_slides":["Slide 1: ...","Slide 2: ...","Slide 3: ...","Slide 4: ...","Slide 5 CTA: ..."],'
+        '"static_headline":"...","static_copy":"...","story_question":"...",'
+        '"publishing":{"caption":"...","cta":"...","hashtags":["#tag"],"seo_keywords":["kw"],"searchable_phrases":["phrase"],"suggested_audio":"...","thumbnail_concept":"...","first_comment":"...","repurposing_instructions":"..."}}]}'
+    )
+
+    parsed = llm_router.generate_json(
+        system="You are a Senior Social Media Strategist. Return ONLY compact, complete valid JSON with crisp 1-sentence values.",
+        user=user_prompt,
+        temperature=0.45,
+        max_tokens=3600,
+        timeout=16.0,
+    )
+    ai_entries = (parsed or {}).get("entries") if isinstance(parsed, dict) else None
+    out: List[Dict[str, Any]] = []
+    for idx, spec in enumerate(slot_specs):
+        raw_e = ai_entries[idx] if (isinstance(ai_entries, list) and idx < len(ai_entries) and isinstance(ai_entries[idx], dict)) else None
+        base_e = _build_default_entry(spec, profile, spec["pillar"], spec["platform"], spec["format"], spec["trend"], spec["audio"], posting_label)
+        if raw_e:
+            strat = {**base_e["strategy"], **(raw_e.get("strategy") or {})}
+            strat["day_number"] = spec["day_number"]
+            strat["publish_date"] = spec["publish_date"]
+            if spec["trend"] and not evergreen_only:
+                strat["trend_source"] = strat.get("trend_source") or spec["trend"].get("source", "")
+                strat["trend_freshness"] = spec["trend"].get("lifecycle", "Rising")
+            pub = {**base_e["publishing"], **(raw_e.get("publishing") or {})}
+            pub["best_posting_time"] = posting_label
+            if spec["audio"] and not pub.get("suggested_audio"):
+                pub["suggested_audio"] = f"{spec['audio']['title']} — {spec['audio']['artist']}"
+
+            # Expand compact script_steps / carousel_slides / static / stories into full nested execution schema
+            exec_obj = json.loads(json.dumps(base_e["execution"]))
+            if isinstance(raw_e.get("execution"), dict):
+                exec_obj = {**exec_obj, **raw_e["execution"]}
+            steps = raw_e.get("script_steps")
+            if isinstance(steps, list) and steps:
+                exec_obj["video"]["video_title"] = strat.get("content_title") or exec_obj["video"]["video_title"]
+                exec_obj["video"]["opening_hook"] = (raw_e.get("hooks") or {}).get("primary_hook") or exec_obj["video"]["opening_hook"]
+                exec_obj["video"]["cta"] = pub.get("cta") or exec_obj["video"]["cta"]
+                exec_obj["video"]["bgm_recommendation"] = pub.get("suggested_audio") or exec_obj["video"]["bgm_recommendation"]
+                exec_obj["video"]["scene_breakdown"] = [
+                    {
+                        "scene": sc.get("scene") or (si + 1),
+                        "dialogue_vo": str(sc.get("vo") or sc.get("dialogue_vo") or ""),
+                        "visual_instruction": str(sc.get("visual") or sc.get("visual_instruction") or ""),
+                        "camera_angle": str(sc.get("camera") or sc.get("camera_angle") or "Eye-level"),
+                        "editing_note": "Jump cut + Beat sync",
+                        "transition": "Slide" if si > 0 else "Cut",
+                        "on_screen_text": str(sc.get("text") or sc.get("on_screen_text") or ""),
+                        "broll_suggestion": str(sc.get("broll") or sc.get("broll_suggestion") or ""),
+                    }
+                    for si, sc in enumerate(steps) if isinstance(sc, dict)
+                ]
+            if isinstance(raw_e.get("carousel_slides"), list) and raw_e["carousel_slides"]:
+                exec_obj["carousel"]["slides"] = [str(x) for x in raw_e["carousel_slides"]]
+            if raw_e.get("static_headline"):
+                exec_obj["static_post"]["headline"] = str(raw_e["static_headline"])
+                exec_obj["static_post"]["supporting_copy"] = str(raw_e.get("static_copy") or strat.get("main_content_concept") or "")
+            if raw_e.get("story_question"):
+                exec_obj["stories"]["interactive_poll_or_question"] = str(raw_e["story_question"])
+                exec_obj["stories"]["final_cta"] = str(pub.get("cta") or exec_obj["stories"]["final_cta"])
+
+            merged = {
+                **base_e,
+                "primary_platform": str(raw_e.get("primary_platform") or spec["platform"]),
+                "primary_format": str(raw_e.get("primary_format") or spec["format"]),
+                "strategy": strat,
+                "platform_adaptations": {**base_e["platform_adaptations"], **(raw_e.get("platform_adaptations") or {})},
+                "hooks": {**base_e["hooks"], **(raw_e.get("hooks") or {})},
+                "execution": exec_obj,
+                "publishing": pub,
+            }
+            out.append(merged)
+        else:
+            out.append(base_e)
+    return out
+
+
+def generate_content_calendar(
+    *,
+    user_id: str,
+    profile: Dict[str, Any],
+    range_type: str = "30d",
+    start_date: str = "",
+    end_date: str = "",
+    evergreen_only: bool = False,
+    refresh_trends: bool = True,
+    scoring_weights: Optional[Dict[str, float]] = None,
+    progress_cb: Optional[Any] = None,
+) -> Dict[str, Any]:
+    """Generate and persist a full 7/15/30/Custom-day content calendar grounded in live research."""
+    t0 = time.time()
+    if progress_cb:
+        progress_cb(12, "Researching live trends & trending audio...")
+    cinfo = intel_sources._country_info(profile.get("target_country") or "India")
+    now_local = datetime.now(timezone.utc) + timedelta(hours=5, minutes=30) if cinfo["geo"] == "IN" else datetime.now(timezone.utc)
+    if not start_date:
+        start_date = now_local.strftime("%Y-%m-%d")
+
+    rt = str(range_type or "30d").lower()
+    if rt == "7d":
+        days_count = 7
+    elif rt == "15d":
+        days_count = 15
+    elif rt == "custom" and start_date and end_date:
+        try:
+            d1 = datetime.strptime(start_date[:10], "%Y-%m-%d")
+            d2 = datetime.strptime(end_date[:10], "%Y-%m-%d")
+            days_count = max(1, min(31, (d2 - d1).days + 1))
+        except Exception:
+            days_count = 14
+    else:
+        rt = "30d"
+        days_count = 30
+
+    slots = _date_list(start_date, days_count)
+    end_dt_str = slots[-1]["publish_date"]
+
+    # Centralized Trend Intelligence: fetch live trends (which already includes YT Shorts) + audios in parallel
+    with ThreadPoolExecutor(max_workers=2) as ex:
+        fut_tr = ex.submit(
+            intel_sources.research_trends_for_account,
+            genre=profile.get("genre") or "Technology",
+            niche=profile.get("niche") or "",
+            sub_niche=profile.get("sub_niche") or "",
+            country=profile.get("target_country") or "India",
+            region=profile.get("region") or "",
+            language=profile.get("preferred_language") or "Hinglish",
+            user_id=user_id,
+            force_refresh=refresh_trends,
+            weights=scoring_weights,
+        )
+        fut_au = ex.submit(
+            intel_sources.discover_trending_audio,
+            platform="Both",
+            country=profile.get("target_country") or "India",
+            region=profile.get("region") or "",
+            genre=profile.get("genre") or "Technology",
+            niche=profile.get("niche") or "",
+            language=profile.get("preferred_language") or "Hinglish",
+            top_n=20,
+            user_id=user_id,
+        )
+        trend_res = fut_tr.result()
+        audio_res = fut_au.result()
+
+    trends = trend_res.get("trends") or []
+    audios = audio_res.get("tracks") or []
+    videos = [{"title": t.get("name", "")} for t in trends if t.get("source_type") == "youtube_video"]
+    ai_synth = trend_res.get("ai_intelligence") or {}
+
+    has_ig_analytics = False
+    try:
+        import kalaos_backend
+        ig_auth = kalaos_backend.store.get(f"ig-auth:{user_id}")
+        has_ig_analytics = bool(isinstance(ig_auth, dict) and ig_auth.get("accessToken"))
+    except Exception:
+        pass
+
+    # Partition into compact 2-day chunks (100% immune to JSON truncation) across multi-provider keys
+    batches = [slots[i : i + 2] for i in range(0, len(slots), 2)]
+    all_entries: List[Dict[str, Any]] = []
+    if progress_cb:
+        progress_cb(35, f"Drafting {days_count}-day multi-platform strategy ({len(batches)} batches)...")
+    done_cnt = 0
+    def _run_batch(b: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        nonlocal done_cnt
+        res = _generate_batch_entries(b, profile, trends, audios, videos, ai_synth, evergreen_only, has_ig_analytics)
+        done_cnt += 1
+        if progress_cb:
+            pct = 35 + int((done_cnt / max(1, len(batches))) * 60)
+            progress_cb(pct, f"Drafted {min(days_count, done_cnt * 2)}/{days_count} days...")
+        return res
+
+    with ThreadPoolExecutor(max_workers=min(3, max(1, len(batches)))) as ex:
+        results = list(ex.map(_run_batch, batches))
+    for chunk in results:
+        all_entries.extend(chunk)
+    all_entries.sort(key=lambda e: int(e.get("day_number") or 0))
+
+    pillar_counts: Dict[str, int] = {}
+    for e in all_entries:
+        p = str((e.get("strategy") or {}).get("content_pillar") or "Educational")
+        pillar_counts[p] = pillar_counts.get(p, 0) + 1
+
+    cal_meta = {
+        "id": "cal_" + secrets.token_hex(6),
+        "profile_id": profile.get("id") or "",
+        "title": f"{days_count}-Day {'Evergreen ' if evergreen_only else ''}{profile.get('genre','')} Strategy ({profile.get('account_name','')})",
+        "range_type": rt,
+        "start_date": start_date,
+        "end_date": end_dt_str,
+        "timezone": cinfo["tz"],
+        "evergreen_only": evergreen_only,
+        "research_summary": {
+            "fetched_at": trend_res.get("fetched_at"),
+            "trends_used": len(trends),
+            "audios_used": len(audios),
+            "videos_analyzed": len(videos),
+            "top_trends": [{"name": t.get("name"), "source": t.get("source"), "score": t.get("relevance_score")} for t in trends[:6]],
+            "limitations": list(set((trend_res.get("limitations") or []) + (audio_res.get("limitations") or []))),
+        },
+        "balance_summary": pillar_counts,
+        "scoring_weights": scoring_weights or intel_db.DEFAULT_SCORING_WEIGHTS,
+    }
+    saved_cal = intel_db.save_calendar(user_id, cal_meta, all_entries)
+    intel_db.log_generation(
+        user_id,
+        "content_calendar",
+        f"generate_{rt}",
+        summary=f"{profile.get('genre')}/{profile.get('target_country')} ({days_count}d)",
+        latency_ms=int((time.time() - t0) * 1000),
+    )
+    return saved_cal
+
+
+def perform_entry_action(
+    *,
+    user_id: str,
+    entry_id: str,
+    action: str,
+    payload: Optional[Dict[str, Any]] = None,
+    profile: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Perform interactive calendar actions: lock, status, move_date, duplicate, regenerate_day/hooks/captions/replace."""
+    entry = intel_db.get_calendar_entry(user_id, entry_id)
+    if not entry:
+        raise ValueError("Calendar entry not found")
+    data = payload or {}
+    act = str(action or "").strip().lower()
+
+    if act == "toggle_lock":
+        entry["locked"] = not bool(entry.get("locked"))
+        return intel_db.update_calendar_entry(user_id, entry_id, entry) or entry
+
+    if act == "set_status":
+        allowed = {"Planned", "In Production", "Ready for Review", "Approved", "Published"}
+        st = str(data.get("status") or "Planned")
+        entry["status"] = st if st in allowed else "Planned"
+        return intel_db.update_calendar_entry(user_id, entry_id, entry) or entry
+
+    if act == "move_date":
+        new_date = str(data.get("publish_date") or "").strip()[:10]
+        if not new_date:
+            raise ValueError("Target date required")
+        entry["publish_date"] = new_date
+        entry.setdefault("strategy", {})["publish_date"] = new_date
+        try:
+            entry["weekday"] = datetime.strptime(new_date, "%Y-%m-%d").strftime("%a")
+        except Exception:
+            pass
+        return intel_db.update_calendar_entry(user_id, entry_id, entry) or entry
+
+    if act == "duplicate":
+        target_date = str(data.get("publish_date") or entry.get("publish_date") or "")
+        return intel_db.insert_duplicate_calendar_entry(user_id, entry, target_date)
+
+    if act == "attach_audio":
+        audio = data.get("audio") or {}
+        entry["attached_audio"] = audio
+        lbl = f"{audio.get('title','')} — {audio.get('artist','')} ({audio.get('source','')})"
+        entry.setdefault("publishing", {})["suggested_audio"] = lbl
+        entry.setdefault("execution", {}).setdefault("video", {})["bgm_recommendation"] = lbl
+        return intel_db.update_calendar_entry(user_id, entry_id, entry) or entry
+
+    if act == "attach_video_ref":
+        entry["attached_video"] = data.get("video") or {}
+        return intel_db.update_calendar_entry(user_id, entry_id, entry) or entry
+
+    if entry.get("locked") and act in ("regenerate_day", "regenerate_hooks", "regenerate_captions", "replace_idea"):
+        raise ValueError("This entry is locked. Unlock it before regenerating.")
+
+    prof = profile or {"genre": "Technology", "niche": "AI & Creators", "target_country": "India", "preferred_language": "Hinglish", "brand_personality": "Relatable"}
+    strat = entry.get("strategy") or {}
+
+    if act == "regenerate_hooks":
+        res = llm_router.generate_json(
+            system="Regenerate 3 sharper, scroll-stopping, non-clickbait hooks for this calendar entry. Output JSON only.",
+            user=(
+                f"Title: {strat.get('content_title')} | Concept: {strat.get('main_content_concept')} | Language: {prof.get('preferred_language')}\n"
+                'Return JSON: {"primary_hook":"...","alt_hook_1":"...","alt_hook_2":"...","visual_opening":"...","first_3_sec_strategy":"...","curiosity_trigger":"...","retention_strategy":"..."}'
+            ),
+            temperature=0.65,
+            max_tokens=450,
+        )
+        if isinstance(res, dict) and res.get("primary_hook"):
+            entry["hooks"] = {**(entry.get("hooks") or {}), **res}
+        return intel_db.update_calendar_entry(user_id, entry_id, entry) or entry
+
+    if act == "regenerate_captions":
+        res = llm_router.generate_json(
+            system="Regenerate high-converting publishing caption, CTA, hashtags, SEO keywords, and first comment. Output JSON only.",
+            user=(
+                f"Title: {strat.get('content_title')} | Concept: {strat.get('main_content_concept')} | Platform: {entry.get('primary_platform')} | Language: {prof.get('preferred_language')}\n"
+                'Return JSON: {"caption":"...","cta":"...","hashtags":["#..."],"seo_keywords":["..."],"searchable_phrases":["..."],"first_comment":"..."}'
+            ),
+            temperature=0.6,
+            max_tokens=450,
+        )
+        if isinstance(res, dict) and res.get("caption"):
+            entry["publishing"] = {**(entry.get("publishing") or {}), **res}
+        return intel_db.update_calendar_entry(user_id, entry_id, entry) or entry
+
+    if act in ("regenerate_day", "replace_idea"):
+        tr_res = intel_sources.research_trends_for_account(
+            genre=prof.get("genre") or "Technology",
+            niche=prof.get("niche") or "",
+            country=prof.get("target_country") or "India",
+            user_id=user_id,
+        )
+        trends = tr_res.get("trends") or []
+        alt_trend = trends[(int(entry.get("day_number") or 1) + (2 if act == "replace_idea" else 0)) % len(trends)] if trends else None
+        slot = {
+            "day_number": int(entry.get("day_number") or 1),
+            "publish_date": str(entry.get("publish_date") or datetime.now(timezone.utc).strftime("%Y-%m-%d")),
+            "weekday": str(entry.get("weekday") or "Mon"),
+        }
+        regen = _generate_batch_entries(
+            [slot],
+            {**prof, "platforms": [entry.get("primary_platform") or "Instagram"]},
+            [alt_trend] if alt_trend else trends,
+            [entry.get("attached_audio")] if entry.get("attached_audio") else [],
+            [],
+            tr_res.get("ai_intelligence") or {},
+            evergreen_only=(alt_trend is None),
+            has_ig_analytics=False,
+        )[0]
+        regen["id"] = entry_id
+        regen["status"] = "Planned"
+        regen["locked"] = False
+        return intel_db.update_calendar_entry(user_id, entry_id, regen) or regen
+
+    raise ValueError(f"Unsupported entry action: {act}")
+
+
+def export_calendar(cal: Dict[str, Any], fmt: str = "csv") -> Tuple[str, str, str]:
+    """Return (content_type, filename, payload_text) for csv/json/markdown export."""
+    clean_fmt = str(fmt or "csv").lower()
+    entries = cal.get("entries") or []
+    base_name = f"brandpilot_calendar_{cal.get('start_date','plan')}"
+
+    if clean_fmt == "json":
+        return "application/json; charset=utf-8", f"{base_name}.json", json.dumps(cal, indent=2, ensure_ascii=False)
+
+    if clean_fmt == "md":
+        lines = [f"# {cal.get('title', 'Content Calendar')}", f"Range: {cal.get('start_date')} to {cal.get('end_date')} ({cal.get('timezone')})", ""]
+        for e in entries:
+            s = e.get("strategy") or {}
+            h = e.get("hooks") or {}
+            p = e.get("publishing") or {}
+            lines.append(f"## Day {e.get('day_number')} ({e.get('publish_date')}) — {s.get('content_title')}")
+            lines.append(f"- **Platform / Format:** {e.get('primary_platform')} · {e.get('primary_format')} | **Pillar:** {s.get('content_pillar')} | **Status:** {e.get('status')}")
+            lines.append(f"- **Trend:** {s.get('relevant_trend')} ({s.get('trend_source')})")
+            lines.append(f"- **Primary Hook:** {h.get('primary_hook')}")
+            lines.append(f"- **Caption:** {p.get('caption')}")
+            lines.append(f"- **CTA:** {p.get('cta')}")
+            lines.append(f"- **Suggested Audio:** {p.get('suggested_audio')}\n")
+        return "text/markdown; charset=utf-8", f"{base_name}.md", "\n".join(lines)
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow([
+        "Day", "Publish Date", "Weekday", "Status", "Platform", "Format", "Pillar",
+        "Title", "Trend", "Trend Source", "Primary Hook", "Caption", "CTA",
+        "Hashtags", "Suggested Audio", "Best Posting Time",
+    ])
+    for e in entries:
+        s = e.get("strategy") or {}
+        h = e.get("hooks") or {}
+        p = e.get("publishing") or {}
+        writer.writerow([
+            e.get("day_number"),
+            e.get("publish_date"),
+            e.get("weekday", ""),
+            e.get("status", "Planned"),
+            e.get("primary_platform", ""),
+            e.get("primary_format", ""),
+            s.get("content_pillar", ""),
+            s.get("content_title", ""),
+            s.get("relevant_trend", ""),
+            s.get("trend_source", ""),
+            h.get("primary_hook", ""),
+            p.get("caption", ""),
+            p.get("cta", ""),
+            " ".join(p.get("hashtags") or []),
+            p.get("suggested_audio", ""),
+            p.get("best_posting_time", ""),
+        ])
+    return "text/csv; charset=utf-8", f"{base_name}.csv", buf.getvalue()
+
+
+# ---------------------------------------------------------------------------
+# Background Job Scheduler for Trend & Snapshot Collection
+# ---------------------------------------------------------------------------
+class BackgroundTrendScheduler:
+    """Lightweight daemon scheduler storing periodic trend/audio/video snapshots in SQLite."""
+
+    def __init__(self) -> None:
+        self._stop = threading.Event()
+        self._thread: Optional[threading.Thread] = None
+        self.last_runs: Dict[str, float] = {}
+
+    def start(self) -> None:
+        if self._thread and self._thread.is_alive():
+            return
+        self._thread = threading.Thread(target=self._loop, name="BrandPilotTrendScheduler", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def status(self) -> Dict[str, Any]:
+        return {
+            "running": bool(self._thread and self._thread.is_alive()),
+            "intervals_sec": {
+                "breaking_trends": 1800,
+                "trending_videos": 7200,
+                "trending_audio": 14400,
+                "genre_intelligence": 28800,
+            },
+            "last_runs": {
+                k: datetime.fromtimestamp(ts, timezone.utc).isoformat()
+                for k, ts in self.last_runs.items()
+            },
+        }
+
+    def _loop(self) -> None:
+        # Stagger initial warm-up slightly so server binds port instantly
+        if self._stop.wait(15.0):
+            return
+        while not self._stop.is_set():
+            now = time.time()
+            try:
+                if now - self.last_runs.get("breaking_trends", 0.0) >= 1800:
+                    for geo in ("IN", "US"):
+                        for g in intel_sources._fetch_google_trends_raw(geo, 8):
+                            scored = intel_sources.compute_relevance_score(title=g["title"], genre="General", niche="", country=geo)
+                            intel_db.save_trend_with_snapshot({
+                                "name": g["title"],
+                                "genre": "General",
+                                "country": "India" if geo == "IN" else "USA",
+                                "source": f"Google Trends RSS ({geo})",
+                                "relevance_score": scored["score"],
+                                "metrics": {"traffic_label": g.get("traffic", ""), "mentions": 1},
+                            })
+                    self.last_runs["breaking_trends"] = time.time()
+
+                if now - self.last_runs.get("trending_audio", 0.0) >= 14400:
+                    intel_sources.discover_trending_audio(country="India", genre="Entertainment", language="Hindi", top_n=10)
+                    self.last_runs["trending_audio"] = time.time()
+
+                if now - self.last_runs.get("genre_intelligence", 0.0) >= 28800:
+                    intel_sources.research_trends_for_account(genre="Technology", niche="AI Tools", country="India")
+                    self.last_runs["genre_intelligence"] = time.time()
+            except Exception as exc:
+                intel_db.log_error("scheduler", str(exc))
+            if self._stop.wait(300.0):
+                break
+
+
+scheduler = BackgroundTrendScheduler()

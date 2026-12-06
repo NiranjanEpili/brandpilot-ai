@@ -317,8 +317,9 @@ def generate_text(
                 if txt:
                     return txt, f"google/{model}"
                 if code in (429, 503):
-                    _mark_cooldown(key, 45.0)
-                    break
+                    if "request too large" not in (err or "").lower() and "tpm" not in (err or "").lower():
+                        _mark_cooldown(key, 45.0)
+                        break
                 if code in (401, 403):
                     _mark_cooldown(key, 300.0)
                     break
@@ -350,8 +351,9 @@ def generate_text(
                         continue
                     return txt, f"groq/{model}"
                 if code in (429, 503):
-                    _mark_cooldown(key, 45.0)
-                    break
+                    if "request too large" not in (err or "").lower() and "tpm" not in (err or "").lower():
+                        _mark_cooldown(key, 45.0)
+                        break
                 if code in (401, 403):
                     _mark_cooldown(key, 300.0)
                     break
@@ -370,8 +372,9 @@ def generate_text(
                         continue
                     return txt, f"google/{model}"
                 if code in (429, 503):
-                    _mark_cooldown(key, 45.0)
-                    break
+                    if "request too large" not in (err or "").lower() and "tpm" not in (err or "").lower():
+                        _mark_cooldown(key, 45.0)
+                        break
                 if code in (401, 403):
                     _mark_cooldown(key, 300.0)
                     break

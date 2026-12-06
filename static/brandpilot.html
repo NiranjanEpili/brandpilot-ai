@@ -362,7 +362,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
 @media print{body *{visibility:hidden}.print-area,.print-area *{visibility:visible}.print-area{position:absolute;inset:0;padding:40px}}
 @media(max-width:1180px){#app{grid-template-columns:224px 1fr}.rail{display:none}}
 @media(max-width:820px){
-  #app{grid-template-columns:1fr}.sidebar{display:none}.dock{display:flex}
+  #app{grid-template-columns:1fr}.sidebar{display:none}.dock{display:flex;max-width:96vw;overflow-x:auto}.dock button{padding:7px 11px}
   .canvas{padding:18px 16px 120px}.grid2,.grid3,.studio-grid{grid-template-columns:1fr}
   .kanban{grid-template-columns:repeat(5,220px);overflow-x:auto}.rate-out{grid-template-columns:1fr}
   .kit-stats{grid-template-columns:1fr 1fr}.kit-stat{border-bottom:1px solid var(--border)}
@@ -522,6 +522,9 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
     <div class="side-logo"><div class="logo-mark" style="width:26px;height:26px;font-size:11px;border-radius:8px;background:linear-gradient(135deg,#111318,#1A73E8)">BP</div>BrandPilot AI</div>
     <nav class="nav" id="mainNav">
       <button onclick="go('today')" data-screen="today" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12l9-9 9 9M5 10v10h14V10"/></svg>Today</button>
+      <button onclick="go('calendar')" data-screen="calendar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>30-Day Calendar</button>
+      <button onclick="go('audio')" data-screen="audio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Trending Audio</button>
+      <button onclick="go('reels')" data-screen="reels"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12l-10-6v12l10-6z"/><rect x="2" y="4" width="20" height="16" rx="3"/></svg>Reels &amp; Shorts</button>
       <button onclick="go('studio')" data-screen="studio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>Script Studio</button>
       <button onclick="go('video')" data-screen="video"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="14" height="14" rx="2"/><path d="M16 10l6-3v10l-6-3z"/></svg>Video Studio</button>
       <button onclick="go('brain')" data-screen="brain"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M7 7l2 2M15 15l2 2M7 17l2-2M15 9l2-2"/></svg>Creator Brain</button>
@@ -813,6 +816,36 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
       </div>
     </section>
 
+    <!-- 30-DAY CONTENT CALENDAR -->
+    <section class="screen" id="scr-calendar">
+      <div class="page-head">
+        <div><h2>AI 30-Day Content Calendar</h2><div class="sub">Real-time niche research · platform-specific scripts, hooks, carousels &amp; publishing SEO</div></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-ghost btn-sm" onclick="window.openSavedIntelModal && window.openSavedIntelModal()">🗂️ Saved Hub</button>
+          <button class="btn btn-blue btn-sm" onclick="window.openIntelProfileModal && window.openIntelProfileModal()">⚙️ Account Profiles</button>
+        </div>
+      </div>
+      <div id="calendarRoot"></div>
+    </section>
+
+    <!-- LIVE TRENDING AUDIO DISCOVERY -->
+    <section class="screen" id="scr-audio">
+      <div class="page-head">
+        <div><h2>Trending Audio &amp; Music Discovery</h2><div class="sub">Apple Music &amp; Deezer live charts + previews · Reels &amp; Shorts format fit</div></div>
+        <button class="btn btn-blue btn-sm" onclick="window.loadAudioModule && window.loadAudioModule(true)">↻ Refresh Charts</button>
+      </div>
+      <div id="audioRoot"></div>
+    </section>
+
+    <!-- TRENDING REELS & SHORTS DISCOVERY -->
+    <section class="screen" id="scr-reels">
+      <div class="page-head">
+        <div><h2>Trending Reels &amp; Shorts Discovery</h2><div class="sub">Genre-matched short video discovery · verified engagement metrics · AI breakdown &amp; recreation</div></div>
+        <button class="btn btn-blue btn-sm" onclick="window.loadReelsModule && window.loadReelsModule(true)">↻ Refresh Videos</button>
+      </div>
+      <div id="reelsRoot"></div>
+    </section>
+
     <!-- PIPELINE -->
     <section class="screen" id="scr-pipeline">
       <div class="page-head">
@@ -827,11 +860,11 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
   <aside class="rail" id="rail"></aside>
 
   <nav class="dock">
-    <button onclick="go('brain');simulateSnap()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="4"/></svg>Snap</button>
+    <button onclick="go('calendar')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Calendar</button>
+    <button onclick="go('audio')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Audio</button>
+    <button onclick="go('reels')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12l-10-6v12l10-6z"/><rect x="2" y="4" width="20" height="16" rx="3"/></svg>Shorts</button>
     <button onclick="go('studio');newScript()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>Script</button>
-    <button onclick="go('deals')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 12h8M12 8v8"/><circle cx="12" cy="12" r="9"/></svg>Rates</button>
-    <button onclick="go('trends')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2"/><path d="M12 2a10 10 0 019.54 7M12 2a10 10 0 00-9.54 7M12 22a10 10 0 009.54-7M12 22a10 10 0 01-9.54-7"/></svg>Trends</button>
-    <button onclick="go('instagram')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r="1"/></svg>Insta</button>
+    <button onclick="go('trends')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2"/><path d="M12 2a10 10 0 019.54 7M12 2a10 10 0 00-9.54 7"/></svg>Trends</button>
   </nav>
 </div>
 
@@ -1029,6 +1062,9 @@ function go(scr) {
   if (scr === 'today') initToday();
   if (scr === 'trends') loadTrends();
   if (scr === 'instagram') loadInstagram();
+  if (scr === 'calendar' && window.loadCalendarModule) window.loadCalendarModule();
+  if (scr === 'audio' && window.loadAudioModule) window.loadAudioModule(false);
+  if (scr === 'reels' && window.loadReelsModule) window.loadReelsModule(false);
 }
 function sendToVideoStudio(payload) {
   localStorage.setItem('kalaos_video_handoff', JSON.stringify(payload));
@@ -1659,6 +1695,18 @@ function renderRail(scr) {
       <div class="rail-card"><div class="rc-t">Micro-creator Reel range: <b>₹2.5K – ₹80K</b></div><div class="rc-m">niche CPM × avg views × usage multiplier</div></div>
       <div class="rail-card" style="border-left:4px solid var(--amber)"><div class="rc-t">Whitelisting = +50–100%, never free</div><div class="rc-m">48% of creators now negotiate usage rights</div></div>
       <div class="rail-card"><div class="rc-t">Payment reality: 45–90 day delays are common</div><div class="rc-m">Scope-Lock + Net-30 in writing is your defense</div></div>`;
+  } else if (scr === 'calendar') {
+    r.innerHTML = `<h4>📅 Calendar Engine</h4>
+      <div class="rail-card"><div class="rc-t">Centralized Trend Grounding</div><div class="rc-m">pulls live news, searches, audio charts &amp; Shorts formats before drafting</div></div>
+      <div class="rail-card"><div class="rc-t">Platform-Native Adaptation</div><div class="rc-m">unique hooks &amp; formats across IG, YT, FB, LI</div></div>`;
+  } else if (scr === 'audio') {
+    r.innerHTML = `<h4>🎵 Audio Transparency</h4>
+      <div class="rail-card"><div class="rc-t">Official Apple Music &amp; Deezer Charts</div><div class="rc-m">real tracks, artwork &amp; 30s previews — zero fabricated IG leaderboard numbers</div></div>
+      <div class="rail-card"><div class="rc-t">Attach directly to Calendar</div><div class="rc-m">connects trending sounds into your 30-day schedule</div></div>`;
+  } else if (scr === 'reels') {
+    r.innerHTML = `<h4>🔥 Short-Video Intelligence</h4>
+      <div class="rail-card"><div class="rc-t">5-Part Retention Breakdown</div><div class="rc-m">Hook · Storytelling · Editing · Audio · Engagement</div></div>
+      <div class="rail-card"><div class="rc-t">Original Account Recreation</div><div class="rc-m">rewrites winning structure for your exact niche &amp; voice</div></div>`;
   } else if (scr === 'kit') {
     r.innerHTML = `<h4>📇 Kit status</h4>
       <div class="rail-card"><div class="rc-t">Every metric screenshot-verified</div><div class="rc-m">brands see verified stats, not claims</div></div>
@@ -1921,7 +1969,14 @@ async function igDisconnect() {
   IG = null; toast('Instagram disconnected');
   loadInstagram();
 }
-CMDS.push(['🎬 Open Video Studio', 'video', () => go('video')], ['📡 Trend Radar', '', () => go('trends')], ['📸 My Instagram', '', () => go('instagram')]);
+CMDS.push(
+  ['📅 30-Day Content Calendar', 'calendar', () => go('calendar')],
+  ['🎵 Live Trending Audio', 'audio', () => go('audio')],
+  ['🔥 Trending Reels & Shorts', 'reels', () => go('reels')],
+  ['🎬 Open Video Studio', 'video', () => go('video')],
+  ['📡 Trend Radar', '', () => go('trends')],
+  ['📸 My Instagram', '', () => go('instagram')]
+);
 
 /* Live Multi-AI Pool status + AI Director render completion listener */
 fetch('/api/providers/status').then(r => r.json()).then(d => {
@@ -1955,5 +2010,6 @@ window.addEventListener('message', ev => {
 })();
 
 </script>
+<script src="/static/intel_studio.js"></script>
 </body>
 </html>

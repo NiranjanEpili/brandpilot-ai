@@ -47,6 +47,9 @@ from brief_pipeline import (
 from motion_renderer import render_timeline
 from reference_extractor import YTDLP_BIN, extract_reference
 import kalaos_backend
+import intel_api
+import intel_calendar
+import intel_db
 import llm_router
 from timeline_schema import (
     get_pro_edit_skills,
@@ -884,7 +887,7 @@ class StudioHandler(BaseHTTPRequestHandler):
     def do_OPTIONS(self) -> None:
         self.send_response(204)
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
         self.send_header("Content-Length", "0")
         self.end_headers()
@@ -1004,6 +1007,9 @@ class StudioHandler(BaseHTTPRequestHandler):
             self.send_json(posts)
             return
 
+        if intel_api.handle_intel_get(self, path, query):
+            return
+
         if path == "/favicon.ico":
             self.send_response(204)
             self.send_header("Content-Length", "0")
@@ -1060,6 +1066,11 @@ class StudioHandler(BaseHTTPRequestHandler):
             self.serve_file(_safe_contained_path(UPLOAD_DIR, rel), force_download=force_download)
             return
 
+        if path.startswith("/static/"):
+            rel = path[len("/static/"):]
+            self.serve_file(_safe_contained_path(STATIC_DIR, rel), force_download=False)
+            return
+
         if path.startswith("/exports/"):
             rel = path[len("/exports/"):]
             self.serve_file(_safe_contained_path(EXPORT_DIR, rel), force_download=force_download)
@@ -1107,6 +1118,9 @@ class StudioHandler(BaseHTTPRequestHandler):
 
     def do_PUT(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
+        query = urllib.parse.parse_qs(parsed.query)
+        if intel_api.handle_intel_write(self, "PUT", parsed.path, query):
+            return
         if parsed.path == "/api/state":
             uid = self._require_kalaos_auth()
             if not uid:
@@ -1121,9 +1135,26 @@ class StudioHandler(BaseHTTPRequestHandler):
             return
         self.send_json({"error": f"Unknown endpoint: {parsed.path}"}, 404)
 
+    def do_PATCH(self) -> None:
+        parsed = urllib.parse.urlparse(self.path)
+        query = urllib.parse.parse_qs(parsed.query)
+        if intel_api.handle_intel_write(self, "PATCH", parsed.path, query):
+            return
+        self.send_json({"error": f"Unknown endpoint: {parsed.path}"}, 404)
+
+    def do_DELETE(self) -> None:
+        parsed = urllib.parse.urlparse(self.path)
+        query = urllib.parse.parse_qs(parsed.query)
+        if intel_api.handle_intel_write(self, "DELETE", parsed.path, query):
+            return
+        self.send_json({"error": f"Unknown endpoint: {parsed.path}"}, 404)
+
     def do_POST(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
+        query = urllib.parse.parse_qs(parsed.query)
+        if intel_api.handle_intel_write(self, "POST", path, query):
+            return
 
         if path == "/api/register":
             try:
@@ -2180,6 +2211,8 @@ class StudioHandler(BaseHTTPRequestHandler):
 
 
 def run(port: int = 8000, host: Optional[str] = None) -> None:
+    intel_db.init_db()
+    intel_calendar.scheduler.start()
     bind_host = host or os.environ.get("HOST", "0.0.0.0")
     server_address = (bind_host, port)
     httpd = ThreadedHTTPServer(server_address, StudioHandler)
