@@ -2991,6 +2991,9 @@ def _render_scene_streaming(
     scene_work_dir: str,
     out_mp4: str,
     pre_rendered_frames: Optional[List[str]] = None,
+    scene_start: float = 0.0,
+    total_dur: float = 0.0,
+    progress_bar: bool = False,
 ) -> None:
     """Prepare 30fps base footage and pipe 15fps animated Chrome RGBA frames into FFmpeg overlay."""
     asset_type = str(scene.get("asset_type") or "stock_video").strip().lower()
@@ -3165,11 +3168,22 @@ def _render_scene_streaming(
                 f"scale=out_range=tv,setsar=1,trim=duration={dur:.4f},setpts=PTS-STARTPTS,format=yuv420p[base]"
             )
 
+    post_fx_parts: List[str] = []
+    if low_mem and total_dur > 0:
+        if scene_idx > 0 and _resolve_xfade_name(str(scene.get("transition") or "cut"), scene_idx) != "cut":
+            post_fx_parts.append("fade=t=in:st=0:d=0.12")
+        if progress_bar:
+            post_fx_parts.append("drawbox=x=0:y=ih-12:w=iw:h=12:color=0x000000@0.38:t=fill")
+            post_fx_parts.append(
+                f"drawbox=x=0:y=ih-12:w='iw*min((t+{scene_start:.4f})/{total_dur:.4f},1)':h=12:color={accent_hex}@0.98:t=fill"
+            )
+    post_fx = ("," + ",".join(post_fx_parts)) if post_fx_parts else ""
+
     filter_complex = (
         f"{base_vf};"
         f"[1:v]fps={fps},format=rgba,trim=duration={dur:.4f},setpts=PTS-STARTPTS[ov];"
         f"[base][ov]overlay=0:0:eof_action=pass:shortest=0,fps={fps},scale=out_range=tv,setsar=1,"
-        f"trim=duration={dur:.4f},setpts=PTS-STARTPTS,format=yuv420p[vout]"
+        f"trim=duration={dur:.4f},setpts=PTS-STARTPTS{post_fx},settb=1/{fps},format=yuv420p[vout]"
     )
 
     err_log_path = os.path.join(scene_work_dir, f"ffmpeg_s{scene_idx}.log")
@@ -3180,7 +3194,9 @@ def _render_scene_streaming(
         "-f", "image2pipe", "-vcodec", "png", "-framerate", str(OVERLAY_FPS), "-i", "-",
         "-filter_complex", filter_complex,
         "-map", "[vout]",
-        "-c:v", "libx264", "-preset", "ultrafast", "-threads", FFMPEG_THREADS, "-crf", "21", "-pix_fmt", "yuv420p", "-color_range", "tv",
+        "-c:v", "libx264", "-preset", "ultrafast", "-threads", FFMPEG_THREADS, "-crf", "20",
+        "-r", str(fps), "-g", str(fps), "-video_track_timescale", "90000",
+        "-pix_fmt", "yuv420p", "-color_range", "tv",
         "-t", f"{dur:.4f}",
         out_mp4,
     ]
@@ -3364,14 +3380,53 @@ def _join_scenes_and_export(
     accent_hex: str,
 ) -> float:
     """Join scene MP4 clips using duration-preserving xfade/concat, add progress bar, and mux H.264/AAC."""
+    durations = [max(0.1, float(sc.get("duration") or 3.0)) for sc in scenes]
+    total_dur = sum(durations)
+    low_mem = sys.platform.startswith("linux") or bool(os.environ.get("LOW_MEM_FFMPEG"))
+
+    if low_mem and len(scene_mp4s) > 2:
+        concat_txt = os.path.join(os.path.dirname(os.path.abspath(scene_mp4s[0])), "concat.txt")
+        with open(concat_txt, "w", encoding="utf-8") as cf:
+            for p in scene_mp4s:
+                escaped = os.path.abspath(p).replace("'", "'\\''")
+                cf.write(f"file '{escaped}'\n")
+        copy_cmd = [
+            FFMPEG_BIN, "-y",
+            "-threads", FFMPEG_THREADS,
+            "-f", "concat", "-safe", "0", "-i", concat_txt,
+            "-i", master_wav,
+            "-map", "0:v", "-map", "1:a",
+            "-c:v", "copy",
+            "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
+            "-movflags", "+faststart",
+            "-t", f"{total_dur:.4f}",
+            output_mp4,
+        ]
+        try:
+            subprocess.run(copy_cmd, check=True, capture_output=True, text=True)
+            return total_dur
+        except subprocess.CalledProcessError:
+            reenc_cmd = [
+                FFMPEG_BIN, "-y",
+                "-threads", FFMPEG_THREADS,
+                "-f", "concat", "-safe", "0", "-i", concat_txt,
+                "-i", master_wav,
+                "-map", "0:v", "-map", "1:a",
+                "-c:v", "libx264", "-crf", "21", "-preset", "ultrafast", "-threads", FFMPEG_THREADS,
+                "-pix_fmt", "yuv420p", "-color_range", "tv",
+                "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
+                "-movflags", "+faststart",
+                "-t", f"{total_dur:.4f}",
+                output_mp4,
+            ]
+            subprocess.run(reenc_cmd, check=True, capture_output=True, text=True)
+            return total_dur
+
     inputs: List[str] = []
     filter_chains: List[str] = []
     for i, path in enumerate(scene_mp4s):
         inputs.extend(["-i", path])
         filter_chains.append(f"[{i}:v]fps={fps},settb=1/{fps},setsar=1,format=yuv420p[sv{i}]")
-
-    durations = [max(0.1, float(sc.get("duration") or 3.0)) for sc in scenes]
-    total_dur = sum(durations)
 
     cur_label = "[sv0]"
     cur_dur = durations[0]
@@ -3716,6 +3771,7 @@ def render_timeline(
                 "idx": idx,
                 "sc": sc,
                 "dur": dur,
+                "scene_start": scene_start,
                 "bg_png": bg_png,
                 "local_beats": local_beats,
                 "scene_payload": scene_payload,
@@ -3727,6 +3783,8 @@ def render_timeline(
             _notify_progress(progress_cb, pct, f"Prepared graphics {idx + 1}/{total_scenes}")
 
     gc.collect()
+
+    total_timeline_dur = max(0.5, timeline_cursor)
 
     # 2b. Composite each scene MP4 cleanly with Chromium completely closed
     for job in scene_jobs:
@@ -3747,6 +3805,9 @@ def render_timeline(
             scene_work_dir=scene_dir,
             out_mp4=job["scene_out"],
             pre_rendered_frames=job["ov_frames"],
+            scene_start=job["scene_start"],
+            total_dur=total_timeline_dur,
+            progress_bar=show_progress_bar,
         )
         shutil.rmtree(job["ov_scene_dir"], ignore_errors=True)
         if job["bg_png"] and os.path.exists(job["bg_png"]):
