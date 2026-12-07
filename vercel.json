@@ -1,5 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "echo skip-install",
+  "buildCommand": "mkdir -p public/studio public/static && cp static/brandpilot.html public/index.html && cp static/index.html public/studio/index.html && cp static/* public/static/",
+  "outputDirectory": "public",
   "rewrites": [
     {
       "source": "/api/:path*",
