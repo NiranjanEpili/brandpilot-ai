@@ -145,15 +145,15 @@ def _find_chrome_bin() -> Optional[str]:
 
 
 def _resolve_repo_path(path_value: Optional[str]) -> Optional[str]:
-    """Resolve an absolute or repo-relative path if it exists on disk."""
+    """Resolve an absolute, web-relative (/uploads/...), or repo-relative path if it exists on disk."""
     if not path_value or not isinstance(path_value, str):
         return None
     raw = path_value.strip()
-    if not raw:
+    if not raw or raw.startswith(("http://", "https://")):
         return None
     if os.path.exists(raw):
         return os.path.abspath(raw)
-    joined = os.path.join(BASE_DIR, raw)
+    joined = os.path.join(BASE_DIR, raw.lstrip("/"))
     if os.path.exists(joined):
         return os.path.abspath(joined)
     return None
@@ -3278,6 +3278,9 @@ def _render_scene_streaming(
     if not clip_path and asset_type == "user_clip":
         clip_path = _resolve_repo_path(raw_footage)
     image_path = _resolve_repo_path(scene.get("image"))
+    if clip_path and clip_path.lower().endswith((".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif")):
+        image_path = clip_path
+        clip_path = None
 
     base_input_args: List[str] = []
     base_vf = ""

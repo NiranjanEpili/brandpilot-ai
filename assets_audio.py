@@ -574,11 +574,15 @@ def get_media_info(media_path: str) -> Dict[str, Any]:
 
 
 def _resolve_repo_path(path_value: Optional[str]) -> Optional[str]:
-    if not path_value:
+    if not path_value or not isinstance(path_value, str):
         return None
-    if os.path.exists(path_value):
-        return os.path.abspath(path_value)
-    candidate = os.path.join(BASE_DIR, path_value)
+    raw = path_value.strip()
+    if not raw or raw.startswith(("http://", "https://")):
+        return None
+    if os.path.exists(raw):
+        return os.path.abspath(raw)
+    rel = raw.lstrip("/")
+    candidate = os.path.join(BASE_DIR, rel)
     if os.path.exists(candidate):
         return os.path.abspath(candidate)
     return None
@@ -1525,7 +1529,7 @@ def _animate_still_to_mp4(
     scene_idx: int = 0,
 ) -> bool:
     """Turn a high-res photo/AI image into a smooth eased 3D Ken Burns parallax zoom + subtle 35mm film crispness MP4 clip."""
-    if not os.path.exists(img_path) or os.path.getsize(img_path) < 1024:
+    if not os.path.exists(img_path) or os.path.getsize(img_path) < 128:
         return False
     dur = max(0.5, float(duration))
     frames = max(15, int(round(dur * fps)))
@@ -2261,7 +2265,7 @@ def _resolve_scene_voiceover(
     asset_type = str(scene.get("asset_type") or "stock_video").strip().lower()
     raw_footage = _resolve_repo_path(timeline.get("raw_footage"))
     clip_path = _resolve_repo_path(scene.get("clip"))
-    if asset_type == "user_clip" and not clip_path and raw_footage:
+    if asset_type == "user_clip" and not clip_path and not scene.get("image") and raw_footage:
         clip_path = raw_footage
         scene["clip"] = clip_path
 
@@ -2276,10 +2280,17 @@ def _resolve_scene_voiceover(
 
     # Check if scene derives audio from raw user footage (or raw A-roll voice underneath B-roll cutaway!)
     enhance_voice = bool((timeline.get("render_options") or {}).get("enhance_voice", True))
-    audio_from_raw = bool(scene.get("audio_from_raw"))
+    brief = timeline.get("brief") if isinstance(timeline.get("brief"), dict) else {}
+    preserve_original = bool(scene.get("preserve_original_audio")) or (
+        str(timeline.get("workflow_mode") or "") == "raw_broll"
+        and bool(raw_footage)
+        and not bool(brief.get("rewrite_script", False))
+    )
+    audio_from_raw = bool(scene.get("audio_from_raw")) or (preserve_original and bool(raw_footage) and asset_type != "motion_card")
     if audio_from_raw and raw_footage:
-        source_start = float(scene.get("raw_audio_start") or 0.0)
-        source_end = float(scene.get("raw_audio_end") or (source_start + float(scene.get("duration") or 3.0)))
+        source_start = float(scene.get("raw_audio_start") if scene.get("raw_audio_start") is not None else (scene.get("source_start") or 0.0))
+        default_end = source_start + float(scene.get("duration") or 3.0)
+        source_end = float(scene.get("raw_audio_end") if scene.get("raw_audio_end") is not None else default_end)
         footage_candidate = raw_footage
     else:
         source_start = float(scene.get("source_start") or 0.0)
@@ -2311,6 +2322,11 @@ def _resolve_scene_voiceover(
                 if extracted_dur > 0:
                     scene["duration"] = round(extracted_dur, 3)
                 return "raw_clip_audio_enhanced" if enhance_voice else "raw_clip_audio"
+
+    # Never synthesize replacement AI speech over original raw footage unless user explicitly turned on rewrite_script!
+    if preserve_original:
+        scene["voiceover_audio"] = None
+        return None
 
     # Otherwise generate neural TTS voiceover if voiceover_text is present
     vo_text = str(scene.get("voiceover_text") or "").strip()
@@ -2644,10 +2660,46 @@ def resolve_scene_assets(
         scene_dur = float(scene["duration"])
 
         # 2. Resolve visual clip & license_meta for every asset type
+        _IMG_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif")
+
+        def _prepare_explicit_media_ref(raw_ref: Optional[str], out_mp4_path: str) -> Optional[str]:
+            if not raw_ref or not isinstance(raw_ref, str):
+                return None
+            r = raw_ref.strip()
+            if r.startswith(("http://", "https://")):
+                is_img = any(r.lower().split("?")[0].endswith(ext) for ext in _IMG_EXTS)
+                dl_ext = ".jpg" if is_img else ".mp4"
+                dl_tmp = os.path.join(tmp_dir, f"sc_broll_{idx + 1}_{abs(hash(r)) % 99999}{dl_ext}")
+                try:
+                    req_b = urllib.request.Request(r, headers={"User-Agent": "PilotAI-Studio/2.0"})
+                    with urllib.request.urlopen(req_b, timeout=18) as resp_b, open(dl_tmp, "wb") as out_f:
+                        shutil.copyfileobj(resp_b, out_f)
+                    if is_img:
+                        if _animate_still_to_mp4(dl_tmp, out_mp4_path, scene_dur, width, height, fps, scene_idx=idx):
+                            return out_mp4_path
+                    else:
+                        if _conform_stock_clip(dl_tmp, out_mp4_path, scene_dur, width, height, fps):
+                            return out_mp4_path
+                except Exception:
+                    return None
+                return None
+            loc = _resolve_repo_path(r)
+            if not loc:
+                return None
+            if loc.lower().endswith(_IMG_EXTS):
+                if _animate_still_to_mp4(loc, out_mp4_path, scene_dur, width, height, fps, scene_idx=idx):
+                    return out_mp4_path
+                return None
+            return loc
+
         if asset_type in ("stock_video", "ai_clip"):
-            existing_clip = _resolve_repo_path(scene.get("clip"))
+            out_broll_mp4 = os.path.join(clips_dir, f"scene_{idx + 1:02d}_explicit.mp4")
+            existing_clip = _prepare_explicit_media_ref(scene.get("clip") or scene.get("image"), out_broll_mp4)
             if existing_clip:
                 scene["clip"] = existing_clip
+                if existing_clip == out_broll_mp4:
+                    scene["source_start"] = 0.0
+                    scene["source_end"] = round(scene_dur, 3)
                 scene["license_meta"] = _ensure_license_meta(
                     scene.get("license_meta"),
                     source="user_stock_clip",
@@ -2677,9 +2729,13 @@ def resolve_scene_assets(
                     scene["license_meta"] = proc["license_meta"]
 
         elif asset_type == "user_clip":
-            clip_path = _resolve_repo_path(scene.get("clip")) or _resolve_repo_path(timeline.get("raw_footage"))
+            out_broll_mp4 = os.path.join(clips_dir, f"scene_{idx + 1:02d}_userbroll.mp4")
+            clip_path = _prepare_explicit_media_ref(scene.get("clip") or scene.get("image"), out_broll_mp4) or _resolve_repo_path(timeline.get("raw_footage"))
             if clip_path:
                 scene["clip"] = clip_path
+                if clip_path == out_broll_mp4:
+                    scene["source_start"] = 0.0
+                    scene["source_end"] = round(scene_dur, 3)
             scene["license_meta"] = _ensure_license_meta(
                 scene.get("license_meta"),
                 source="user_upload",
@@ -3014,3 +3070,107 @@ def mix_timeline_audio(timeline: Dict[str, Any], output_wav: str, work_dir: str)
 
     shutil.copyfile(premaster_wav, output_wav)
     return output_wav
+
+
+def search_stock_broll_candidates(
+    query: str,
+    config: Optional[Dict[str, Any]] = None,
+    limit: int = 8,
+) -> Dict[str, Any]:
+    """Search real free stock footage / images (Pexels, Pixabay, Wikimedia Commons) for scene B-roll picker."""
+    cfg = _load_env_config(config)
+    q = str(query or "").strip() or "creator working laptop studio"
+    pexels_key = str(cfg.get("PEXELS_API_KEY") or "").strip()
+    pixabay_key = str(cfg.get("PIXABAY_API_KEY") or "").strip()
+    results: List[Dict[str, Any]] = []
+    sources_tried: List[str] = []
+
+    if pexels_key:
+        sources_tried.append("pexels")
+        try:
+            params = urllib.parse.urlencode({"query": q, "per_page": min(10, limit)})
+            req = urllib.request.Request(
+                f"https://api.pexels.com/videos/search?{params}",
+                headers={"Authorization": pexels_key, "User-Agent": "PilotAI-Studio/2.0"},
+            )
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                pl = json.loads(resp.read().decode("utf-8"))
+            for v in pl.get("videos") or []:
+                vfs = sorted(v.get("video_files") or [], key=lambda f: abs((f.get("width") or 0) - 1080))
+                link = vfs[0].get("link") if vfs else None
+                if not link:
+                    continue
+                results.append({
+                    "id": f"pexels_{v.get('id')}",
+                    "title": f"{q} (Pexels)",
+                    "kind": "video",
+                    "url": link,
+                    "preview_url": link,
+                    "thumb_url": v.get("image") or ((v.get("video_pictures") or [{}])[0].get("picture") or ""),
+                    "duration": float(v.get("duration") or 5.0),
+                    "source": "pexels",
+                    "license": "Pexels License (Free commercial use)",
+                    "page_url": v.get("url") or link,
+                })
+        except Exception:
+            pass
+
+    if pixabay_key and len(results) < limit:
+        sources_tried.append("pixabay")
+        try:
+            params = urllib.parse.urlencode({"key": pixabay_key, "q": q, "per_page": min(10, limit), "safesearch": "true"})
+            req = urllib.request.Request(f"https://pixabay.com/api/videos/?{params}", headers={"User-Agent": "PilotAI-Studio/2.0"})
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                pl = json.loads(resp.read().decode("utf-8"))
+            for h in pl.get("hits") or []:
+                vids = h.get("videos") or {}
+                cand = vids.get("medium") or vids.get("large") or vids.get("small")
+                link = cand.get("url") if isinstance(cand, dict) else None
+                if not link:
+                    continue
+                results.append({
+                    "id": f"pixabay_{h.get('id')}",
+                    "title": str(h.get("tags") or q),
+                    "kind": "video",
+                    "url": link,
+                    "preview_url": link,
+                    "thumb_url": f"https://i.vimeocdn.com/video/{h.get('picture_id')}_640x360.jpg" if h.get("picture_id") else "",
+                    "duration": float(h.get("duration") or 5.0),
+                    "source": "pixabay",
+                    "license": "Pixabay Content License",
+                    "page_url": h.get("pageURL") or link,
+                })
+        except Exception:
+            pass
+
+    # Always include keyless Wikimedia Commons real media search as stock fallback
+    if len(results) < limit:
+        sources_tried.append("wikimedia_commons")
+        try:
+            import live_research
+            for wm in live_research.search_wikimedia_images(q, limit=max(4, limit - len(results))):
+                u = str(wm.get("url") or "").strip()
+                if not u:
+                    continue
+                results.append({
+                    "id": f"wm_{abs(hash(u)) % 999999}",
+                    "title": str(wm.get("title") or q)[:80],
+                    "kind": "image",
+                    "url": u,
+                    "preview_url": u,
+                    "thumb_url": u,
+                    "duration": 4.0,
+                    "source": "wikimedia_commons",
+                    "license": str(wm.get("license") or "Wikimedia Commons"),
+                    "page_url": str(wm.get("page_url") or u),
+                })
+        except Exception:
+            pass
+
+    return {
+        "ok": True,
+        "query": q,
+        "video_stock_configured": bool(pexels_key or pixabay_key),
+        "sources_tried": sources_tried,
+        "items": results[:limit],
+    }

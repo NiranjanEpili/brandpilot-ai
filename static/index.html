@@ -746,6 +746,121 @@
       padding: 14px; font-family: var(--mono); font-size: 11.5px; line-height: 1.5;
       color: #d1fae5; max-height: 620px; overflow: auto; white-space: pre;
     }
+
+    /* Upload progress bar */
+    .upload-prog {
+      display: none; flex-direction: column; gap: 5px; padding: 8px 10px;
+      border-radius: 9px; background: rgba(12,17,28,.9); border: 1px solid rgba(197,248,73,.25);
+    }
+    .upload-prog.visible { display: flex; }
+    .upload-prog-top { display: flex; justify-content: space-between; font-size: 11px; font-family: var(--mono); color: #e2e8f0; }
+    .upload-prog-bar { height: 6px; border-radius: 999px; background: var(--bg); overflow: hidden; border: 1px solid var(--border); }
+    .upload-prog-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--blue), var(--lime)); transition: width .15s linear; }
+
+    /* Simplified 3-Level Editor Controls (Auto Pilot + Style Cards + Advanced) */
+    .autopilot-card {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 11px 12px; border-radius: 12px;
+      background: linear-gradient(135deg, rgba(197,248,73,.12), rgba(59,130,246,.08));
+      border: 1px solid rgba(197,248,73,.38);
+    }
+    .autopilot-rec {
+      font-size: 10.5px; font-family: var(--mono); color: var(--lime);
+      margin-top: 2px; display: block;
+    }
+    .style-cards-grid {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px;
+    }
+    .style-card {
+      display: flex; flex-direction: column; gap: 4px; text-align: left;
+      padding: 9px 10px; border-radius: 10px; background: var(--bg);
+      border: 1px solid var(--border); color: var(--text); cursor: pointer;
+      transition: border-color .16s, background .16s, transform .14s;
+    }
+    .style-card:hover { border-color: var(--border-hi); transform: translateY(-1px); }
+    .style-card.active {
+      border-color: var(--lime); background: rgba(197,248,73,.09);
+      box-shadow: 0 0 0 1px rgba(197,248,73,.25) inset;
+    }
+    .style-card-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+    .style-card-title { font-size: 12px; font-weight: 800; display: flex; align-items: center; gap: 5px; }
+    .style-card-badge {
+      display: none; font-size: 9px; font-family: var(--mono); font-weight: 800;
+      padding: 1px 5px; border-radius: 999px; background: var(--lime); color: #0b0e14;
+    }
+    .style-card.recommended .style-card-badge { display: inline-block; }
+    .style-card-desc { font-size: 10.5px; color: var(--muted); line-height: 1.35; }
+    .style-card-ex { font-size: 9.5px; font-family: var(--mono); color: #94a3b8; }
+
+    .adv-drawer {
+      border: 1px solid var(--border); border-radius: 12px; background: rgba(11,15,24,.7);
+      overflow: hidden;
+    }
+    .adv-drawer-head {
+      width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 10px 12px; background: rgba(255,255,255,.02); border: none; color: var(--text);
+      font-size: 12px; font-weight: 700; cursor: pointer; text-align: left;
+    }
+    .adv-drawer-body { display: none; flex-direction: column; gap: 11px; padding: 10px; border-top: 1px solid var(--border); }
+    .adv-drawer.open .adv-drawer-body { display: flex; }
+
+    /* ASR Transparent Status + Scene-Level B-Roll Controls */
+    .asr-banner {
+      padding: 9px 12px; border-radius: 10px; font-size: 12px; line-height: 1.45;
+      margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .asr-banner.ok { background: rgba(34,197,94,.09); border: 1px solid rgba(34,197,94,.3); color: #bbf7d0; }
+    .asr-banner.warn { background: rgba(245,158,11,.12); border: 1px solid rgba(245,158,11,.35); color: #fde68a; }
+    .scene-time-pill {
+      font-family: var(--mono); font-size: 10.5px; padding: 2px 7px; border-radius: 6px;
+      background: rgba(59,130,246,.14); color: #93c5fd; border: 1px solid rgba(59,130,246,.3);
+    }
+    .scene-broll-bar {
+      display: flex; flex-direction: column; gap: 8px; padding: 10px 11px; border-radius: 10px;
+      background: rgba(10,14,24,.88); border: 1px solid rgba(255,255,255,.09);
+    }
+    .scene-broll-top {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    }
+    .scene-broll-status { font-size: 11.5px; font-weight: 600; color: var(--text); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .scene-broll-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .scene-broll-controls {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: center;
+      padding-top: 6px; border-top: 1px dashed rgba(255,255,255,.08);
+    }
+    @media (max-width: 680px) { .scene-broll-controls { grid-template-columns: 1fr; } }
+
+    /* B-Roll Picker + Scene Preview Modals */
+    .studio-modal-ov {
+      display: none; position: fixed; inset: 0; z-index: 250;
+      background: rgba(5,8,15,.76); backdrop-filter: blur(8px);
+      align-items: center; justify-content: center; padding: 16px;
+    }
+    .studio-modal-ov.open { display: flex; }
+    .studio-modal {
+      width: 100%; max-width: 720px; max-height: 88vh; overflow: hidden; display: flex; flex-direction: column;
+      background: #101522; border: 1px solid rgba(255,255,255,.14); border-radius: 16px;
+      box-shadow: 0 28px 80px rgba(0,0,0,.65);
+    }
+    .studio-modal-h {
+      padding: 14px 18px; display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid rgba(255,255,255,.09);
+    }
+    .studio-modal-b { padding: 16px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+    .broll-picker-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .broll-ptab {
+      padding: 6px 11px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg);
+      color: var(--muted); font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .broll-ptab.active { background: var(--lime); color: #090d14; border-color: var(--lime); }
+    .broll-picker-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px;
+    }
+    .broll-pick-card {
+      border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--bg);
+      display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .broll-pick-thumb { width: 100%; height: 112px; object-fit: cover; background: #070a12; display: block; }
   </style>
 </head>
 <body>
@@ -819,6 +934,10 @@
             <div style="font-size: 12px; font-weight: 700;" id="dropzoneTitle">Drop talking-head video or click to upload</div>
             <div style="font-size: 11px; color: var(--muted); margin-top: 2px;">MP4 / iPhone .MOV · Auto Whisper ASR + Jump Cuts</div>
           </div>
+          <div class="upload-prog" id="rawUploadProg">
+            <div class="upload-prog-top"><span id="rawUploadProgLabel">Uploading...</span><span id="rawUploadProgPct">0%</span></div>
+            <div class="upload-prog-bar"><div class="upload-prog-fill" id="rawUploadProgFill"></div></div>
+          </div>
           <div class="raw-chip" id="rawChip">
             <div style="min-width: 0;">
               <div id="rawFilenameLabel" style="font-weight: 700; color: #86efac; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></div>
@@ -833,28 +952,92 @@
               <button type="button" id="suggestBrollBtn" class="btn btn-sm btn-secondary">✨ Suggest B-Rolls</button>
             </div>
             <div class="ref-drop-mini" id="brollDropzone">
-              <input type="file" id="brollFileInput" multiple accept="video/mp4,video/quicktime,video/webm,.mov,.mp4,.m4v">
-              <span id="brollDropLabel">+ Add B-roll clips (or AI auto-fills missing shots)</span>
+              <input type="file" id="brollFileInput" multiple accept="video/*,image/png,image/jpeg,image/webp,.mov,.mp4,.m4v">
+              <span id="brollDropLabel">+ Add B-roll clips / images (or AI suggests from scenes)</span>
+            </div>
+            <div class="upload-prog" id="brollUploadProg">
+              <div class="upload-prog-top"><span id="brollUploadProgLabel">Uploading B-roll...</span><span id="brollUploadProgPct">0%</span></div>
+              <div class="upload-prog-bar"><div class="upload-prog-fill" id="brollUploadProgFill"></div></div>
             </div>
             <div class="broll-list" id="brollListWrap"></div>
             <div class="broll-list" id="brollSuggestWrap" style="display:none;"></div>
           </div>
         </div>
 
-        <!-- Lapoz + Awesome GitHub Skill Preset Strip -->
+        <!-- Level 1: Auto Pilot + Level 2: Choose Your Style + Level 3: Advanced Controls -->
+        <div class="autopilot-card">
+          <div style="min-width:0;">
+            <div style="font-size:12.5px; font-weight:800; color:var(--text);">Auto Pilot <span style="color:var(--lime); font-size:10.5px;">(Recommended)</span></div>
+            <span class="autopilot-rec" id="autoPilotRecText">Auto-picks best style · keeps original spoken dialogue</span>
+          </div>
+          <label class="switch" title="Automatically select the best editing style for your video/brief while preserving spoken dialogue">
+            <input type="checkbox" id="autoPilotToggle" checked>
+            <span class="slider"></span>
+          </label>
+        </div>
+
         <div class="field">
           <div class="section-head">
-            <span>1-Tap Signature Look</span>
-            <div class="skill-filter-pills" id="skillFilterPills">
-              <button type="button" class="skill-filter-btn active" data-skill-filter="all">All</button>
-              <button type="button" class="skill-filter-btn" data-skill-filter="core">Core</button>
-              <button type="button" class="skill-filter-btn" data-skill-filter="github">GitHub</button>
-              <button type="button" class="skill-filter-btn" data-skill-filter="chatcut">ChatCut</button>
-            </div>
+            <span>Choose Your Style</span>
+            <span class="pill-note" id="activeStyleLabel">Talking Head</span>
           </div>
-          <div class="skills-grid" id="skillsGrid"></div>
-          <div class="skill-active-desc" id="skillActiveDesc"></div>
+          <div class="style-cards-grid" id="styleCardsGrid">
+            <button type="button" class="style-card active recommended" data-style-mode="talking_head">
+              <div class="style-card-top">
+                <span class="style-card-title">🎙️ Talking Head</span>
+                <span class="style-card-badge">AI PICK</span>
+              </div>
+              <div class="style-card-desc">Clean camera-first edit with synced captions, B-roll cutaways &amp; zero script hallucination.</div>
+              <div class="style-card-ex">Best: Creator Reels, interviews, vlogs</div>
+            </button>
+            <button type="button" class="style-card" data-style-mode="creative_edit">
+              <div class="style-card-top">
+                <span class="style-card-title">⚡ Creative Edit</span>
+                <span class="style-card-badge">AI PICK</span>
+              </div>
+              <div class="style-card-desc">Fast transitions, kinetic hooks &amp; punchy pacing for high-retention shorts.</div>
+              <div class="style-card-ex">Best: Reels hooks, trends, promos</div>
+            </button>
+            <button type="button" class="style-card" data-style-mode="documentary">
+              <div class="style-card-top">
+                <span class="style-card-title">🎞️ Documentary</span>
+                <span class="style-card-badge">AI PICK</span>
+              </div>
+              <div class="style-card-desc">Story-driven pacing with atmospheric B-roll, subtle blurs &amp; calm narration.</div>
+              <div class="style-card-ex">Best: Case studies, founder stories</div>
+            </button>
+            <button type="button" class="style-card" data-style-mode="explainer">
+              <div class="style-card-top">
+                <span class="style-card-title">📊 Explainer</span>
+                <span class="style-card-badge">AI PICK</span>
+              </div>
+              <div class="style-card-desc">Structured info cards, highlights &amp; crisp diagrams to break down concepts.</div>
+              <div class="style-card-ex">Best: How-tos, breakdowns, fintech</div>
+            </button>
+          </div>
         </div>
+
+        <!-- Level 3: Advanced Controls (Progressive Disclosure) -->
+        <div class="adv-drawer" id="advancedEditorDrawer">
+          <button type="button" class="adv-drawer-head" id="advancedDrawerToggle">
+            <span>⚙️ Advanced Controls <span style="color:var(--muted); font-weight:500;">(Presets, Style Clone &amp; AI Options)</span></span>
+            <span id="advancedDrawerCaret">▾</span>
+          </button>
+          <div class="adv-drawer-body">
+            <!-- Lapoz + Awesome GitHub Skill Preset Strip -->
+            <div class="field">
+              <div class="section-head">
+                <span>1-Tap Signature Look</span>
+                <div class="skill-filter-pills" id="skillFilterPills">
+                  <button type="button" class="skill-filter-btn active" data-skill-filter="all">All</button>
+                  <button type="button" class="skill-filter-btn" data-skill-filter="core">Core</button>
+                  <button type="button" class="skill-filter-btn" data-skill-filter="github">GitHub</button>
+                  <button type="button" class="skill-filter-btn" data-skill-filter="chatcut">ChatCut</button>
+                </div>
+              </div>
+              <div class="skills-grid" id="skillsGrid"></div>
+              <div class="skill-active-desc" id="skillActiveDesc"></div>
+            </div>
 
         <!-- Drawer 1: Clone Style & Music (Collapsed by Default) -->
         <div class="drawer" id="styleCloneDrawer">
@@ -1076,7 +1259,13 @@
                 <input type="checkbox" id="removeFillersToggle" checked>
                 <span>Strip Fillers (um/uh)</span>
               </label>
+              <label class="mini-check" style="grid-column:1 / -1;" title="Leave unchecked to always preserve your exact spoken dialogue verbatim.">
+                <input type="checkbox" id="rewriteScriptToggle">
+                <span>Rewrite Script with AI (opt-in — replaces spoken dialogue)</span>
+              </label>
             </div>
+          </div>
+        </div>
           </div>
         </div>
 
@@ -1234,6 +1423,7 @@
               </div>
             </div>
 
+            <div id="asrStatusBanner" class="asr-banner" style="display:none;"></div>
             <div id="scenesCardsWrap" class="scenes-list"></div>
             <div id="scenesTableWrap" class="table-wrap" style="display: none;">
               <table class="sb-table">
@@ -1395,6 +1585,85 @@
       </div>
     </section>
   </main>
+
+  <!-- Scene-Level B-Roll Picker Modal -->
+  <div class="studio-modal-ov" id="brollPickerModal" aria-hidden="true">
+    <div class="studio-modal">
+      <div class="studio-modal-h">
+        <div>
+          <div style="font-size:14.5px; font-weight:800;" id="brollPickerTitle">Add B-Roll to Scene 1</div>
+          <div style="font-size:11px; color:var(--muted);" id="brollPickerSub">Auto-syncs to scene duration &amp; preserves your spoken dialogue.</div>
+        </div>
+        <button type="button" class="btn btn-sm btn-secondary" id="brollPickerClose">✕ Close</button>
+      </div>
+      <div class="studio-modal-b">
+        <div class="broll-picker-tabs" id="brollPickerTabs">
+          <button type="button" class="broll-ptab active" data-btab="upload">📤 Upload Footage</button>
+          <button type="button" class="broll-ptab" data-btab="library">🗂️ Media Library</button>
+          <button type="button" class="broll-ptab" data-btab="stock">🔎 Search Stock</button>
+          <button type="button" class="broll-ptab" data-btab="suggest">✨ AI Suggestions</button>
+        </div>
+
+        <div id="btab-upload">
+          <label class="dropzone" style="display:block; padding:22px; text-align:center; cursor:pointer;">
+            <input type="file" id="modalBrollFileInput" accept="video/*,image/png,image/jpeg,image/webp" hidden>
+            <div style="font-size:22px; margin-bottom:4px;">🎬</div>
+            <div style="font-weight:700; font-size:13px;">Drop or select video / image for this scene</div>
+            <div style="font-size:11px; color:var(--muted); margin-top:4px;">MP4, MOV, WebM, PNG, JPG · Attached &amp; synced immediately</div>
+          </label>
+          <div class="upload-prog" id="modalBrollProg" style="margin-top:8px;">
+            <div class="upload-prog-top"><span id="modalBrollProgLabel">Uploading...</span><span id="modalBrollProgPct">0%</span></div>
+            <div class="upload-prog-bar"><div class="upload-prog-fill" id="modalBrollProgFill"></div></div>
+          </div>
+        </div>
+
+        <div id="btab-library" style="display:none; flex-direction:column; gap:10px;">
+          <div style="font-size:11.5px; color:var(--muted);">Uploaded videos &amp; images saved in your workspace Media Library:</div>
+          <div class="broll-picker-grid" id="modalLibraryGrid"></div>
+        </div>
+
+        <div id="btab-stock" style="display:none; flex-direction:column; gap:10px;">
+          <div style="display:flex; gap:8px;">
+            <input type="text" id="modalStockQueryInput" placeholder="Search stock video or images (e.g. coding laptop, gym, coffee shop)" style="flex:1;">
+            <button type="button" class="btn btn-primary" id="modalStockSearchBtn">Search</button>
+          </div>
+          <div id="modalStockStatus" style="font-size:11px; color:var(--muted);"></div>
+          <div class="broll-picker-grid" id="modalStockGrid"></div>
+        </div>
+
+        <div id="btab-suggest" style="display:none; flex-direction:column; gap:10px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <span style="font-size:11.5px; color:var(--muted);">AI recommends cutaway queries based on this scene's exact spoken dialogue:</span>
+            <button type="button" class="btn btn-sm btn-secondary" id="modalRefreshSuggestBtn">✨ Refresh Ideas</button>
+          </div>
+          <div id="modalSuggestList" style="display:flex; flex-direction:column; gap:8px;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Single Scene Live Preview Modal -->
+  <div class="studio-modal-ov" id="scenePreviewModal" aria-hidden="true">
+    <div class="studio-modal" style="max-width:440px;">
+      <div class="studio-modal-h">
+        <div>
+          <div style="font-size:14px; font-weight:800;" id="scenePrevTitle">Preview Scene 1</div>
+          <div style="font-size:11px; color:var(--muted);" id="scenePrevMeta">0.0s → 3.0s · Original dialogue preserved</div>
+        </div>
+        <button type="button" class="btn btn-sm btn-secondary" id="scenePrevClose">✕ Close</button>
+      </div>
+      <div class="studio-modal-b">
+        <div style="position:relative; border-radius:12px; overflow:hidden; background:#070a12; border:1px solid var(--border); aspect-ratio:9/16; max-height:420px; display:flex; align-items:center; justify-content:center;">
+          <video id="scenePrevVideo" playsinline style="width:100%; height:100%; object-fit:cover; display:none;"></video>
+          <img id="scenePrevImg" alt="Scene preview" style="width:100%; height:100%; object-fit:cover; display:none;">
+          <div id="scenePrevFallback" style="padding:20px; text-align:center; display:none;"></div>
+          <div id="scenePrevCaption" style="position:absolute; left:14px; right:14px; bottom:18px; text-align:center; background:rgba(7,10,18,.78); border:1px solid rgba(197,248,73,.4); padding:8px 10px; border-radius:9px; font-size:13px; font-weight:800; color:#fff;"></div>
+        </div>
+        <audio id="scenePrevAudio" style="width:100%; margin-top:4px;" controls></audio>
+        <div style="font-size:11.5px; color:var(--muted);" id="scenePrevDialogue"></div>
+      </div>
+    </div>
+  </div>
 
   <script>
     // State
@@ -2165,14 +2434,59 @@
       if (e.target.files?.[0]) handleUpload(e.target.files[0]);
     });
 
+    async function uploadWithProgress(url, formData, progBoxId, labelId, pctId, fillId, titleText) {
+      const box = document.getElementById(progBoxId);
+      const lbl = document.getElementById(labelId);
+      const pct = document.getElementById(pctId);
+      const fill = document.getElementById(fillId);
+      if (box) box.classList.add("visible");
+      if (lbl) lbl.textContent = titleText || "Uploading...";
+      if (pct) pct.textContent = "0%";
+      if (fill) fill.style.width = "0%";
+      return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", url, true);
+        xhr.upload.onprogress = ev => {
+          if (!ev.lengthComputable) return;
+          const p = Math.max(0, Math.min(99, Math.round((ev.loaded / ev.total) * 100)));
+          const mbLoaded = (ev.loaded / (1024 * 1024)).toFixed(1);
+          const mbTotal = (ev.total / (1024 * 1024)).toFixed(1);
+          if (pct) pct.textContent = `${p}%`;
+          if (lbl) lbl.textContent = `${titleText || "Uploading"} (${mbLoaded}/${mbTotal} MB)`;
+          if (fill) fill.style.width = `${p}%`;
+        };
+        xhr.onload = () => {
+          if (fill) fill.style.width = "100%";
+          if (pct) pct.textContent = "100%";
+          try {
+            const parsed = JSON.parse(xhr.responseText || "{}");
+            if (xhr.status >= 400 && !parsed.error) parsed.error = `HTTP ${xhr.status}`;
+            resolve(parsed);
+          } catch {
+            reject(new Error(`Server returned HTTP ${xhr.status}`));
+          }
+          setTimeout(() => { if (box) box.classList.remove("visible"); }, 900);
+        };
+        xhr.onerror = () => {
+          if (box) box.classList.remove("visible");
+          reject(new Error("Network error while uploading file"));
+        };
+        xhr.send(formData);
+      });
+    }
+
     async function handleUpload(file) {
       hideBanner();
       showBanner(`Uploading ${file.name}...`, "info");
       const fd = new FormData();
       fd.append("video", file);
       try {
-        const resp = await fetch(getUploadApiUrl("/api/upload", file.size || 0), { method: "POST", body: fd });
-        const data = await resp.json();
+        const data = await uploadWithProgress(
+          getUploadApiUrl("/api/upload", file.size || 0),
+          fd,
+          "rawUploadProg", "rawUploadProgLabel", "rawUploadProgPct", "rawUploadProgFill",
+          `Uploading ${file.name}`
+        );
         if (!data.success && !data.ok) throw new Error(data.error || "Upload failed");
         rawFilename = data.filename;
         rawVideoInfo = data.info || {};
@@ -2184,7 +2498,9 @@
         rawVideo.src = `/uploads/${encodeURIComponent(rawFilename)}`;
         rawVideo.load();
         document.getElementById("toggleRawCompareBtn").style.display = "inline-flex";
-        showBanner(`Uploaded ${file.name}. Ready!`, "success");
+        refreshAutoPilotRecommendation();
+        saveStudioProject();
+        showBanner(`Uploaded ${file.name}. Large videos use chunked Whisper ASR cleanly!`, "success");
       } catch (err) {
         showBanner(`Upload failed: ${err.message}`, "error");
       }
@@ -2198,6 +2514,8 @@
       document.getElementById("rawVideo").removeAttribute("src");
       document.getElementById("toggleRawCompareBtn").style.display = "none";
       document.getElementById("rawCompareShell").style.display = "none";
+      refreshAutoPilotRecommendation();
+      saveStudioProject();
       showBanner("Cleared uploaded video.", "info");
     });
 
@@ -2208,7 +2526,7 @@
         const row = document.createElement("div");
         row.className = "broll-item";
         row.innerHTML = `
-          <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">🎞️ <b>${escapeHtml(clip.original_name || clip.filename)}</b> · ${Number(clip.duration || 0).toFixed(1)}s</span>
+          <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${clip.kind === "image" ? "🖼️" : "🎞️"} <b>${escapeHtml(clip.original_name || clip.filename)}</b> · ${Number(clip.duration || 0).toFixed(1)}s</span>
           <button type="button" class="btn btn-sm btn-danger-ghost" data-broll-del="${idx}">✕</button>
         `;
         brollListWrap.appendChild(row);
@@ -2217,26 +2535,37 @@
         b.addEventListener("click", () => {
           uploadedBrollClips.splice(Number(b.dataset.brollDel), 1);
           renderBrollList();
+          saveStudioProject();
         });
       });
     }
 
     async function handleBrollFiles(fileList) {
       const files = Array.from(fileList || []);
-      if (!files.length) return;
+      if (!files.length) return [];
       hideBanner();
       const fd = new FormData();
       files.forEach(f => fd.append("broll", f));
       const totalBrollBytes = files.reduce((acc, f) => acc + (f.size || 0), 0);
       try {
-        const resp = await fetch(getUploadApiUrl("/api/upload_broll", totalBrollBytes), { method: "POST", body: fd });
-        const data = await resp.json();
+        const data = await uploadWithProgress(
+          getUploadApiUrl("/api/upload_broll", totalBrollBytes),
+          fd,
+          "brollUploadProg", "brollUploadProgLabel", "brollUploadProgPct", "brollUploadProgFill",
+          `Uploading ${files.length} B-roll file(s)`
+        );
         if (!data.ok && !data.success) throw new Error(data.error || "B-roll upload failed");
-        (data.clips || []).forEach(c => uploadedBrollClips.push(c));
+        const added = data.clips || [];
+        added.forEach(c => {
+          if (!uploadedBrollClips.some(x => x.url === c.url)) uploadedBrollClips.push(c);
+        });
         renderBrollList();
-        showBanner(`Added ${data.clips?.length || 0} B-roll clip(s).`, "success");
+        saveStudioProject();
+        showBanner(`Added ${added.length} B-roll asset(s) to workspace library.`, "success");
+        return added;
       } catch (err) {
         showBanner(`B-roll upload failed: ${err.message}`, "error");
+        return [];
       }
     }
     brollFileInput.addEventListener("change", e => handleBrollFiles(e.target.files));
@@ -2284,6 +2613,8 @@
 
     // Primary CTA: Generate Storyboard OR Find Viral Clips
     async function requestStoryboard(overrides = {}) {
+      const autoPilotOn = document.getElementById("autoPilotToggle")?.checked !== false;
+      const rewriteOn = Boolean(document.getElementById("rewriteScriptToggle")?.checked);
       const payload = {
         workflow_mode: overrides.workflow_mode || (rawFilename ? "raw_broll" : workflowMode),
         brief: {
@@ -2306,6 +2637,8 @@
           language_polish: languagePolishToggle.checked,
           trim_silences: trimSilencesToggle.checked,
           remove_fillers: removeFillersToggle.checked,
+          rewrite_script: rewriteOn,
+          auto_pilot: autoPilotOn,
           captions_enabled: true
         },
         raw_filename: overrides.raw_filename ?? rawFilename,
@@ -2866,15 +3199,59 @@
       document.getElementById("scenesTableWrap").style.display = tableMode ? "block" : "none";
     }
 
+    function renderAsrStatusBanner() {
+      const box = document.getElementById("asrStatusBanner");
+      if (!box || !currentTimeline) return;
+      const asr = currentTimeline.asr_status || {};
+      const hasRaw = Boolean(currentTimeline.raw_footage);
+      if (!hasRaw && !asr.ok && !asr.error) {
+        box.style.display = "none";
+        return;
+      }
+      box.style.display = "flex";
+      const rewriteOn = Boolean(currentTimeline.brief?.rewrite_script);
+      if (asr.error) {
+        box.className = "asr-banner warn";
+        box.innerHTML = `<span><b>Speech Transcription Notice:</b> ${escapeHtml(asr.error)}. Your original camera audio &amp; dialogue are preserved — edit scene text manually or re-upload clearer audio (never replaced with fabricated script).</span>`;
+      } else if (hasRaw) {
+        box.className = "asr-banner ok";
+        const chunksInfo = asr.chunks_total > 1 ? ` · ${asr.chunks_ok || 0}/${asr.chunks_total} chunks` : "";
+        const modeTxt = rewriteOn ? "AI Rewrite Opted-In" : "Original Spoken Dialogue Preserved";
+        box.innerHTML = `<span><b>🎙️ ${escapeHtml(modeTxt)}</b> · ${Number(asr.word_count || 0)} words synced (${escapeHtml(asr.engine || "whisper")}${escapeHtml(chunksInfo)}). Add/replace B-roll on any scene while keeping your exact voiceover.</span>`;
+      } else {
+        box.style.display = "none";
+      }
+      if (currentTimeline.brief?.recommended_skill_id && document.getElementById("autoPilotToggle")?.checked) {
+        const mappedMode = skillIdToStyleMode(currentTimeline.brief.recommended_skill_id);
+        applyStyleMode(mappedMode, false);
+      }
+    }
+
     function renderSceneCards() {
       const wrap = document.getElementById("scenesCardsWrap");
       const scenes = currentTimeline.scenes || [];
       wrap.innerHTML = "";
+      renderAsrStatusBanner();
+      let cumTime = 0;
       scenes.forEach((scene, idx) => {
+        const dur = Math.max(0.5, Number(scene.duration || 3));
+        const tStart = Number(cumTime.toFixed(1));
+        const tEnd = Number((cumTime + dur).toFixed(1));
+        cumTime += dur;
         const lic = scene.license_meta || {};
         const licLabel = `${lic.source || "pending"} · ${lic.license || "unverified"}`;
         const cardDataStr = JSON.stringify(scene.card_data || {});
         const roleClass = `role-${(scene.beat_role || "value").toLowerCase()}`;
+        const bm = scene.broll_meta || {};
+        const hasBroll = Boolean(
+          bm.attached ||
+          scene.image ||
+          (scene.asset_type === "stock_video") ||
+          (scene.clip && currentTimeline.raw_footage && scene.clip !== currentTimeline.raw_footage && scene.asset_type === "user_clip") ||
+          (scene.clip && !currentTimeline.raw_footage)
+        );
+        const brollLabel = bm.title || (scene.image ? scene.image.split("/").pop() : (hasBroll && scene.clip ? String(scene.clip).split("/").pop() : "")) || (scene.asset_type === "stock_video" ? "Auto Stock Cutaway" : "Camera Original / None");
+        const preserveAudioChecked = scene.preserve_original_audio !== false;
 
         const card = document.createElement("div");
         card.className = "scene-card";
@@ -2882,21 +3259,47 @@
           <div class="scene-head">
             <div class="scene-badges">
               <span class="scene-idx">SCENE ${idx + 1}</span>
+              <span class="scene-time-pill">${tStart.toFixed(1)}s → ${tEnd.toFixed(1)}s · ${dur.toFixed(1)}s</span>
               <span class="role-pill ${roleClass}">${escapeHtml(scene.beat_role || "value")}</span>
               <span class="license-badge" title="${escapeHtml(JSON.stringify(lic))}">📜 ${escapeHtml(licLabel)}</span>
             </div>
-            <div style="display:flex; gap:5px;">
+            <div style="display:flex; gap:5px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm btn-secondary" data-preview-scene="${idx}" title="Preview this scene">▶ Preview</button>
               <button type="button" class="btn btn-sm btn-secondary" data-action="up" data-idx="${idx}" ${idx === 0 ? "disabled" : ""}>↑</button>
               <button type="button" class="btn btn-sm btn-secondary" data-action="down" data-idx="${idx}" ${idx === scenes.length - 1 ? "disabled" : ""}>↓</button>
               <button type="button" class="btn btn-sm btn-danger-ghost" data-action="del" data-idx="${idx}" ${scenes.length <= 1 ? "disabled" : ""}>✕</button>
             </div>
           </div>
+
+          <!-- Scene-Level B-Roll Controls -->
+          <div class="scene-broll-bar">
+            <div class="scene-broll-top">
+              <div class="scene-broll-status">
+                <span>${hasBroll ? "🎞️ B-Roll Active:" : "🎥 Visual:"}</span>
+                <span style="color:${hasBroll ? "var(--lime)" : "var(--muted)"}; max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(brollLabel)}</span>
+              </div>
+              <div class="scene-broll-actions">
+                <button type="button" class="btn btn-sm btn-indigo" data-broll-pick="${idx}">${hasBroll ? "🔄 Replace B-Roll" : "+ Add B-Roll"}</button>
+                ${hasBroll ? `<button type="button" class="btn btn-sm btn-danger-ghost" data-broll-remove="${idx}">✕ Remove B-Roll</button>` : ""}
+              </div>
+            </div>
+            <div class="scene-broll-controls">
+              <div class="field"><label>B-Roll Trim Start (s)</label>
+                <input type="number" step="0.1" min="0" max="600" data-broll-trim="${idx}" value="${Number(scene.source_start || 0).toFixed(1)}">
+              </div>
+              <div class="field"><label>Scene Duration (s)</label>
+                <input type="number" step="0.1" min="0.5" max="30" data-field="duration" data-idx="${idx}" value="${dur.toFixed(1)}">
+              </div>
+              <label class="mini-check" style="padding-top:14px;" title="Keep your raw spoken camera dialogue under B-roll footage">
+                <input type="checkbox" data-broll-keep-audio="${idx}" ${preserveAudioChecked ? "checked" : ""}>
+                <span>Preserve Original Dialogue</span>
+              </label>
+            </div>
+          </div>
+
           <div class="scene-grid">
             <div class="field"><label>Beat Role</label>
               <select data-field="beat_role" data-idx="${idx}">${["hook", "value", "proof", "cta"].map(r => `<option value="${r}" ${scene.beat_role === r ? "selected" : ""}>${r.toUpperCase()}</option>`).join("")}</select>
-            </div>
-            <div class="field"><label>Duration (s)</label>
-              <input type="number" step="0.1" min="0.5" max="30" data-field="duration" data-idx="${idx}" value="${Number(scene.duration || 3).toFixed(1)}">
             </div>
             <div class="field"><label>Asset Type</label>
               <select data-field="asset_type" data-idx="${idx}">${["user_clip", "stock_video", "motion_card", "ai_clip"].map(a => `<option value="${a}" ${scene.asset_type === a ? "selected" : ""}>${a}</option>`).join("")}</select>
@@ -2906,7 +3309,7 @@
             </div>
           </div>
           <div class="scene-text-grid">
-            <div class="field"><label>Voiceover Line</label><input type="text" data-field="voiceover_text" data-idx="${idx}" value="${escapeHtml(scene.voiceover_text || "")}"></div>
+            <div class="field"><label>${currentTimeline.raw_footage ? "Original Dialogue / Transcript" : "Voiceover Line"}</label><input type="text" data-field="voiceover_text" data-idx="${idx}" value="${escapeHtml(scene.voiceover_text || "")}"></div>
             <div class="field"><label>On-Screen Text</label><input type="text" data-field="on_screen_text" data-idx="${idx}" value="${escapeHtml(scene.on_screen_text || "")}"></div>
             <div class="field"><label>Keyword</label><input type="text" data-field="keyword_highlight" data-idx="${idx}" value="${escapeHtml(scene.keyword_highlight || "")}"></div>
           </div>
@@ -2934,6 +3337,8 @@
         wrap.appendChild(card);
       });
       bindSceneInputs(wrap);
+      bindSceneBrollControls(wrap);
+      saveStudioProject();
     }
 
     function renderSceneTable() {
@@ -3002,6 +3407,7 @@
           }
           if (field === "beat_role" && !tableMode) renderSceneCards();
           updateSummaryMetrics();
+          debouncePersistSceneEdits();
         });
       });
 
@@ -3015,6 +3421,7 @@
           else if (act === "del" && scenes.length > 1) scenes.splice(idx, 1);
           scenes.forEach((s, i) => { s.id = i + 1; });
           renderStoryboardUI();
+          debouncePersistSceneEdits();
         });
       });
     }
@@ -3366,12 +3773,594 @@
       if (ev && ev.data && ev.data.type === "kalaos_handoff") applyKalaosHandoff(ev.data.payload);
     });
 
+    // === Simplified 3-Level Mode Selector + Auto Pilot ===
+    const STYLE_MODES = {
+      talking_head: { label: "Talking Head", skill_id: "talking_head_pro", vibe: "Calm", visual_mode: "auto", caption_style: "stack", transition_mode: "cut" },
+      creative_edit: { label: "Creative Edit", skill_id: "hinglish_viral", vibe: "Energetic", visual_mode: "auto", caption_style: "ae-pop-bounce", transition_mode: "dynamic" },
+      documentary: { label: "Documentary", skill_id: "tech_explainer", vibe: "Premium", visual_mode: "broll", caption_style: "duo", transition_mode: "fade" },
+      explainer: { label: "Explainer", skill_id: "creator_os", vibe: "Educational", visual_mode: "auto", caption_style: "marker", transition_mode: "wipe" }
+    };
+    let selectedStyleMode = "talking_head";
+    let pickerSceneIdx = null;
+    let persistDebounceTimer = null;
+
+    function skillIdToStyleMode(skId) {
+      if (skId === "talking_head_pro") return "talking_head";
+      if (skId === "tech_explainer") return "documentary";
+      if (skId === "creator_os") return "explainer";
+      return "creative_edit";
+    }
+
+    function recommendStyleForInputs() {
+      const topic = String(topicInput?.value || "").toLowerCase();
+      const goal = String(goalSelect?.value || "").toLowerCase();
+      if (/story|documentary|journey|history|case study|deep dive|behind/.test(topic)) return "documentary";
+      if (/how to|explain|tutorial|step|guide|breakdown|compare|finance|math/.test(topic) || goal === "teach" && !rawFilename) return "explainer";
+      if (/viral|hook|trend|meme|challenge|reel|promo|launch|ads|sell/.test(topic) || goal === "sell") return "creative_edit";
+      if (rawFilename) return "talking_head";
+      return "creative_edit";
+    }
+
+    function applyStyleMode(modeKey, syncTimeline = true) {
+      const cfg = STYLE_MODES[modeKey] || STYLE_MODES.talking_head;
+      selectedStyleMode = modeKey;
+      document.querySelectorAll("#styleCardsGrid .style-card").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.styleMode === modeKey);
+      });
+      const lbl = document.getElementById("activeStyleLabel");
+      if (lbl) lbl.textContent = cfg.label;
+      if (cfg.vibe && Array.from(vibeSelect.options).some(o => o.value === cfg.vibe)) vibeSelect.value = cfg.vibe;
+      if (cfg.visual_mode && visualModeSelect && Array.from(visualModeSelect.options).some(o => o.value === cfg.visual_mode)) visualModeSelect.value = cfg.visual_mode;
+      if (cfg.caption_style && Array.from(briefCaptionStyleSelect.options).some(o => o.value === cfg.caption_style)) briefCaptionStyleSelect.value = cfg.caption_style;
+      if (cfg.transition_mode && Array.from(briefTransitionModeSelect.options).some(o => o.value === cfg.transition_mode)) briefTransitionModeSelect.value = cfg.transition_mode;
+      selectSkill(cfg.skill_id, syncTimeline);
+    }
+
+    function refreshAutoPilotRecommendation() {
+      const recKey = recommendStyleForInputs();
+      const cfg = STYLE_MODES[recKey] || STYLE_MODES.talking_head;
+      document.querySelectorAll("#styleCardsGrid .style-card").forEach(btn => {
+        btn.classList.toggle("recommended", btn.dataset.styleMode === recKey);
+      });
+      const recEl = document.getElementById("autoPilotRecText");
+      const autoOn = document.getElementById("autoPilotToggle")?.checked;
+      if (recEl) {
+        recEl.textContent = autoOn
+          ? `Recommended: ${cfg.label} · preserves original spoken dialogue`
+          : `Manual style active (${STYLE_MODES[selectedStyleMode]?.label || "Custom"})`;
+      }
+      if (autoOn) applyStyleMode(recKey, false);
+    }
+
+    document.getElementById("advancedDrawerToggle")?.addEventListener("click", () => {
+      const box = document.getElementById("advancedEditorDrawer");
+      if (!box) return;
+      const open = box.classList.toggle("open");
+      const caret = document.getElementById("advancedDrawerCaret");
+      if (caret) caret.textContent = open ? "▴" : "▾";
+    });
+
+    document.getElementById("autoPilotToggle")?.addEventListener("change", () => {
+      refreshAutoPilotRecommendation();
+      saveStudioProject();
+    });
+
+    document.querySelectorAll("#styleCardsGrid .style-card").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const autoTgl = document.getElementById("autoPilotToggle");
+        if (autoTgl) autoTgl.checked = false;
+        applyStyleMode(btn.dataset.styleMode, Boolean(currentTimeline));
+        refreshAutoPilotRecommendation();
+        saveStudioProject();
+      });
+    });
+
+    topicInput?.addEventListener("input", () => refreshAutoPilotRecommendation());
+    goalSelect?.addEventListener("change", () => refreshAutoPilotRecommendation());
+
+    // === Studio Project Refresh Persistence ===
+    function saveStudioProject() {
+      try {
+        const snap = {
+          rawFilename,
+          rawVideoInfo,
+          uploadedBrollClips,
+          currentTimeline,
+          selectedSkillId,
+          selectedStyleMode,
+          autoPilot: document.getElementById("autoPilotToggle")?.checked !== false,
+          topic: topicInput?.value || "",
+          workflowMode,
+          savedAt: Date.now()
+        };
+        localStorage.setItem("pilot_studio_project_v1", JSON.stringify(snap));
+      } catch {}
+    }
+
+    async function persistTimelineOnServer() {
+      if (!currentTimeline) return;
+      saveStudioProject();
+      try {
+        const resp = await fetch("/api/storyboard/edit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ timeline: currentTimeline, edits: {} })
+        });
+        const data = await resp.json();
+        if (data?.timeline) {
+          currentTimeline = data.timeline;
+          updateLiveJson();
+          saveStudioProject();
+        }
+      } catch {}
+    }
+
+    function debouncePersistSceneEdits() {
+      saveStudioProject();
+      if (persistDebounceTimer) clearTimeout(persistDebounceTimer);
+      persistDebounceTimer = setTimeout(() => { persistTimelineOnServer(); }, 450);
+    }
+
+    async function restoreStudioProject() {
+      let restored = false;
+      try {
+        const raw = localStorage.getItem("pilot_studio_project_v1");
+        if (raw) {
+          const snap = JSON.parse(raw);
+          if (snap && (snap.currentTimeline || snap.rawFilename || (snap.uploadedBrollClips || []).length)) {
+            if (snap.topic && !topicInput.value.trim()) topicInput.value = snap.topic;
+            if (snap.workflowMode) setWorkflowMode(snap.workflowMode);
+            if (snap.rawFilename) {
+              rawFilename = snap.rawFilename;
+              rawVideoInfo = snap.rawVideoInfo || {};
+              rawFilenameLabel.textContent = rawFilename;
+              rawMetaLabel.textContent = `${Number(rawVideoInfo.duration || 0).toFixed(1)}s · ${rawVideoInfo.width || "?"}×${rawVideoInfo.height || "?"}`;
+              rawChip.classList.add("visible");
+              const rv = document.getElementById("rawVideo");
+              if (rv) { rv.src = `/uploads/${encodeURIComponent(rawFilename)}`; rv.load(); }
+              const cmpBtn = document.getElementById("toggleRawCompareBtn");
+              if (cmpBtn) cmpBtn.style.display = "inline-flex";
+            }
+            if (Array.isArray(snap.uploadedBrollClips)) {
+              uploadedBrollClips = snap.uploadedBrollClips;
+              renderBrollList();
+            }
+            if (snap.selectedStyleMode && STYLE_MODES[snap.selectedStyleMode]) {
+              const autoTgl = document.getElementById("autoPilotToggle");
+              if (autoTgl) autoTgl.checked = snap.autoPilot !== false;
+              applyStyleMode(snap.selectedStyleMode, false);
+            }
+            if (snap.currentTimeline && Array.isArray(snap.currentTimeline.scenes)) {
+              currentTimeline = snap.currentTimeline;
+              setStepper(3, 2);
+              renderStoryboardUI();
+              restored = true;
+            }
+          }
+        }
+      } catch {}
+      if (!restored) {
+        try {
+          const resp = await fetch("/api/draft/latest");
+          if (resp.ok) {
+            const data = await resp.json();
+            if (data?.timeline && Array.isArray(data.timeline.scenes) && data.timeline.scenes.length) {
+              currentTimeline = data.timeline;
+              if (currentTimeline.raw_footage) {
+                rawFilename = String(currentTimeline.raw_footage).split("/").pop();
+                setWorkflowMode("raw_broll");
+              }
+              setStepper(3, 2);
+              renderStoryboardUI();
+            }
+          }
+        } catch {}
+      }
+    }
+
+    // === Scene-Level B-Roll Picker & Live Preview ===
+    function bindSceneBrollControls(container) {
+      container.querySelectorAll("[data-broll-pick]").forEach(btn => {
+        btn.addEventListener("click", () => openBrollPicker(Number(btn.dataset.brollPick)));
+      });
+      container.querySelectorAll("[data-broll-remove]").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          const idx = Number(btn.dataset.brollRemove);
+          const sc = currentTimeline?.scenes?.[idx];
+          if (!sc) return;
+          btn.disabled = true;
+          try {
+            const resp = await fetch("/api/storyboard/edit", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ timeline: currentTimeline, edits: { scene_patch: { id: sc.id, remove_broll: true } } })
+            });
+            const data = await resp.json();
+            if (data?.timeline) currentTimeline = data.timeline;
+          } catch {
+            sc.image = null;
+            sc.broll_meta = {};
+            if (currentTimeline.raw_footage) {
+              sc.asset_type = "user_clip";
+              sc.clip = currentTimeline.raw_footage;
+            } else {
+              sc.asset_type = "motion_card";
+              sc.clip = null;
+            }
+          }
+          renderStoryboardUI();
+          saveStudioProject();
+          showBanner(`Removed B-roll from Scene ${idx + 1}.`, "info");
+        });
+      });
+      container.querySelectorAll("[data-broll-trim]").forEach(inp => {
+        inp.addEventListener("input", () => {
+          const idx = Number(inp.dataset.brollTrim);
+          const sc = currentTimeline?.scenes?.[idx];
+          if (!sc) return;
+          const st = Math.max(0, Number(inp.value) || 0);
+          sc.source_start = Number(st.toFixed(2));
+          sc.source_end = Number((st + Math.max(0.5, Number(sc.duration || 3))).toFixed(2));
+          debouncePersistSceneEdits();
+        });
+      });
+      container.querySelectorAll("[data-broll-keep-audio]").forEach(chk => {
+        chk.addEventListener("change", () => {
+          const idx = Number(chk.dataset.brollKeepAudio);
+          const sc = currentTimeline?.scenes?.[idx];
+          if (!sc) return;
+          sc.preserve_original_audio = chk.checked;
+          if (chk.checked && currentTimeline.raw_footage) {
+            let cum = 0;
+            for (let i = 0; i < idx; i++) cum += Number(currentTimeline.scenes[i]?.duration || 0);
+            sc.audio_from_raw = true;
+            sc.raw_audio_start = Number(cum.toFixed(2));
+            sc.raw_audio_end = Number((cum + Number(sc.duration || 3)).toFixed(2));
+          } else {
+            sc.audio_from_raw = false;
+          }
+          debouncePersistSceneEdits();
+        });
+      });
+      container.querySelectorAll("[data-preview-scene]").forEach(btn => {
+        btn.addEventListener("click", () => openScenePreview(Number(btn.dataset.previewScene)));
+      });
+    }
+
+    function openBrollPicker(sceneIdx) {
+      pickerSceneIdx = sceneIdx;
+      const sc = currentTimeline?.scenes?.[sceneIdx];
+      if (!sc) return;
+      document.getElementById("brollPickerTitle").textContent = `B-Roll for Scene ${sceneIdx + 1} (${Number(sc.duration || 3).toFixed(1)}s)`;
+      document.getElementById("brollPickerSub").textContent = sc.voiceover_text
+        ? `Dialogue: "${sc.voiceover_text.slice(0, 95)}${sc.voiceover_text.length > 95 ? "…" : ""}"`
+        : "Auto-syncs to scene duration & preserves original dialogue.";
+      const defaultQuery = sc.broll_query || sc.keyword_highlight || sc.on_screen_text || (sc.voiceover_text || "").split(/\s+/).slice(0, 5).join(" ") || topicInput.value.trim();
+      const qInp = document.getElementById("modalStockQueryInput");
+      if (qInp) qInp.value = defaultQuery;
+      switchPickerTab("upload");
+      document.getElementById("brollPickerModal").classList.add("open");
+    }
+
+    function closeBrollPicker() {
+      document.getElementById("brollPickerModal").classList.remove("open");
+    }
+
+    function switchPickerTab(tabKey) {
+      document.querySelectorAll(".broll-ptab").forEach(b => b.classList.toggle("active", b.dataset.btab === tabKey));
+      ["upload", "library", "stock", "suggest"].forEach(k => {
+        const el = document.getElementById(`btab-${k}`);
+        if (el) el.style.display = k === tabKey ? "flex" : "none";
+        if (el && k === "upload") el.style.display = k === tabKey ? "block" : "none";
+      });
+      if (tabKey === "library") loadPickerLibrary();
+      if (tabKey === "stock") runModalStockSearch();
+      if (tabKey === "suggest") loadModalSuggestions();
+    }
+
+    async function applyBrollToScene(sceneIdx, item) {
+      const sc = currentTimeline?.scenes?.[sceneIdx];
+      if (!sc || !item) return;
+      const isImg = item.kind === "image" || /\.(png|jpe?g|webp)$/i.test(String(item.url || item.path || ""));
+      let cum = 0;
+      for (let i = 0; i < sceneIdx; i++) cum += Number(currentTimeline.scenes[i]?.duration || 0);
+      const dur = Math.max(0.8, Number(sc.duration || 3));
+      const clipRef = item.path || item.url || "";
+      const patch = {
+        id: sc.id,
+        asset_type: isImg ? "user_clip" : (item.source === "stock" || /^https?:\/\//i.test(clipRef) ? "stock_video" : "user_clip"),
+        clip: isImg ? null : clipRef,
+        image: isImg ? clipRef : null,
+        source_start: 0,
+        source_end: dur,
+        preserve_original_audio: true,
+        audio_from_raw: Boolean(currentTimeline.raw_footage),
+        raw_audio_start: Number(cum.toFixed(2)),
+        raw_audio_end: Number((cum + dur).toFixed(2)),
+        broll_meta: {
+          attached: true,
+          kind: isImg ? "image" : "video",
+          source: item.source || "user_upload",
+          title: item.original_name || item.title || item.filename || "B-Roll",
+          url: item.url || clipRef,
+          preview_url: item.preview_url || item.url || clipRef
+        },
+        license_meta: {
+          source: item.source || "user_upload",
+          url: item.page_url || item.url || clipRef,
+          license: item.license || "Creator / Royalty-Free",
+          recorded_at: new Date().toISOString().slice(0, 10)
+        }
+      };
+      try {
+        const resp = await fetch("/api/storyboard/edit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ timeline: currentTimeline, edits: { scene_patch: patch } })
+        });
+        const data = await resp.json();
+        if (data?.timeline) currentTimeline = data.timeline;
+        else Object.assign(sc, patch);
+      } catch {
+        Object.assign(sc, patch);
+      }
+      renderStoryboardUI();
+      saveStudioProject();
+      closeBrollPicker();
+      showBanner(`Applied "${patch.broll_meta.title}" to Scene ${sceneIdx + 1} (persisted & synced)!`, "success");
+    }
+
+    async function loadPickerLibrary() {
+      const grid = document.getElementById("modalLibraryGrid");
+      grid.innerHTML = `<div style="font-size:12px; color:var(--muted);">Loading library...</div>`;
+      let items = [...uploadedBrollClips];
+      try {
+        const resp = await fetch("/api/broll/library");
+        const data = await resp.json();
+        if (Array.isArray(data?.clips)) {
+          data.clips.forEach(c => {
+            if (!items.some(x => x.url === c.url)) items.push(c);
+          });
+        }
+      } catch {}
+      if (!items.length) {
+        grid.innerHTML = `<div style="font-size:12px; color:var(--muted);">No B-roll files uploaded yet. Use the Upload Footage tab or Search Stock!</div>`;
+        return;
+      }
+      grid.innerHTML = "";
+      items.forEach(item => {
+        const card = document.createElement("div");
+        card.className = "broll-pick-card";
+        const isImg = item.kind === "image" || /\.(png|jpe?g|webp)$/i.test(item.url || "");
+        const mediaHtml = isImg
+          ? `<img class="broll-pick-thumb" src="${escapeHtml(item.url)}" alt="${escapeHtml(item.original_name || item.filename)}">`
+          : `<video class="broll-pick-thumb" src="${escapeHtml(item.url)}" muted playsinline preload="metadata"></video>`;
+        card.innerHTML = `
+          ${mediaHtml}
+          <div style="padding:8px; display:flex; flex-direction:column; gap:6px;">
+            <div style="font-size:11.5px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(item.original_name || item.filename)}</div>
+            <div style="font-size:10px; color:var(--muted);">${isImg ? "Image" : `${Number(item.duration || 0).toFixed(1)}s Video`}</div>
+            <button type="button" class="btn btn-sm btn-primary">Use in Scene</button>
+          </div>`;
+        card.querySelector("button").addEventListener("click", () => applyBrollToScene(pickerSceneIdx, item));
+        grid.appendChild(card);
+      });
+    }
+
+    async function runModalStockSearch() {
+      const q = (document.getElementById("modalStockQueryInput")?.value || "").trim();
+      const status = document.getElementById("modalStockStatus");
+      const grid = document.getElementById("modalStockGrid");
+      if (!q) {
+        status.textContent = "Enter keywords above (e.g. podcast mic, coding setup, sunrise).";
+        grid.innerHTML = "";
+        return;
+      }
+      status.textContent = `Searching stock library for "${q}"...`;
+      grid.innerHTML = "";
+      try {
+        const resp = await fetch("/api/broll/search", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query: q, limit: 8 })
+        });
+        const data = await resp.json();
+        const items = data?.items || [];
+        if (!items.length) {
+          status.textContent = data.video_stock_configured === false
+            ? "No stock match found. Add PEXELS_API_KEY / PIXABAY_API_KEY in Railway or try simpler keywords."
+            : `No results found for "${q}". Try broader terms.`;
+          return;
+        }
+        status.textContent = `Found ${items.length} clip(s) via ${(data.sources_tried || []).join(", ")}:`;
+        items.forEach(item => {
+          const card = document.createElement("div");
+          card.className = "broll-pick-card";
+          const thumb = item.thumb_url || (item.kind === "image" ? item.url : "");
+          const mediaHtml = thumb
+            ? `<img class="broll-pick-thumb" src="${escapeHtml(thumb)}" alt="${escapeHtml(item.title)}">`
+            : `<div class="broll-pick-thumb" style="display:grid; place-items:center; color:var(--muted); font-size:11px;">${escapeHtml(item.source)}</div>`;
+          card.innerHTML = `
+            ${mediaHtml}
+            <div style="padding:8px; display:flex; flex-direction:column; gap:5px;">
+              <div style="font-size:11.5px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(item.title)}</div>
+              <div style="font-size:10px; color:var(--muted);">${escapeHtml(item.source)} · ${escapeHtml(item.kind)}${item.duration ? ` · ${Number(item.duration).toFixed(0)}s` : ""}</div>
+              <button type="button" class="btn btn-sm btn-primary">Attach B-Roll</button>
+            </div>`;
+          card.querySelector("button").addEventListener("click", () => applyBrollToScene(pickerSceneIdx, item));
+          grid.appendChild(card);
+        });
+      } catch (err) {
+        status.textContent = `Stock search failed: ${err.message}`;
+      }
+    }
+
+    async function loadModalSuggestions() {
+      const wrap = document.getElementById("modalSuggestList");
+      const sc = currentTimeline?.scenes?.[pickerSceneIdx];
+      wrap.innerHTML = `<div style="font-size:12px; color:var(--muted);">Analyzing scene transcript for B-roll ideas...</div>`;
+      try {
+        const resp = await fetch("/api/broll/suggest", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            raw_filename: rawFilename,
+            brief: { topic: sc?.voiceover_text || topicInput.value.trim(), vibe: vibeSelect.value, language: languageSelect.value }
+          })
+        });
+        const data = await resp.json();
+        const shots = data?.shots || [];
+        if (!shots.length) {
+          wrap.innerHTML = `<div style="font-size:12px; color:var(--muted);">No automated suggestions available. Search stock directly!</div>`;
+          return;
+        }
+        wrap.innerHTML = "";
+        shots.forEach(s => {
+          const card = document.createElement("div");
+          card.className = "suggest-card";
+          card.style.flexDirection = "row";
+          card.style.justifyContent = "space-between";
+          card.style.alignItems = "center";
+          card.innerHTML = `
+            <div>
+              <div class="suggest-slot">${escapeHtml(s.shot_type || "cutaway")}</div>
+              <div style="font-weight:700; font-size:12px;">${escapeHtml(s.visual_idea || "")}</div>
+              <div style="color:var(--muted); font-size:10.5px;">Query: <code>${escapeHtml(s.search_query || "")}</code></div>
+            </div>
+            <button type="button" class="btn btn-sm btn-primary">Search Stock →</button>`;
+          card.querySelector("button").addEventListener("click", () => {
+            document.getElementById("modalStockQueryInput").value = s.search_query || s.visual_idea || "";
+            switchPickerTab("stock");
+          });
+          wrap.appendChild(card);
+        });
+      } catch (err) {
+        wrap.innerHTML = `<div style="font-size:12px; color:var(--red);">Could not load suggestions: ${escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    document.getElementById("brollPickerClose")?.addEventListener("click", closeBrollPicker);
+    document.querySelectorAll(".broll-ptab").forEach(btn => {
+      btn.addEventListener("click", () => switchPickerTab(btn.dataset.btab));
+    });
+    document.getElementById("modalStockSearchBtn")?.addEventListener("click", runModalStockSearch);
+    document.getElementById("modalStockQueryInput")?.addEventListener("keydown", e => {
+      if (e.key === "Enter") { e.preventDefault(); runModalStockSearch(); }
+    });
+    document.getElementById("modalRefreshSuggestBtn")?.addEventListener("click", loadModalSuggestions);
+    document.getElementById("modalBrollFileInput")?.addEventListener("change", async e => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      const fd = new FormData();
+      files.forEach(f => fd.append("broll", f));
+      const total = files.reduce((a, f) => a + (f.size || 0), 0);
+      try {
+        const data = await uploadWithProgress(
+          getUploadApiUrl("/api/upload_broll", total), fd,
+          "modalBrollProg", "modalBrollProgLabel", "modalBrollProgPct", "modalBrollProgFill",
+          `Uploading ${files[0].name}`
+        );
+        if (!data.ok && !data.success) throw new Error(data.error || "Upload failed");
+        const first = (data.clips || [])[0];
+        if (first) {
+          if (!uploadedBrollClips.some(x => x.url === first.url)) uploadedBrollClips.push(first);
+          renderBrollList();
+          await applyBrollToScene(pickerSceneIdx, first);
+        }
+      } catch (err) {
+        showBanner(`B-roll upload failed: ${err.message}`, "error");
+      } finally {
+        e.target.value = "";
+      }
+    });
+
+    let scenePrevTimer = null;
+    function closeScenePreview() {
+      const v = document.getElementById("scenePrevVideo");
+      const a = document.getElementById("scenePrevAudio");
+      if (v) { v.pause(); v.removeAttribute("src"); }
+      if (a) { a.pause(); a.removeAttribute("src"); }
+      if (scenePrevTimer) { clearTimeout(scenePrevTimer); scenePrevTimer = null; }
+      document.getElementById("scenePreviewModal")?.classList.remove("open");
+    }
+
+    function openScenePreview(idx) {
+      const sc = currentTimeline?.scenes?.[idx];
+      if (!sc) return;
+      let tStart = 0;
+      for (let i = 0; i < idx; i++) tStart += Number(currentTimeline.scenes[i]?.duration || 0);
+      const dur = Math.max(0.5, Number(sc.duration || 3));
+      const tEnd = tStart + dur;
+
+      document.getElementById("scenePrevTitle").textContent = `Scene ${idx + 1} Preview`;
+      document.getElementById("scenePrevMeta").textContent = `${tStart.toFixed(1)}s → ${tEnd.toFixed(1)}s (${dur.toFixed(1)}s) · ${sc.preserve_original_audio !== false ? "Original dialogue kept" : "Muted/AI audio"}`;
+      document.getElementById("scenePrevCaption").textContent = sc.on_screen_text || sc.voiceover_text || `Scene ${idx + 1}`;
+      document.getElementById("scenePrevDialogue").textContent = sc.voiceover_text ? `Spoken dialogue: "${sc.voiceover_text}"` : "No spoken dialogue on this beat.";
+
+      const v = document.getElementById("scenePrevVideo");
+      const img = document.getElementById("scenePrevImg");
+      const fb = document.getElementById("scenePrevFallback");
+      const a = document.getElementById("scenePrevAudio");
+      v.style.display = "none"; img.style.display = "none"; fb.style.display = "none";
+      v.removeAttribute("src"); img.removeAttribute("src"); a.removeAttribute("src");
+
+      const bm = sc.broll_meta || {};
+      const mediaSrc = bm.preview_url || bm.url || sc.image || sc.clip || "";
+      const normSrc = mediaSrc.startsWith("uploads/") ? `/${mediaSrc}` : mediaSrc;
+      const isImg = bm.kind === "image" || /\.(png|jpe?g|webp)$/i.test(normSrc);
+      const rawSrc = currentTimeline.raw_footage
+        ? (String(currentTimeline.raw_footage).startsWith("/") ? currentTimeline.raw_footage : `/${currentTimeline.raw_footage}`)
+        : (rawFilename ? `/uploads/${encodeURIComponent(rawFilename)}` : "");
+
+      if (normSrc && isImg) {
+        img.src = normSrc;
+        img.style.display = "block";
+      } else if (normSrc && (normSrc.startsWith("/") || normSrc.startsWith("http"))) {
+        v.src = normSrc;
+        v.muted = true;
+        v.currentTime = Number(sc.source_start || 0);
+        v.style.display = "block";
+        v.play().catch(() => {});
+      } else if (rawSrc) {
+        v.src = rawSrc;
+        v.muted = true;
+        v.currentTime = Number(sc.source_start || tStart);
+        v.style.display = "block";
+        v.play().catch(() => {});
+      } else {
+        fb.style.display = "block";
+        fb.innerHTML = `<div style="font-size:20px; margin-bottom:6px;">✨</div><div style="font-weight:700;">${escapeHtml(sc.card_type || "Motion Card")}</div><div style="font-size:12px; color:var(--muted); margin-top:4px;">${escapeHtml(sc.on_screen_text || sc.voiceover_text || "")}</div>`;
+      }
+
+      const audioSrc = (sc.preserve_original_audio !== false && rawSrc) ? rawSrc : (sc.voiceover_audio || "");
+      if (audioSrc) {
+        a.src = audioSrc.startsWith("/") || audioSrc.startsWith("http") ? audioSrc : `/${audioSrc}`;
+        const rawOffset = Number(sc.raw_audio_start ?? tStart);
+        a.onloadedmetadata = () => {
+          try { a.currentTime = rawOffset; } catch {}
+          a.play().catch(() => {});
+        };
+      }
+      if (scenePrevTimer) clearTimeout(scenePrevTimer);
+      scenePrevTimer = setTimeout(() => { v.pause(); a.pause(); }, Math.round(dur * 1000) + 150);
+      document.getElementById("scenePreviewModal").classList.add("open");
+    }
+
+    document.getElementById("scenePrevClose")?.addEventListener("click", closeScenePreview);
+    document.getElementById("brollPickerModal")?.addEventListener("click", e => {
+      if (e.target?.id === "brollPickerModal") closeBrollPicker();
+    });
+    document.getElementById("scenePreviewModal")?.addEventListener("click", e => {
+      if (e.target?.id === "scenePreviewModal") closeScenePreview();
+    });
+
     // Boot
     if (new URLSearchParams(location.search).get("embed") === "1") {
       const backBtn = document.getElementById("backToKalaosBtn");
       if (backBtn) backBtn.style.display = "none";
     }
     setWorkflowMode("brief_ai");
+    refreshAutoPilotRecommendation();
     updateFormatHint();
     loadSkills();
     loadConfig();
@@ -3382,6 +4371,8 @@
         const parsed = JSON.parse(rawHandoff);
         localStorage.removeItem("kalaos_video_handoff");
         applyKalaosHandoff(parsed);
+      } else {
+        restoreStudioProject();
       }
     } catch {}
   </script>

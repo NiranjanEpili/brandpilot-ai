@@ -238,7 +238,7 @@ def detect_speech_segments(
         "null",
         "-",
     ]
-    res = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
     stderr = res.stderr or ""
 
     silences: List[Tuple[float, float]] = []
@@ -1948,10 +1948,18 @@ def _build_raw_beat_slots(
         if len(paced) >= 4 and idx == len(paced) - 2:
             role = "proof"
 
-        # If user uploaded B-roll clips, overlay them on alternate Value beats while KEEPING raw A-roll voice!
-        use_user_broll = bool(user_brolls and idx > 0 and idx < len(paced) - 1 and (idx % 2 == 1) and broll_cursor < len(user_brolls))
+        # If user uploaded B-roll clips, attach them cleanly across interior/cutaway beats while KEEPING raw A-roll voice!
+        is_interior = idx > 0 and idx < len(paced) - 1
+        use_user_broll = bool(
+            user_brolls
+            and broll_cursor < len(user_brolls)
+            and ((is_interior and (idx % 2 == 1 or len(paced) <= 3)) or (len(paced) == 2 and idx == 1))
+        )
         if skill_id == "broll_loop_pro":
-            auto_broll_cutaway = bool((not user_brolls) and idx > 0 and idx < len(paced) - 1 and (idx % 2 == 1))
+            auto_broll_cutaway = bool((not user_brolls) and is_interior and (idx % 2 == 1))
+        elif skill_id == "chatcut_talking_head":
+            # In clean Talking Head mode without user B-roll, keep subtle cutaways only on 2 interior beats of longer takes
+            auto_broll_cutaway = bool((not user_brolls) and len(paced) >= 4 and idx in (1, 3))
         else:
             auto_broll_cutaway = bool((not user_brolls) and (
                 (len(paced) >= 4 and idx in (1, 3)) or (len(paced) == 3 and idx == 1)
@@ -1961,19 +1969,20 @@ def _build_raw_beat_slots(
             broll_cursor += 1
             br_scenes = br.get("scenes") or []
             br_st = float(br_scenes[0]["start"]) if br_scenes else 0.0
-            br_dur = float(br.get("duration") or seg["duration"])
-            clip_dur = min(seg["duration"], max(1.0, br_dur - br_st)) if br_dur > 0.8 else seg["duration"]
             slots.append(
                 {
                     "asset_type": "user_clip",
                     "beat_role": role,
                     "clip_override": br["path"],
-                    "broll_label": br.get("filename") or f"broll_{broll_cursor}",
+                    "broll_label": br.get("original_name") or br.get("filename") or f"broll_{broll_cursor}",
+                    "broll_url": br.get("url") or "",
+                    "broll_duration": float(br.get("duration") or seg["duration"]),
                     "source_start": round(br_st, 3),
                     "source_end": round(br_st + seg["duration"], 3),
                     "raw_audio_start": seg["start"],
                     "raw_audio_end": seg["end"],
                     "audio_from_raw": True,
+                    "preserve_original_audio": True,
                     "duration": seg["duration"],
                     "card_type": "none",
                 }
@@ -1989,6 +1998,7 @@ def _build_raw_beat_slots(
                     "raw_audio_start": seg["start"],
                     "raw_audio_end": seg["end"],
                     "audio_from_raw": True,
+                    "preserve_original_audio": True,
                     "duration": seg["duration"],
                     "card_type": "none",
                 }
@@ -2003,6 +2013,7 @@ def _build_raw_beat_slots(
                     "raw_audio_start": seg["start"],
                     "raw_audio_end": seg["end"],
                     "audio_from_raw": False,
+                    "preserve_original_audio": True,
                     "duration": seg["duration"],
                     "card_type": "none",
                 }
@@ -2020,14 +2031,15 @@ def _map_raw_video_scenes(
     asr_res: Optional[Dict[str, Any]] = None,
     language_polish: bool = True,
     skill: Optional[Dict[str, Any]] = None,
+    rewrite_script: bool = False,
 ) -> List[Dict[str, Any]]:
-    """Map Whisper-transcribed captions, B-roll cutaways, kinetic zooms, and motion-card overlays."""
+    """Map verbatim Whisper captions, B-roll cutaways, kinetic zooms, and overlays without inventing dialogue."""
     raw_path = video_info["path"]
     rec_at = video_info.get("recorded_at") or utc_now_iso()
     short_topic = _short_topic_phrase(brief["topic"], 4)
     anim = caption_style if caption_style in VALID_TEXT_ANIMS else "ae-pop-bounce"
 
-    # Populate real spoken text from Whisper ASR for every A-roll/B-roll audio window
+    # Populate real spoken text from Whisper ASR verbatim (preserve original dialogue unless rewrite_script=True)
     spoken_windows: Dict[int, str] = {}
     for idx, sl in enumerate(slots):
         if sl["asset_type"] == "motion_card":
@@ -2036,7 +2048,7 @@ def _map_raw_video_scenes(
             ast = float(sl.get("raw_audio_start") if sl.get("audio_from_raw") else sl["source_start"])
             aen = float(sl.get("raw_audio_end") if sl.get("audio_from_raw") else sl["source_end"])
             real_txt, _ = _slice_asr_text_for_window(asr_res, ast, aen)
-            if real_txt and language_polish:
+            if real_txt and rewrite_script and language_polish:
                 real_txt = polish_text_languagetool(real_txt, brief["language"], cfg).get("text") or real_txt
             spoken_windows[idx] = real_txt
 
@@ -2045,20 +2057,20 @@ def _map_raw_video_scenes(
         if skill
         else ""
     )
-    llm_prompt = f"""Map After-Effects style on-screen headlines, kinetic zooms, and motion-card graphics onto these {len(slots)} pre-timed segments.
+    llm_prompt = f"""Map concise on-screen graphic headlines, kinetic zooms, and B-roll search keywords onto these {len(slots)} pre-timed segments of the creator's video.
 Topic: {brief['topic']} | Goal: {brief['goal']} | Vibe: {brief['vibe']} | Language: {brief['language']}{skill_line}
-Segments (real spoken words included when detected):
+Segments (verbatim spoken words when detected):
 {json.dumps([{**{k: v for k, v in s.items() if k != "default_title"}, "spoken_transcript": spoken_windows.get(i, "")} for i, s in enumerate(slots)], indent=2)}
 
-Rules:
-- Keep exact duration, asset_type, beat_role for each index 0..{len(slots)-1}.
-- For user_clip & stock_video scenes: provide punchy 2-5 word on_screen_text and 1-2 word keyword_highlight (ui_callout can stay ""). If spoken_transcript is present, preserve its meaning cleanly.
-- For stock_video B-roll cutaways: MUST provide search_query (3-5 concrete ENGLISH visual keywords grounded in spoken_transcript & topic, e.g. "pilates workout studio instructor") and ai_prompt (photorealistic cinematic b-roll description).
-- For motion_card scenes: leave voiceover_text="" (silent cutaway card with SFX), and populate card_data (checklist, stat_counter, progress_ring, or big_emoji).
+CRITICAL RULES:
+- NEVER invent, replace, or rewrite spoken dialogue. Keep exact duration, asset_type, beat_role for each index 0..{len(slots)-1}.
+- For user_clip & stock_video scenes: provide concise 2-4 word visual headline (on_screen_text) and 1-2 word keyword_highlight ONLY when spoken_transcript is present; keep on_screen_text aligned to spoken_transcript meaning without altering the speaker's script.
+- For stock_video B-roll cutaways: provide search_query (3-5 concrete visual keywords matching spoken_transcript & topic) and ai_prompt (photorealistic cutaway description).
+- For motion_card scenes: leave voiceover_text="".
 Return ONLY valid JSON: {{"scenes": [{{"index": 0, "on_screen_text": "...", "keyword_highlight": "...", "ui_callout": "", "search_query": "...", "ai_prompt": "...", "motion": "punch-in", "transition": "cut", "sfx": "swoosh", "card_data": {{}}}}]}}"""
 
     parsed = _call_freellm_json(
-        "You are a video pacing director. Output ONLY valid JSON.",
+        "You are a non-destructive video pacing assistant. Never invent or alter spoken script dialogue. Output ONLY valid JSON.",
         llm_prompt,
         cfg,
         timeout=10.0,
@@ -2073,12 +2085,12 @@ Return ONLY valid JSON: {{"scenes": [{{"index": 0, "on_screen_text": "...", "key
                     pass
 
     default_copy = [
-        ("IT'S PRETTY", "SIMPLE.", f"{short_topic} made simple.", ""),
+        ("KEY POINT", "HIGHLIGHT", "", ""),
         ("STEP BY STEP", "SYSTEM", "", ""),
-        ("CUT THE", "NOISE.", f"Focus on {short_topic}.", ""),
-        ("REAL", "IMPACT.", f"Keep viewers locked on {short_topic}.", ""),
+        ("FOCUS", "HERE", "", ""),
+        ("REAL IMPACT", "DETAIL", "", ""),
         ("3X", "BETTER", "", ""),
-        ("TRY THIS", "TODAY.", f"Save and test {short_topic} now.", ""),
+        ("TAKEAWAY", "NOTE", "", ""),
     ]
 
     scenes: List[Dict[str, Any]] = []
@@ -2087,25 +2099,30 @@ Return ONLY valid JSON: {{"scenes": [{{"index": 0, "on_screen_text": "...", "key
         role = slot["beat_role"]
         ctype = slot["card_type"]
         dur = float(slot["duration"])
-        fallback_ost, fallback_kw, fallback_vo, fallback_pill = default_copy[idx % len(default_copy)]
+        fallback_ost, fallback_kw, _, fallback_pill = default_copy[idx % len(default_copy)]
         if role == "hook":
             hook_kw = _trim_words(short_topic.upper(), 2)
-            fallback_ost, fallback_kw = "WATCH THIS", (hook_kw if len(hook_kw) <= 18 else _trim_words(hook_kw, 1))
-            fallback_vo = f"{short_topic} in 3 seconds."
-            fallback_pill = ""
-        elif role == "cta" and atype == "user_clip":
-            fallback_ost, fallback_kw = "TRY THIS", "RIGHT NOW."
-            fallback_vo = f"Save this {short_topic} workflow now."
+            fallback_ost, fallback_kw = "", (hook_kw if len(hook_kw) <= 18 else _trim_words(hook_kw, 1))
             fallback_pill = ""
 
         ai = llm_by_idx.get(idx, {})
         real_spoken = spoken_windows.get(idx, "").strip()
-        ost = _trim_words(str(ai.get("on_screen_text") or (real_spoken[:42] if real_spoken else fallback_ost)), 7)[:68].strip()
-        kw = _trim_words(str(ai.get("keyword_highlight") or fallback_kw), 3)[:32].strip()
-        vo = "" if atype == "motion_card" else (real_spoken or str(ai.get("voiceover_text") or fallback_vo).strip())
-        if vo and not real_spoken:
-            max_vo_words = max(3, int(round(dur * 3.0)))
-            vo = _trim_voiceover_clean(vo, max_vo_words)
+        # Preserve original spoken dialogue verbatim! Only use AI rewrite if user explicitly enabled rewrite_script.
+        if atype == "motion_card":
+            vo = ""
+            ost = _trim_words(str(ai.get("on_screen_text") or (real_spoken[:42] if real_spoken else fallback_ost)), 7)[:68].strip()
+        elif rewrite_script:
+            vo = (str(ai.get("voiceover_text") or real_spoken or "").strip())
+            ost = _trim_words(str(ai.get("on_screen_text") or (vo[:42] if vo else "")), 7)[:68].strip()
+        else:
+            vo = real_spoken
+            # Prefer real spoken phrase over generic placeholder headlines when spoken words exist
+            if real_spoken:
+                ost = _trim_words(str(ai.get("on_screen_text") or real_spoken[:42]), 7)[:68].strip()
+            else:
+                ost = _trim_words(str(ai.get("on_screen_text") or ""), 7)[:68].strip()
+
+        kw = _trim_words(str(ai.get("keyword_highlight") or (fallback_kw if real_spoken else "")), 3)[:32].strip()
         callout = str(ai.get("ui_callout") or fallback_pill)[:40].strip()
 
         default_motion = "static" if atype == "motion_card" else ("punch-in" if (role in ("hook", "cta", "proof") or idx % 2 == 0) else "slow-zoom-in")
@@ -2217,6 +2234,17 @@ Return ONLY valid JSON: {{"scenes": [{{"index": 0, "on_screen_text": "...", "key
             sc_dict["search_query"] = search_q
         if ai_p:
             sc_dict["ai_prompt"] = ai_p
+        if slot.get("clip_override"):
+            sc_dict["broll_meta"] = {
+                "source_type": "uploaded",
+                "filename": slot.get("broll_label") or os.path.basename(str(slot["clip_override"])),
+                "url": slot.get("broll_url") or "",
+                "original_duration": float(slot.get("broll_duration") or dur),
+                "trim_start": round(float(slot["source_start"]), 3),
+                "trim_end": round(float(slot["source_end"]), 3),
+            }
+        if slot.get("preserve_original_audio") and not rewrite_script:
+            sc_dict["preserve_original_audio"] = True
         if slot.get("audio_from_raw"):
             sc_dict["audio_from_raw"] = True
             sc_dict["raw_audio_start"] = round(float(slot.get("raw_audio_start") or 0.0), 3)
@@ -2464,8 +2492,49 @@ def generate_storyboard(
     timeline["render_options"]["trim_silences"] = trim_silences
     timeline["render_options"]["remove_fillers"] = remove_fillers
 
+    rewrite_script = bool(brief_input.get("rewrite_script", cfg.get("rewrite_script", False)))
+    auto_pilot = bool(brief_input.get("auto_pilot", cfg.get("auto_pilot", False)))
+    norm_brief["rewrite_script"] = rewrite_script
+    norm_brief["auto_pilot"] = auto_pilot
+
+    if auto_pilot and not raw_skill_id:
+        # Auto Pilot selects the cleanest suitable editing style while preserving original dialogue!
+        topic_l = str(norm_brief.get("topic") or "").lower()
+        goal_l = str(norm_brief.get("goal") or "").lower()
+        vibe_l = str(norm_brief.get("vibe") or "").lower()
+        if video_info and raw_path:
+            rec_id = "chatcut_talking_head"
+        elif any(k in topic_l for k in ("how ", "why ", "explain", "tutorial", "guide", "step")) or goal_l == "teach" or vibe_l == "educational":
+            rec_id = "chatcut_whiteboard"
+        elif any(k in topic_l for k in ("story", "history", "documentary", "journey", "case study", "film")):
+            rec_id = "chatcut_short_film"
+        else:
+            rec_id = "billboard"
+        skill = _get_skill_by_id(rec_id)
+        if skill:
+            norm_brief["skill_id"] = skill["id"]
+            norm_brief["recommended_skill_id"] = skill["id"]
+            if skill.get("theme") and not brief_input.get("theme"):
+                norm_brief["theme"] = normalize_theme(skill["theme"])
+            if skill.get("vibe") and not brief_input.get("vibe"):
+                norm_brief["vibe"] = normalize_vibe(skill["vibe"])
+            if skill.get("caption_style") and not brief_input.get("caption_style"):
+                brief_input["caption_style"] = skill["caption_style"]
+            if skill.get("transition_mode") and not brief_input.get("transition_mode"):
+                brief_input["transition_mode"] = skill["transition_mode"]
+
     if video_info and raw_path:
         asr_res = transcribe_with_whisper(raw_path, language=norm_brief["language"], config=cfg)
+        timeline["asr_status"] = {
+            "ok": bool(asr_res.get("ok")),
+            "engine": asr_res.get("engine", "none"),
+            "word_count": len(asr_res.get("words") or []),
+            "chunks_ok": int(asr_res.get("chunks_ok") or (1 if asr_res.get("ok") else 0)),
+            "chunks_total": int(asr_res.get("chunks_total") or 1),
+            "partial": bool(asr_res.get("partial")),
+            "error": asr_res.get("error"),
+        }
+        timeline["transcript"] = str(asr_res.get("text") or "").strip()
         if trim_silences:
             min_sil_sec = 0.38 if (skill and skill.get("id") == "broll_loop_pro") else float(cfg.get("silence_threshold", 0.45))
             sil_res = _get_speech_silences(
@@ -2515,6 +2584,7 @@ def generate_storyboard(
             asr_res=asr_res,
             language_polish=language_polish,
             skill=skill,
+            rewrite_script=rewrite_script,
         )
         timeline["raw_footage"] = raw_path
         if broll_clips:
@@ -2635,6 +2705,27 @@ def generate_storyboard(
             for sc in scenes:
                 if sc.get("voiceover_text"):
                     sc["voiceover_text"] = polish_text_languagetool(sc["voiceover_text"], norm_brief["language"], cfg).get("text") or sc["voiceover_text"]
+        if broll_clips:
+            valid_br = [b for b in broll_clips if isinstance(b, dict) and (b.get("path") or b.get("url"))]
+            br_idx = 0
+            for sc in scenes:
+                if br_idx >= len(valid_br):
+                    break
+                if sc.get("asset_type") in ("stock_video", "ai_clip") and not sc.get("clip"):
+                    br = valid_br[br_idx]
+                    br_idx += 1
+                    sc["asset_type"] = "stock_video"
+                    sc["clip"] = br.get("path") or br.get("url")
+                    sc["broll_meta"] = {
+                        "source_type": "uploaded",
+                        "filename": br.get("original_name") or br.get("filename") or f"broll_{br_idx}",
+                        "url": br.get("url") or "",
+                        "original_duration": float(br.get("duration") or sc.get("duration") or 3.0),
+                        "trim_start": 0.0,
+                        "trim_end": float(sc.get("duration") or 3.0),
+                    }
+                    sc["license_meta"] = make_license_meta("user_broll", br.get("url") or "local://broll", "User-owned B-roll footage", now)
+            timeline["broll_clips"] = copy.deepcopy(valid_br)
 
     if skill:
         scenes = _apply_awesome_skill_workflow(scenes, norm_brief, skill, is_raw=bool(raw_path))
@@ -2686,17 +2777,39 @@ def generate_storyboard(
 
 def _apply_scene_patch(existing: Dict[str, Any], patch: Dict[str, Any], raw_footage: Optional[str]) -> Dict[str, Any]:
     updated = copy.deepcopy(existing)
+    remove_broll = bool(patch.get("remove_broll"))
     for k, v in patch.items():
-        if k == "id":
+        if k in ("id", "remove_broll"):
             continue
         if k == "card_data" and isinstance(v, dict) and isinstance(updated.get("card_data"), dict):
             updated["card_data"].update(copy.deepcopy(v))
         elif k == "license_meta" and isinstance(v, dict) and isinstance(updated.get("license_meta"), dict):
             updated["license_meta"].update(copy.deepcopy(v))
+        elif k == "broll_meta" and v is None:
+            updated.pop("broll_meta", None)
         else:
             updated[k] = copy.deepcopy(v)
 
-    if updated.get("asset_type") == "user_clip":
+    if remove_broll:
+        updated.pop("broll_meta", None)
+        updated["image"] = None
+        if raw_footage:
+            updated["asset_type"] = "user_clip"
+            updated["clip"] = raw_footage
+            r_st = updated.get("raw_audio_start")
+            r_en = updated.get("raw_audio_end")
+            if r_st is not None:
+                updated["source_start"] = float(r_st)
+                if r_en is not None and float(r_en) > float(r_st):
+                    updated["source_end"] = float(r_en)
+                    updated["duration"] = round(float(r_en) - float(r_st), 3)
+            updated["audio_from_raw"] = False
+        else:
+            updated["asset_type"] = "stock_video"
+            updated["clip"] = None
+            updated["license_meta"] = make_license_meta("pending_resolution", "", "pending", utc_now_iso())
+
+    if updated.get("asset_type") == "user_clip" or (updated.get("broll_meta") and updated.get("clip")):
         dur = max(0.5, float(updated.get("duration") or 1.0))
         st = max(0.0, float(updated.get("source_start") or 0.0))
         old_dur = float(existing.get("duration") or dur)
@@ -2721,6 +2834,15 @@ def _apply_scene_patch(existing: Dict[str, Any], patch: Dict[str, Any], raw_foot
         elif not end_explicitly_changed and abs((float(updated.get("source_end") or 0.0) - st) - dur) > 0.05:
             updated["source_end"] = round(st + dur, 3)
 
+        # Preserve talking-head original audio underneath scene B-roll!
+        if raw_footage and ((updated.get("clip") and str(updated.get("clip")) != str(raw_footage)) or updated.get("image")) and "audio_from_raw" not in patch:
+            if updated.get("raw_audio_start") is None:
+                updated["raw_audio_start"] = float(existing.get("raw_audio_start") if existing.get("raw_audio_start") is not None else (existing.get("source_start") or 0.0))
+            if updated.get("raw_audio_end") is None:
+                updated["raw_audio_end"] = float(existing.get("raw_audio_end") if existing.get("raw_audio_end") is not None else (updated["raw_audio_start"] + float(updated.get("duration") or dur)))
+            updated["audio_from_raw"] = True
+            updated["preserve_original_audio"] = True
+
     if updated.get("asset_type") == "motion_card":
         if updated.get("card_type") in (None, "", "none"):
             updated["card_type"] = "title_card"
@@ -2729,7 +2851,7 @@ def _apply_scene_patch(existing: Dict[str, Any], patch: Dict[str, Any], raw_foot
             updated["license_meta"] = make_license_meta(
                 "studio_motion_card", "local://motion_card", "Generated locally (CC0)", utc_now_iso()
             )
-    elif updated.get("asset_type") == "user_clip" and not updated.get("clip") and raw_footage:
+    elif updated.get("asset_type") == "user_clip" and not updated.get("clip") and not updated.get("image") and raw_footage:
         updated["clip"] = raw_footage
     elif updated.get("asset_type") == "stock_video" and not updated.get("clip"):
         src = str((updated.get("license_meta") or {}).get("source") or "")

@@ -185,10 +185,132 @@ def _extract_16k_mono_wav(media_path: str, out_wav: str) -> bool:
         out_wav,
     ]
     try:
-        subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=60)
+        subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=180)
         return os.path.exists(out_wav) and os.path.getsize(out_wav) > 1024
     except Exception:
         return False
+
+
+def _split_wav_chunks(wav_path: str, chunk_dir: str, chunk_sec: int = 120) -> List[Tuple[str, float]]:
+    """Split a long WAV into <= ~4MB 120s segments paired with exact cumulative start offsets."""
+    dur = _media_duration(wav_path)
+    size_bytes = os.path.getsize(wav_path) if os.path.exists(wav_path) else 0
+    if dur <= chunk_sec and size_bytes <= 14 * 1024 * 1024:
+        return [(wav_path, 0.0)]
+
+    os.makedirs(chunk_dir, exist_ok=True)
+    pattern = os.path.join(chunk_dir, "chunk_%03d.wav")
+    cmd = [
+        FFMPEG_BIN, "-y", "-i", wav_path,
+        "-f", "segment", "-segment_time", str(chunk_sec),
+        "-c", "copy", pattern,
+    ]
+    try:
+        subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=120)
+    except Exception:
+        return [(wav_path, 0.0)]
+
+    files = sorted(
+        os.path.join(chunk_dir, fn)
+        for fn in os.listdir(chunk_dir)
+        if fn.startswith("chunk_") and fn.endswith(".wav")
+    )
+    if not files:
+        return [(wav_path, 0.0)]
+
+    chunks: List[Tuple[str, float]] = []
+    offset = 0.0
+    for fpath in files:
+        cdur = _media_duration(fpath)
+        if os.path.getsize(fpath) > 1024 and cdur > 0.05:
+            chunks.append((fpath, round(offset, 3)))
+            offset += cdur
+    return chunks or [(wav_path, 0.0)]
+
+
+def _transcribe_single_chunk_freellm(
+    wav_path: str,
+    base_url: str,
+    api_key: str,
+    iso_lang: Optional[str],
+    language: Optional[str],
+) -> Tuple[Optional[Dict[str, Any]], str]:
+    if not base_url or not api_key:
+        return None, "FreeLLMAPI credentials missing"
+    boundary = "----WhisperBoundary98a71b"
+    with open(wav_path, "rb") as fh:
+        wav_bytes = fh.read()
+    parts: List[bytes] = [
+        (
+            f'--{boundary}\r\n'
+            f'Content-Disposition: form-data; name="file"; filename="audio.wav"\r\n'
+            f'Content-Type: audio/wav\r\n\r\n'
+        ).encode("utf-8") + wav_bytes + b"\r\n",
+        f'--{boundary}\r\nContent-Disposition: form-data; name="model"\r\n\r\nwhisper-1\r\n'.encode("utf-8"),
+        f'--{boundary}\r\nContent-Disposition: form-data; name="response_format"\r\n\r\nverbose_json\r\n'.encode("utf-8"),
+        f'--{boundary}\r\nContent-Disposition: form-data; name="timestamp_granularities[]"\r\n\r\nword\r\n'.encode("utf-8"),
+    ]
+    if iso_lang and str(language or "").lower() != "hinglish":
+        parts.append(
+            f'--{boundary}\r\nContent-Disposition: form-data; name="language"\r\n\r\n{iso_lang}\r\n'.encode("utf-8")
+        )
+    parts.append(f"--{boundary}--\r\n".encode("utf-8"))
+    req = urllib.request.Request(
+        f"{base_url}/audio/transcriptions",
+        data=b"".join(parts),
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": f"multipart/form-data; boundary={boundary}",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=75) as resp:
+            return json.loads(resp.read().decode("utf-8")), ""
+    except urllib.error.HTTPError as exc:
+        try:
+            err_body = exc.read().decode("utf-8", errors="ignore")[:220]
+        except Exception:
+            err_body = ""
+        return None, f"HTTP {exc.code}: {err_body or exc.reason}"
+    except Exception as exc:
+        return None, str(exc)
+
+
+def _merge_whisper_chunk_payload(
+    raw_data: Dict[str, Any],
+    offset_sec: float,
+    chunk_dur: float,
+    language: Optional[str],
+    seg_id_start: int,
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], str]:
+    raw_segs = raw_data.get("segments") or []
+    clean_segs: List[Dict[str, Any]] = []
+    words: List[Dict[str, Any]] = []
+    for w in (raw_data.get("words") or []):
+        wt = str(w.get("word") or "").strip()
+        if wt:
+            wst = round(offset_sec + float(w.get("start") or 0.0), 3)
+            wen = round(max(wst + 0.04, offset_sec + float(w.get("end") or 0.0)), 3)
+            words.append({"word": wt, "start": wst, "end": wen})
+    cur_id = seg_id_start
+    for sg in raw_segs:
+        st = round(offset_sec + float(sg.get("start") or 0.0), 3)
+        en = round(max(st + 0.15, offset_sec + float(sg.get("end") or (float(sg.get("start") or 0.0) + 1.0))), 3)
+        txt = re.sub(r"\s+", " ", str(sg.get("text") or "")).strip()
+        if not txt:
+            continue
+        clean_segs.append({"id": cur_id, "start": st, "end": en, "text": txt})
+        if not raw_data.get("words"):
+            words.extend(_distribute_words_in_segment(txt, st, en, cur_id))
+        cur_id += 1
+    full_txt = re.sub(r"\s+", " ", str(raw_data.get("text") or "")).strip()
+    if full_txt and not clean_segs:
+        end_t = round(offset_sec + max(1.0, chunk_dur), 3)
+        clean_segs = [{"id": cur_id, "start": round(offset_sec, 3), "end": end_t, "text": full_txt}]
+    if full_txt and not words:
+        words = _distribute_words_in_segment(full_txt, round(offset_sec, 3), round(offset_sec + max(1.0, chunk_dur), 3), cur_id)
+    return clean_segs, words, (full_txt or " ".join(s["text"] for s in clean_segs))
 
 
 def transcribe_with_whisper(
@@ -197,162 +319,101 @@ def transcribe_with_whisper(
     config: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
-    Transcribe speech with timestamps using Whisper:
-    Tier 1: FreeLLMAPI /v1/audio/transcriptions (whisper-1 verbose_json)
-    Tier 2: Local whisper / whisper-cpp binary if installed
-    Returns {ok, text, language, duration, segments, words, engine, error}.
+    Transcribe speech with chunked timestamps using Whisper:
+    Tier 0: Groq Whisper (whisper-large-v3-turbo / v3) with auto 120s chunking for large videos
+    Tier 1: FreeLLMAPI /v1/audio/transcriptions chunk fallback
+    Tier 2: Local whisper / whisper-cpp CLI if installed
+    Returns {ok, text, language, duration, segments, words, engine, chunks_total, chunks_ok, partial, error}.
     """
     if not media_path or not os.path.exists(media_path):
-        return {"ok": False, "text": "", "language": "", "duration": 0.0, "segments": [], "words": [], "engine": "none", "error": "Audio/video file not found"}
+        return {"ok": False, "text": "", "language": "", "duration": 0.0, "segments": [], "words": [], "engine": "none", "chunks_total": 0, "chunks_ok": 0, "partial": False, "error": "Audio/video file not found"}
 
     cfg = _load_env(config)
     base_url = str(cfg.get("LLM_BASE_URL") or "").strip().rstrip("/")
     api_key = str(cfg.get("LLM_API_KEY") or "").strip()
-    iso_lang = _ISO_LANG_MAP.get(str(language or "").strip().lower(), None)
+    lang_norm = str(language or "").strip().lower()
+    iso_lang = None if lang_norm == "hinglish" else _ISO_LANG_MAP.get(lang_norm, None)
 
     with tempfile.TemporaryDirectory(prefix="whisper_asr_") as tmp_dir:
         wav_path = os.path.join(tmp_dir, "asr_16k.wav")
         if not _extract_16k_mono_wav(media_path, wav_path):
-            return {"ok": False, "text": "", "language": "", "duration": 0.0, "segments": [], "words": [], "engine": "none", "error": "No decodable audio stream"}
+            return {"ok": False, "text": "", "language": "", "duration": 0.0, "segments": [], "words": [], "engine": "none", "chunks_total": 0, "chunks_ok": 0, "partial": False, "error": "No decodable audio stream"}
 
         dur = _media_duration(wav_path)
+        chunk_dir = os.path.join(tmp_dir, "chunks")
+        os.makedirs(chunk_dir, exist_ok=True)
+        chunks = _split_wav_chunks(wav_path, chunk_dir, chunk_sec=120)
 
-        # Tier 0: Groq Whisper (whisper-large-v3-turbo) via unified key pool
+        merged_segs: List[Dict[str, Any]] = []
+        merged_words: List[Dict[str, Any]] = []
+        merged_texts: List[str] = []
+        engines_used: List[str] = []
+        last_err = ""
+        chunks_ok = 0
+
         try:
             import llm_router
-            groq_data = llm_router.transcribe_audio_groq(wav_path, language=iso_lang, timeout=45.0)
-            if isinstance(groq_data, dict) and (groq_data.get("text") or groq_data.get("segments")):
-                raw_segs = groq_data.get("segments") or []
-                clean_segs: List[Dict[str, Any]] = []
-                words: List[Dict[str, Any]] = []
-                for w in (groq_data.get("words") or []):
-                    wt = str(w.get("word") or "").strip()
-                    if wt:
-                        words.append({
-                            "word": wt,
-                            "start": round(float(w.get("start") or 0.0), 3),
-                            "end": round(float(w.get("end") or 0.0), 3),
-                        })
-                for idx, sg in enumerate(raw_segs):
-                    st = round(float(sg.get("start") or 0.0), 3)
-                    en = round(max(st + 0.15, float(sg.get("end") or (st + 1.0))), 3)
-                    txt = re.sub(r"\s+", " ", str(sg.get("text") or "")).strip()
-                    if txt:
-                        clean_segs.append({"id": idx + 1, "start": st, "end": en, "text": txt})
-                        if not words:
-                            words.extend(_distribute_words_in_segment(txt, st, en, idx + 1))
-                full_text = re.sub(r"\s+", " ", str(groq_data.get("text") or "")).strip()
-                if full_text and not clean_segs:
-                    clean_segs = [{"id": 1, "start": 0.0, "end": round(max(1.0, dur), 3), "text": full_text}]
-                if full_text and not words:
-                    words = _distribute_words_in_segment(full_text, 0.0, round(max(1.0, dur), 3), 1)
-                if clean_segs or full_text:
-                    return {
-                        "ok": True,
-                        "text": full_text or " ".join(s["text"] for s in clean_segs),
-                        "language": str(groq_data.get("language") or language or "auto"),
-                        "duration": round(dur, 3),
-                        "segments": clean_segs,
-                        "words": words,
-                        "engine": str(groq_data.get("_engine") or "groq/whisper-large-v3-turbo"),
-                        "error": None,
-                    }
         except Exception:
-            pass
+            llm_router = None  # type: ignore
 
-        # Tier 1: FreeLLMAPI /v1/audio/transcriptions
-        if base_url and api_key:
-            boundary = "----WhisperBoundary98a71b"
-            with open(wav_path, "rb") as fh:
-                wav_bytes = fh.read()
-            parts: List[bytes] = [
-                (
-                    f'--{boundary}\r\n'
-                    f'Content-Disposition: form-data; name="file"; filename="audio.wav"\r\n'
-                    f'Content-Type: audio/wav\r\n\r\n'
-                ).encode("utf-8") + wav_bytes + b"\r\n",
-                (
-                    f'--{boundary}\r\n'
-                    f'Content-Disposition: form-data; name="model"\r\n\r\nwhisper-1\r\n'
-                ).encode("utf-8"),
-                (
-                    f'--{boundary}\r\n'
-                    f'Content-Disposition: form-data; name="response_format"\r\n\r\nverbose_json\r\n'
-                ).encode("utf-8"),
-                (
-                    f'--{boundary}\r\n'
-                    f'Content-Disposition: form-data; name="timestamp_granularities[]"\r\n\r\nword\r\n'
-                ).encode("utf-8"),
-            ]
-            if iso_lang and language != "hinglish":
-                parts.append(
-                    f'--{boundary}\r\nContent-Disposition: form-data; name="language"\r\n\r\n{iso_lang}\r\n'.encode("utf-8")
-                )
-            parts.append(f"--{boundary}--\r\n".encode("utf-8"))
-            body = b"".join(parts)
+        for ch_path, offset_sec in chunks:
+            ch_dur = _media_duration(ch_path)
+            chunk_payload: Optional[Dict[str, Any]] = None
+            chunk_engine = ""
 
-            req = urllib.request.Request(
-                f"{base_url}/audio/transcriptions",
-                data=body,
-                headers={
-                    "Authorization": f"Bearer {api_key}",
-                    "Content-Type": f"multipart/form-data; boundary={boundary}",
-                },
-                method="POST",
-            )
-            try:
-                with urllib.request.urlopen(req, timeout=45) as resp:
-                    data = json.loads(resp.read().decode("utf-8"))
-                raw_segs = data.get("segments") or []
-                clean_segs: List[Dict[str, Any]] = []
-                words: List[Dict[str, Any]] = []
-
-                if isinstance(data.get("words"), list) and data["words"]:
-                    for w in data["words"]:
-                        wt = str(w.get("word") or "").strip()
-                        if wt:
-                            words.append({
-                                "word": wt,
-                                "start": round(float(w.get("start") or 0.0), 3),
-                                "end": round(float(w.get("end") or 0.0), 3),
-                            })
-
-                for idx, sg in enumerate(raw_segs):
-                    st = round(float(sg.get("start") or 0.0), 3)
-                    en = round(max(st + 0.15, float(sg.get("end") or (st + 1.0))), 3)
-                    txt = re.sub(r"\s+", " ", str(sg.get("text") or "")).strip()
-                    if not txt:
-                        continue
-                    clean_segs.append({"id": idx + 1, "start": st, "end": en, "text": txt})
-                    if not words:
-                        words.extend(_distribute_words_in_segment(txt, st, en, idx + 1))
-
-                full_text = re.sub(r"\s+", " ", str(data.get("text") or "")).strip()
-                if full_text and not clean_segs:
-                    clean_segs = [{"id": 1, "start": 0.0, "end": round(max(1.0, dur), 3), "text": full_text}]
-                if full_text and not words:
-                    words = _distribute_words_in_segment(full_text, 0.0, max(1.0, dur), 1)
-
-                return {
-                    "ok": True,
-                    "text": full_text,
-                    "language": str(data.get("language") or language or "auto"),
-                    "duration": round(float(data.get("duration") or dur), 3),
-                    "segments": clean_segs,
-                    "words": words,
-                    "engine": "freellm_whisper",
-                    "error": None,
-                }
-            except urllib.error.HTTPError as exc:
+            if llm_router is not None:
                 try:
-                    err_body = exc.read().decode("utf-8", errors="ignore")[:220]
-                except Exception:
-                    err_body = ""
-                last_err = f"HTTP {exc.code}: {err_body or exc.reason}"
-            except Exception as exc:
-                last_err = str(exc)
-        else:
-            last_err = "FreeLLMAPI credentials missing"
+                    groq_res = llm_router.transcribe_audio_groq(
+                        ch_path,
+                        language=("hinglish" if lang_norm == "hinglish" else iso_lang),
+                        timeout=90.0,
+                    )
+                    if isinstance(groq_res, dict) and (groq_res.get("text") or groq_res.get("segments")):
+                        chunk_payload = groq_res
+                        chunk_engine = str(groq_res.get("_engine") or "groq/whisper-large-v3-turbo")
+                    elif isinstance(groq_res, dict) and groq_res.get("_error"):
+                        last_err = str(groq_res.get("_error"))
+                except Exception as exc:
+                    last_err = str(exc)
+
+            if chunk_payload is None and base_url and api_key:
+                fl_res, fl_err = _transcribe_single_chunk_freellm(ch_path, base_url, api_key, iso_lang, language)
+                if isinstance(fl_res, dict) and (fl_res.get("text") or fl_res.get("segments")):
+                    chunk_payload = fl_res
+                    chunk_engine = "freellm_whisper"
+                elif fl_err:
+                    last_err = fl_err
+
+            if chunk_payload is not None:
+                c_segs, c_words, c_txt = _merge_whisper_chunk_payload(
+                    chunk_payload,
+                    offset_sec=offset_sec,
+                    chunk_dur=ch_dur,
+                    language=language,
+                    seg_id_start=len(merged_segs) + 1,
+                )
+                merged_segs.extend(c_segs)
+                merged_words.extend(c_words)
+                if c_txt:
+                    merged_texts.append(c_txt)
+                if chunk_engine and chunk_engine not in engines_used:
+                    engines_used.append(chunk_engine)
+                chunks_ok += 1
+
+        if chunks_ok > 0 and (merged_segs or merged_texts):
+            return {
+                "ok": True,
+                "text": " ".join(merged_texts).strip(),
+                "language": str(language or "auto"),
+                "duration": round(dur, 3),
+                "segments": merged_segs,
+                "words": merged_words,
+                "engine": "+".join(engines_used) or "groq/whisper",
+                "chunks_total": len(chunks),
+                "chunks_ok": chunks_ok,
+                "partial": chunks_ok < len(chunks),
+                "error": last_err if chunks_ok < len(chunks) else None,
+            }
 
         # Tier 2: Local whisper / whisper-cpp CLI if present
         whisper_cli = shutil.which("whisper") or shutil.which("whisper-cli")
@@ -360,9 +421,9 @@ def transcribe_with_whisper(
             try:
                 out_json = os.path.join(tmp_dir, "asr_16k.json")
                 if "whisper-cli" in os.path.basename(whisper_cli):
-                    subprocess.run([whisper_cli, "-f", wav_path, "-oj", "-of", os.path.join(tmp_dir, "asr_16k")], capture_output=True, timeout=60)
+                    subprocess.run([whisper_cli, "-f", wav_path, "-oj", "-of", os.path.join(tmp_dir, "asr_16k")], capture_output=True, timeout=180)
                 else:
-                    subprocess.run([whisper_cli, wav_path, "--output_format", "json", "--output_dir", tmp_dir], capture_output=True, timeout=90)
+                    subprocess.run([whisper_cli, wav_path, "--output_format", "json", "--output_dir", tmp_dir], capture_output=True, timeout=240)
                 if os.path.exists(out_json):
                     with open(out_json, "r", encoding="utf-8") as fh:
                         jdata = json.load(fh)
@@ -385,6 +446,9 @@ def transcribe_with_whisper(
                         "segments": clean_segs,
                         "words": words,
                         "engine": "local_whisper",
+                        "chunks_total": 1,
+                        "chunks_ok": 1,
+                        "partial": False,
                         "error": None,
                     }
             except Exception as exc2:
@@ -398,7 +462,10 @@ def transcribe_with_whisper(
             "segments": [],
             "words": [],
             "engine": "none",
-            "error": last_err,
+            "chunks_total": len(chunks),
+            "chunks_ok": chunks_ok,
+            "partial": False,
+            "error": last_err or "Transcription unavailable across configured providers",
         }
 
 

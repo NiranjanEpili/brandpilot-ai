@@ -31,6 +31,7 @@ from assets_audio import (
     list_supported_languages_and_voices,
     probe_capabilities,
     resolve_scene_assets,
+    search_stock_broll_candidates,
     synthesize_voice_preview,
 )
 from brief_pipeline import (
@@ -595,6 +596,8 @@ def _extract_brief_from_payload(data: Dict[str, Any]) -> Dict[str, Any]:
         "skill_id",
         "trim_silences",
         "remove_fillers",
+        "rewrite_script",
+        "auto_pilot",
         "clip_start",
         "clip_end",
     ):
@@ -613,6 +616,19 @@ def _run_render_job(job_id: str, timeline: Dict[str, Any], work_dir: str, output
             resolved_raw = _resolve_raw_video_path(resolved_tl["raw_footage"])
             if resolved_raw:
                 resolved_tl["raw_footage"] = resolved_raw
+        for sc in resolved_tl.get("scenes") or []:
+            if not isinstance(sc, dict):
+                continue
+            c_ref = sc.get("clip")
+            if isinstance(c_ref, str) and c_ref.strip() and not c_ref.strip().startswith(("http://", "https://")):
+                resolved_c = _resolve_media_ref_path(c_ref)
+                if resolved_c:
+                    sc["clip"] = resolved_c
+            img_ref = sc.get("image")
+            if isinstance(img_ref, str) and img_ref.strip() and not img_ref.strip().startswith(("http://", "https://")):
+                resolved_i = _resolve_media_ref_path(img_ref)
+                if resolved_i:
+                    sc["image"] = resolved_i
         if isinstance(resolved_tl.get("reference"), dict):
             resolved_tl["reference"] = _normalize_reference_payload(resolved_tl["reference"])
         if isinstance(resolved_tl.get("music"), dict) and resolved_tl["music"].get("file"):
@@ -1007,6 +1023,14 @@ class StudioHandler(BaseHTTPRequestHandler):
             self.send_json(posts)
             return
 
+        if path == "/api/instagram/insights":
+            uid = self._require_kalaos_auth()
+            if not uid:
+                return
+            import composio_service
+            self.send_json(composio_service.get_instagram_insights_payload(uid))
+            return
+
         if intel_api.handle_intel_get(self, path, query):
             return
 
@@ -1046,6 +1070,14 @@ class StudioHandler(BaseHTTPRequestHandler):
                 "capabilities": caps,
                 **caps,
             })
+            return
+
+        if path == "/api/broll/library":
+            self._handle_broll_library()
+            return
+
+        if path == "/api/draft/latest":
+            self._handle_get_latest_draft()
             return
 
         if path == "/api/skills":
@@ -1225,6 +1257,19 @@ class StudioHandler(BaseHTTPRequestHandler):
             uid = self._require_kalaos_auth()
             if not uid:
                 return
+            import composio_service
+            if composio_service.is_configured(uid):
+                try:
+                    conns = [c for c in composio_service.list_user_connections(uid) if c.get("toolkit") == "instagram" and c.get("status") == "ACTIVE"]
+                    if conns:
+                        res = composio_service.sync_instagram_account(uid)
+                        self.send_json({"ok": True, "toolkit": "instagram", "count": res.get("post_count", 0), **res}, status=200)
+                        return
+                except Exception as exc:
+                    err_s = str(exc)
+                    is_exp = composio_service._is_auth_expired_error(err_s)
+                    self.send_json({"ok": False, "error": err_s, "needsReconnect": is_exp, "tokenExpired": is_exp}, status=(401 if is_exp else 400))
+                    return
             code, payload = kalaos_backend.ig_sync(uid)
             self.send_json(payload, status=code)
             return
@@ -1248,6 +1293,10 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         if path == "/api/broll/suggest":
             self._handle_broll_suggest()
+            return
+
+        if path == "/api/broll/search":
+            self._handle_broll_search()
             return
 
         if path == "/api/voice_preview":
@@ -1557,6 +1606,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n".encode("latin1") + raw_body
         )
 
+        _IMG_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif"}
         uploaded: List[Dict[str, Any]] = []
         for part in msg.iter_parts():
             fname = part.get_filename()
@@ -1568,24 +1618,93 @@ class StudioHandler(BaseHTTPRequestHandler):
             saved_path = os.path.join(BROLL_DIR, unique_name)
             with open(saved_path, "wb") as f:
                 f.write(payload)
-            info = get_media_info(saved_path)
-            sc_info = detect_scenes_pyscenedetect(saved_path)
-            uploaded.append({
-                "filename": os.path.basename(fname),
-                "stored_name": unique_name,
-                "path": saved_path,
-                "url": f"/uploads/broll/{unique_name}",
-                "duration": info.get("duration", 0.0),
-                "width": info.get("width", 1080),
-                "height": info.get("height", 1920),
-                "scenes": sc_info.get("scenes") or [],
-                "scene_engine": sc_info.get("engine", "none"),
-            })
+            is_img = ext in _IMG_EXTS
+            if is_img:
+                uploaded.append({
+                    "filename": os.path.basename(fname),
+                    "stored_name": unique_name,
+                    "path": saved_path,
+                    "url": f"/uploads/broll/{unique_name}",
+                    "kind": "image",
+                    "duration": 4.0,
+                    "width": 1080,
+                    "height": 1920,
+                    "scenes": [],
+                    "scene_engine": "image",
+                })
+            else:
+                info = get_media_info(saved_path)
+                sc_info = detect_scenes_pyscenedetect(saved_path)
+                uploaded.append({
+                    "filename": os.path.basename(fname),
+                    "stored_name": unique_name,
+                    "path": saved_path,
+                    "url": f"/uploads/broll/{unique_name}",
+                    "kind": "video",
+                    "duration": info.get("duration", 0.0),
+                    "width": info.get("width", 1080),
+                    "height": info.get("height", 1920),
+                    "scenes": sc_info.get("scenes") or [],
+                    "scene_engine": sc_info.get("engine", "none"),
+                })
 
         if not uploaded:
             self.send_json({"success": False, "error": "No B-roll files found in upload"}, 400)
             return
         self.send_json({"success": True, "ok": True, "clips": uploaded})
+
+    def _handle_broll_library(self) -> None:
+        _IMG_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif"}
+        _VID_EXTS = {".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi"}
+        items: List[Dict[str, Any]] = []
+        for fn in sorted(os.listdir(BROLL_DIR), reverse=True):
+            fp = os.path.join(BROLL_DIR, fn)
+            if not os.path.isfile(fp) or os.path.getsize(fp) < 256:
+                continue
+            ext = os.path.splitext(fn)[1].lower()
+            if ext not in _IMG_EXTS and ext not in _VID_EXTS:
+                continue
+            is_img = ext in _IMG_EXTS
+            dur = 4.0 if is_img else float(get_media_info(fp).get("duration") or 0.0)
+            items.append({
+                "filename": fn,
+                "stored_name": fn,
+                "path": fp,
+                "url": f"/uploads/broll/{fn}",
+                "kind": "image" if is_img else "video",
+                "duration": round(dur, 2),
+                "size_bytes": os.path.getsize(fp),
+            })
+        self.send_json({"success": True, "ok": True, "clips": items[:40]})
+
+    def _handle_get_latest_draft(self) -> None:
+        p = os.path.join(EXPORT_DIR, "timeline.json")
+        if not os.path.isfile(p):
+            self.send_json({"success": True, "ok": True, "timeline": None})
+            return
+        try:
+            with open(p, "r", encoding="utf-8") as fh:
+                tl = json.load(fh)
+            self.send_json({"success": True, "ok": True, "timeline": tl})
+        except Exception as exc:
+            self.send_json({"success": False, "error": str(exc)}, 500)
+
+    def _handle_broll_search(self) -> None:
+        try:
+            data = self._read_json_body()
+        except Exception as exc:
+            self.send_json({"success": False, "error": f"Invalid JSON body: {exc}"}, 400)
+            return
+        q = str(data.get("query") or data.get("topic") or "").strip()
+        try:
+            limit = max(1, min(16, int(data.get("limit") or 8)))
+        except (TypeError, ValueError):
+            limit = 8
+        try:
+            res = search_stock_broll_candidates(q, config=CONFIG, limit=limit)
+            self.send_json({"success": True, **res})
+        except Exception as exc:
+            self.send_json({"success": False, "error": f"Stock search failed: {exc}"}, 500)
 
     def _handle_broll_suggest(self) -> None:
         try:
@@ -1715,6 +1834,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             "skill_id",
             "trim_silences",
             "remove_fillers",
+            "rewrite_script",
+            "auto_pilot",
         ):
             if opt_key in data and opt_key not in edits:
                 edits[opt_key] = copy.deepcopy(data[opt_key])
@@ -1740,6 +1861,12 @@ class StudioHandler(BaseHTTPRequestHandler):
         except Exception as exc:
             self.send_json({"success": False, "error": f"Failed to apply storyboard edits: {exc}"}, 400)
             return
+
+        try:
+            with open(os.path.join(EXPORT_DIR, "timeline.json"), "w", encoding="utf-8") as fh:
+                json.dump(updated, fh, indent=2, ensure_ascii=False)
+        except Exception:
+            pass
 
         self.send_json({"success": True, "timeline": updated})
 
@@ -1798,6 +1925,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             "skill_id",
             "trim_silences",
             "remove_fillers",
+            "rewrite_script",
+            "auto_pilot",
         ):
             if opt_key in data and opt_key not in edits:
                 edits[opt_key] = copy.deepcopy(data[opt_key])

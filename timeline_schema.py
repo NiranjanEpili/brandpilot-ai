@@ -970,6 +970,12 @@ def _normalize_brief(brief: Any) -> Dict[str, Any]:
         out_brief["skill_id"] = skill_id
     if "remove_fillers" in src:
         out_brief["remove_fillers"] = bool(src.get("remove_fillers"))
+    if "rewrite_script" in src:
+        out_brief["rewrite_script"] = bool(src.get("rewrite_script"))
+    if "auto_pilot" in src:
+        out_brief["auto_pilot"] = bool(src.get("auto_pilot"))
+    if src.get("recommended_skill_id"):
+        out_brief["recommended_skill_id"] = str(src.get("recommended_skill_id"))
     return out_brief
 
 
@@ -1292,6 +1298,10 @@ def _normalize_scene(
         normalized["reference_entity"] = s["reference_entity"].strip()[:100]
     if isinstance(s.get("reference_image"), str) and s["reference_image"].strip():
         normalized["reference_image"] = s["reference_image"].strip()[:512]
+    if s.get("preserve_original_audio"):
+        normalized["preserve_original_audio"] = True
+    if isinstance(s.get("broll_meta"), dict):
+        normalized["broll_meta"] = copy.deepcopy(s["broll_meta"])
     if s.get("audio_from_raw"):
         normalized["audio_from_raw"] = True
         normalized["raw_audio_start"] = max(0.0, round(_coerce_float(s.get("raw_audio_start"), 0.0), 3))
@@ -1456,6 +1466,10 @@ def validate_timeline(timeline: dict) -> dict:
     }
     if isinstance(out.get("research"), dict):
         result["research"] = copy.deepcopy(out["research"])
+    if isinstance(out.get("asr_status"), dict):
+        result["asr_status"] = copy.deepcopy(out["asr_status"])
+    if isinstance(out.get("transcript"), str):
+        result["transcript"] = out["transcript"]
     if raw_brolls:
         result["broll_clips"] = copy.deepcopy(raw_brolls)
     if raw_suggestions:

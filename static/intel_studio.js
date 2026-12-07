@@ -1142,17 +1142,34 @@
   };
 
   /* =========================================================================
-   * COMPOSIO MULTI-USER SOCIAL CONNECT HUB (IG, YT, TIKTOK, LINKEDIN, X)
+   * INSTAGRAM INSIGHTS + COMPOSIO MULTI-USER SOCIAL CONNECT HUB
    * ========================================================================= */
   window.renderComposioSocialHub = async function (box, forceRefresh) {
+    box.innerHTML = _skeletonCards(3, 'Loading Instagram Insights & connected social accounts…');
     const statusUrl = forceRefresh ? '/api/composio/status?refresh=1' : '/api/composio/status';
-    const [st, postsRes] = await Promise.all([
-      _authFetch(statusUrl),
-      _authFetch('/api/instagram/posts').catch(() => ({ syncedAt: null, posts: [] })),
+    const [stRes, insRes] = await Promise.all([
+      _authFetch(statusUrl).catch(e => ({ _err: e.message, configured: false, toolkits: [] })),
+      _authFetch('/api/instagram/insights').catch(e => ({ _err: e.message, connected: false, posts: [] })),
     ]);
 
+    const st = stRes || { configured: false, toolkits: [] };
+    const ins = insRes || { connected: false, posts: [] };
+    const igTk = (st.toolkits || []).find(t => t.slug === 'instagram');
     let html = '';
-    if (!st.configured) {
+
+    // 1) Token expired / invalid / permission error banner with Retry & Reconnect
+    const igErr = ins.error || (igTk && igTk.error) || st._err || '';
+    if (ins.tokenExpired || ins.needsReconnect || (igErr && (ins.connected || igTk?.connected))) {
+      html += `<div class="priv-note" style="background:var(--red-soft);border-color:rgba(220,38,38,.35);color:var(--red);margin-bottom:16px">
+        <span>⚠️</span>
+        <span style="flex:1"><b>Instagram Connection Issue:</b> ${esc(igErr || 'Your Instagram access token has expired or permissions are incomplete.')}</span>
+        <button class="btn btn-ghost btn-sm" onclick="window._composioSync ? window._composioSync('instagram') : igSync()">↻ Retry Sync</button>
+        <button class="btn btn-primary btn-sm" onclick="${ins.source === 'direct_oauth' && ins.connectUrl ? `window.location.href='${escA(ins.connectUrl)}'` : `window._composioConnect('instagram')`}">Reconnect Instagram</button>
+      </div>`;
+    }
+
+    // 2) Composio Setup Card or Active Banner
+    if (!st.configured && !ins.directConfigured) {
       html += `<div class="card card-p" style="margin-bottom:16px;border-color:var(--amber);background:var(--amber-soft)">
         <b style="font-size:14.5px">🔑 Enable Multi-User Social OAuth via Composio</b>
         <p style="font-size:12.5px;color:var(--ink2);margin:6px 0 10px;line-height:1.55">
@@ -1164,11 +1181,74 @@
           <a href="https://connect.composio.dev" target="_blank" rel="noopener" style="font-size:12px;color:var(--blue);font-weight:600">Open Composio Connect ↗</a>
         </div>
       </div>`;
-    } else {
+    } else if (st.configured) {
       html += `<div class="priv-note" style="background:var(--green-soft);border-color:rgba(15,157,88,.3);color:#0a6b3b">
-        <span>✅</span><span><b>Composio OAuth Active:</b> Connect your personal accounts below — each BrandPilot user maintains isolated tokens, insights &amp; best posting windows.</span>
+        <span>✅</span><span><b>Composio OAuth Active:</b> Connected social accounts maintain isolated per-user tokens, real insights &amp; best posting windows.</span>
       </div>`;
     }
+
+    // 3) Dedicated Instagram Insights Overview Section (Real Data Only — Graceful Unavailable Handling)
+    const prof = ins.profile || {};
+    const agg = ins.aggregated || {};
+    const acctIns = ins.accountInsights || {};
+    const igPosts = ins.posts || [];
+    const fmtVal = (v, suffix = '') => (v === null || v === undefined || v === '')
+      ? '<span style="color:var(--ink3);font-size:13px" title="Metric unavailable for this account/media scope">—</span>'
+      : `${Number(v).toLocaleString('en-IN')}${suffix}`;
+
+    html += `<div class="card card-p" style="margin-bottom:18px;border-color:rgba(37,99,235,.22)">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px">
+        <div style="display:flex;align-items:center;gap:12px;min-width:0">
+          ${prof.profile_picture_url ? `<img src="${escA(prof.profile_picture_url)}" style="width:48px;height:48px;border-radius:14px;object-fit:cover;flex:none">` : `<div class="ic-badge" style="width:48px;height:48px;border-radius:14px;background:var(--blue-soft);color:var(--blue);font-weight:800;font-size:16px">IG</div>`}
+          <div style="min-width:0">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <b style="font-size:16px">${ins.connected ? ('@' + esc((ins.username || prof.username || 'instagram').replace(/^@/, ''))) : 'Instagram Insights'}</b>
+              <span class="chip ${ins.connected && !ins.tokenExpired ? 'chip-green' : (ins.tokenExpired ? 'chip-red' : 'chip-gray')}">${ins.connected && !ins.tokenExpired ? 'Connected' : (ins.tokenExpired ? 'Token Expired' : 'Not Connected')}</span>
+            </div>
+            <div style="font-size:12px;color:var(--ink2);margin-top:3px">
+              ${ins.connected
+                ? `${esc(prof.account_type || 'Creator/Business')} ${prof.followers_count != null ? `· ${Number(prof.followers_count).toLocaleString('en-IN')} followers` : ''} ${ins.syncedAt ? `· Synced ${new Date(ins.syncedAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : '· Not synced yet'}`
+                : 'Connect your Instagram Business or Creator account to view real post & account insights.'}
+            </div>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          ${ins.connected
+            ? `<button class="btn btn-primary btn-sm" onclick="${ins.source === 'composio' ? "window._composioSync('instagram')" : 'igSync()'}">↻ Sync Insights</button>
+               <button class="btn btn-ghost btn-sm" onclick="${ins.source === 'direct_oauth' && ins.connectUrl ? `window.location.href='${escA(ins.connectUrl)}'` : "window._composioConnect('instagram')"}">Reconnect</button>`
+            : `<button class="btn btn-primary btn-sm" ${(!st.configured && !ins.directConfigured) ? 'disabled' : ''} onclick="${(!st.configured && ins.directConfigured && ins.connectUrl) ? `window.location.href='${escA(ins.connectUrl)}'` : "window._composioConnect('instagram')"}">Connect Instagram →</button>`}
+        </div>
+      </div>`;
+
+    if (ins.connected) {
+      const kpis = [
+        ['Followers', fmtVal(prof.followers_count)],
+        ['Total Reach (Synced)', fmtVal(acctIns.reach ?? agg.reach)],
+        ['Total Views / Plays', fmtVal(agg.views)],
+        ['Total Likes', fmtVal(agg.likes)],
+        ['Saves + Shares', (agg.saved != null || agg.shares != null) ? fmtVal((agg.saved || 0) + (agg.shares || 0)) : fmtVal(null)],
+        ['Avg Engagement Rate', agg.avg_engagement_rate != null ? `${agg.avg_engagement_rate}%` : fmtVal(null)],
+      ];
+      html += `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px;margin-bottom:10px">
+        ${kpis.map(([lbl, val]) => `<div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:12px">
+          <div style="font-size:11px;color:var(--ink3);font-weight:600;text-transform:uppercase;letter-spacing:.04em">${lbl}</div>
+          <div class="mono" style="font-size:19px;font-weight:700;margin-top:4px;color:var(--ink)">${val}</div>
+        </div>`).join('')}
+      </div>`;
+      if (prof.best_posting_window) {
+        html += `<div class="mono" style="font-size:11.5px;color:var(--green);margin-top:4px">⏱ Best Posting Window: ${esc(prof.best_posting_window)}</div>`;
+      }
+      if (!igPosts.length) {
+        html += `<div style="margin-top:12px;padding:18px;border-radius:12px;border:1px dashed var(--border2);background:var(--bg);text-align:center">
+          <div style="font-weight:700;font-size:14px">No posts synced yet</div>
+          <div style="font-size:12.5px;color:var(--ink2);margin:4px 0 12px">Click <b>Sync Insights</b> to fetch your latest 25 Instagram posts &amp; Reels performance directly from Meta.</div>
+          <button class="btn btn-blue btn-sm" onclick="${ins.source === 'composio' ? "window._composioSync('instagram')" : 'igSync()'}">↻ Sync Instagram Insights Now</button>
+        </div>`;
+      } else if ((agg.unavailable_metrics || []).length) {
+        html += `<div style="margin-top:8px;font-size:11.5px;color:var(--ink3)">Note: Some insight metrics (${esc((agg.unavailable_metrics || []).join(', '))}) returned unavailable from Meta Graph for certain posts (for example, media posted within 24h or standard personal/IG Login tokens without Facebook Page Insights).</div>`;
+      }
+    }
+    html += `</div>`;
 
     const cards = (st.toolkits || []).map(tk => {
       const acctLabel = tk.account_label || (tk.slug === 'instagram' && tk.username ? '@' + tk.username.replace(/^@/, '') : (tk.slug === 'youtube' && tk.channel_title ? tk.channel_title : ''));
@@ -1193,9 +1273,9 @@
         <div style="font-size:12.5px;color:var(--ink2);line-height:1.5;flex:1">${statsLine}${timingNote}${acctChooser}${errNote}</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--border)">
           ${!tk.connected
-            ? `<button class="btn btn-primary btn-sm" ${!st.configured ? 'disabled title="Add COMPOSIO_API_KEY above first"' : ''} onclick="window._composioConnect('${escA(tk.slug)}')">🔗 Connect ${esc(tk.slug.toUpperCase())} →</button>`
-            : `${(tk.slug === 'instagram' || tk.slug === 'youtube') ? `<button class="btn btn-primary btn-sm" onclick="window._composioSync('${escA(tk.slug)}')">↻ Sync A–Z Insights</button>` : ''}
-               <button class="btn btn-ghost btn-sm" onclick="window._composioConnect('${escA(tk.slug)}')">+ Switch / Add</button>
+            ? `<button class="btn btn-primary btn-sm" ${!st.configured ? 'disabled title="Add COMPOSIO_API_KEY above first"' : ''} onclick="window._composioConnect('${escA(tk.slug)}')">Connect ${esc(tk.slug.toUpperCase())} →</button>`
+            : `${(tk.slug === 'instagram' || tk.slug === 'youtube') ? `<button class="btn btn-primary btn-sm" onclick="window._composioSync('${escA(tk.slug)}')">↻ Sync Insights</button>` : ''}
+               <button class="btn btn-ghost btn-sm" onclick="window._composioConnect('${escA(tk.slug)}')">Switch / Reconnect</button>
                <button class="btn btn-ghost btn-sm" style="color:var(--red)" onclick="window._composioDisconnect('${escA(tk.slug)}','${escA(tk.connected_account_id)}')">Disconnect</button>`
           }
         </div>
@@ -1203,11 +1283,14 @@
     }).join('');
     const waitHtml = window._composioWaitingBanner ? `<div id="composioWaitBar" class="priv-note" style="background:#eef4ff;border-color:#93c5fd;color:#1e3a8a;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:10px"><span>⏳ <b>Waiting for ${esc(window._composioWaitingBanner.toUpperCase())} login</b> in the new tab — this tab will automatically update &amp; resume when you finish or cancel.</span><button class="btn btn-ghost btn-sm" onclick="window._cancelComposioWait()">Cancel</button></div>` : '';
     window._lastComposioStatus = st;
-    html += waitHtml + `<div class="grid2" style="margin-bottom:18px">${cards}</div>`;
+    if (cards) {
+      html += waitHtml + `<div class="sec-h" style="margin-top:6px">Connected Social Channels</div><div class="grid2" style="margin-bottom:18px">${cards}</div>`;
+    } else if (waitHtml) {
+      html += waitHtml;
+    }
 
-    const igPosts = postsRes.posts || [];
     if (igPosts.length && typeof renderIgPost === 'function') {
-      html += `<div class="sec-h">Synced Instagram Reels &amp; Post Analytics (${igPosts.length})</div><div class="grid2">${igPosts.map(renderIgPost).join('')}</div>`;
+      html += `<div class="sec-h">Post-by-Post Instagram Insights (${igPosts.length})</div><div class="grid2">${igPosts.map(renderIgPost).join('')}</div>`;
     }
     box.innerHTML = html;
   };

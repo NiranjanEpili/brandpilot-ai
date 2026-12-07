@@ -264,7 +264,9 @@ def handle_intel_write(handler: Any, method: str, path: str, query: Dict[str, Li
                 res = composio_service.sync_instagram_account(uid)
             handler.send_json({"ok": True, "toolkit": tk, **res})
         except Exception as exc:
-            handler.send_json({"error": str(exc)}, 400)
+            err_s = str(exc)
+            is_exp = composio_service._is_auth_expired_error(err_s)
+            handler.send_json({"ok": False, "error": err_s, "needsReconnect": is_exp, "tokenExpired": is_exp}, 401 if is_exp else 400)
         return True
 
     if path == "/api/composio/disconnect":

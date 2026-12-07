@@ -1093,8 +1093,118 @@ def _compute_best_posting_window(posts: List[Dict[str, Any]]) -> str:
     return f"{best_h:02d}:00 IST (Derived from your synced account analytics)"
 
 
+def _is_auth_expired_error(err_val: Any) -> bool:
+    txt = str(err_val or "").lower()
+    return any(
+        tok in txt
+        for tok in (
+            "190",
+            "oauthexception",
+            "session has expired",
+            "error validating access token",
+            "invalid oauth",
+            "token expired",
+            "expired",
+            "unauthorized",
+            "401",
+            "not connected",
+            "no active connection",
+            "connection not found",
+        )
+    )
+
+
+def _summarize_posts_insights(posts: List[Dict[str, Any]]) -> Dict[str, Any]:
+    total_likes = 0
+    total_comments = 0
+    total_reach = 0
+    total_views = 0
+    total_saves = 0
+    total_shares = 0
+    has_likes = has_comments = has_reach = has_views = has_saves = has_shares = False
+    for p in posts:
+        if not isinstance(p, dict):
+            continue
+        if p.get("likes") is not None:
+            total_likes += int(p["likes"] or 0)
+            has_likes = True
+        if p.get("comments") is not None:
+            total_comments += int(p["comments"] or 0)
+            has_comments = True
+        ins = p.get("insights") or {}
+        if ins.get("reach") is not None:
+            total_reach += int(ins["reach"] or 0)
+            has_reach = True
+        v_raw = ins.get("views") if ins.get("views") is not None else ins.get("plays")
+        if v_raw is not None:
+            total_views += int(v_raw or 0)
+            has_views = True
+        if ins.get("saved") is not None:
+            total_saves += int(ins["saved"] or 0)
+            has_saves = True
+        if ins.get("shares") is not None:
+            total_shares += int(ins["shares"] or 0)
+            has_shares = True
+
+    unavailable: List[str] = []
+    if posts:
+        if not has_reach:
+            unavailable.append("reach")
+        if not has_views:
+            unavailable.append("views")
+        if not has_saves:
+            unavailable.append("saved")
+        if not has_shares:
+            unavailable.append("shares")
+
+    eng_total = total_likes + total_comments + total_saves + total_shares
+    avg_er: Optional[float] = None
+    if has_reach and total_reach > 0:
+        avg_er = round((eng_total / float(total_reach)) * 100.0, 2)
+
+    return {
+        "post_count": len(posts),
+        "likes": total_likes if has_likes else None,
+        "comments": total_comments if has_comments else None,
+        "reach": total_reach if has_reach else None,
+        "views": total_views if has_views else None,
+        "saved": total_saves if has_saves else None,
+        "shares": total_shares if has_shares else None,
+        "avg_engagement_rate": avg_er,
+        "unavailable_metrics": unavailable,
+    }
+
+
+def _extract_ig_insights_rows(i_data: Any) -> Dict[str, Any]:
+    out: Dict[str, Any] = {}
+    rows = []
+    if isinstance(i_data, dict):
+        rows = i_data.get("data") or i_data.get("insights") or []
+    elif isinstance(i_data, list):
+        rows = i_data
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        name = str(row.get("name") or "").strip()
+        if not name:
+            continue
+        vals = row.get("values")
+        if isinstance(vals, list) and vals:
+            # Sum recent daily values when multi-day account insights are returned
+            numeric_vals = [float(v.get("value")) for v in vals if isinstance(v, dict) and isinstance(v.get("value"), (int, float))]
+            if len(numeric_vals) > 1:
+                out[name] = int(round(sum(numeric_vals)))
+            elif isinstance(vals[0], dict) and vals[0].get("value") is not None:
+                out[name] = vals[0].get("value")
+        elif isinstance(row.get("total_value"), dict) and row["total_value"].get("value") is not None:
+            out[name] = row["total_value"].get("value")
+        elif row.get("value") is not None:
+            out[name] = row.get("value")
+    return out
+
+
 def sync_instagram_account(user_id: str) -> Dict[str, Any]:
-    """Sync the user's connected Instagram Business/Creator profile, media & insights via Composio."""
+    """Sync connected Instagram Business/Creator profile, account insights, and post metrics via Composio."""
     ok_u, u_data = execute_tool(
         user_id,
         "instagram",
@@ -1102,43 +1212,106 @@ def sync_instagram_account(user_id: str) -> Dict[str, Any]:
         {},
     )
     if not ok_u or not isinstance(u_data, dict):
-        raise RuntimeError(f"Failed to read Instagram profile via Composio: {u_data}")
+        err_msg = str((u_data.get("error") if isinstance(u_data, dict) else u_data) or "Failed to read Instagram profile")
+        raise RuntimeError(
+            ("Instagram token expired or permissions revoked — please Reconnect Instagram. Details: " + err_msg)
+            if _is_auth_expired_error(err_msg)
+            else f"Failed to read Instagram profile via Composio: {err_msg}"
+        )
 
-    # Normalize nested Composio response
     prof = u_data.get("user") or u_data.get("profile") or u_data
-    ig_uid = str(prof.get("id") or prof.get("user_id") or "me")
+    ig_uid = str(prof.get("id") or prof.get("user_id") or "").strip()
 
-    ok_m, m_data = execute_tool(
-        user_id,
-        "instagram",
-        ["INSTAGRAM_GET_IG_USER_MEDIA", "INSTAGRAM_LIST_ALL_IG_MEDIA", "INSTAGRAM_GET_USER_MEDIA"],
-        {"ig_user_id": ig_uid, "limit": 25},
-    )
-    raw_media = []
-    if ok_m and isinstance(m_data, dict):
-        raw_media = m_data.get("data") or m_data.get("media") or []
-    elif ok_m and isinstance(m_data, list):
-        raw_media = m_data
+    # Fetch media across compatible Composio Instagram argument schemas
+    raw_media: List[Any] = []
+    media_error = ""
+    media_arg_candidates: List[Dict[str, Any]] = []
+    if ig_uid:
+        media_arg_candidates.extend([{"ig_user_id": ig_uid, "limit": 25}, {"user_id": ig_uid, "limit": 25}])
+    media_arg_candidates.extend([{"ig_user_id": "me", "limit": 25}, {"limit": 25}, {}])
+
+    for m_args in media_arg_candidates:
+        ok_m, m_data = execute_tool(
+            user_id,
+            "instagram",
+            ["INSTAGRAM_GET_IG_USER_MEDIA", "INSTAGRAM_LIST_ALL_IG_MEDIA", "INSTAGRAM_GET_USER_MEDIA"],
+            m_args,
+        )
+        if ok_m and isinstance(m_data, dict):
+            cand = m_data.get("data") or m_data.get("media") or m_data.get("items") or []
+            if isinstance(cand, list):
+                raw_media = cand
+                media_error = ""
+                break
+        elif ok_m and isinstance(m_data, list):
+            raw_media = m_data
+            media_error = ""
+            break
+        elif isinstance(m_data, dict) and m_data.get("error"):
+            media_error = str(m_data.get("error"))
+
+    # Optional Account-Level Insights (gracefully records unavailable metrics if personal/IG-login restricted)
+    account_insights: Dict[str, Any] = {}
+    account_insights_note = ""
+    if ig_uid:
+        for acct_metrics in ("reach,profile_views,accounts_engaged,total_interactions", "reach,profile_views", "reach"):
+            ok_ai, ai_data = execute_tool(
+                user_id,
+                "instagram",
+                ["INSTAGRAM_GET_IG_USER_INSIGHTS", "INSTAGRAM_GET_USER_INSIGHTS"],
+                {"ig_user_id": ig_uid, "metric": acct_metrics, "period": "day", "metric_type": "total_value"},
+            )
+            if not ok_ai:
+                ok_ai, ai_data = execute_tool(
+                    user_id,
+                    "instagram",
+                    ["INSTAGRAM_GET_IG_USER_INSIGHTS", "INSTAGRAM_GET_USER_INSIGHTS"],
+                    {"ig_user_id": ig_uid, "metric": acct_metrics, "period": "day"},
+                )
+            if ok_ai and ai_data:
+                extracted_ai = _extract_ig_insights_rows(ai_data)
+                if extracted_ai:
+                    account_insights = extracted_ai
+                    break
+            elif isinstance(ai_data, dict) and ai_data.get("error"):
+                account_insights_note = str(ai_data.get("error"))[:180]
 
     posts: List[Dict[str, Any]] = []
     for m in raw_media[:25]:
         if not isinstance(m, dict):
             continue
-        mid = str(m.get("id") or "")
+        mid = str(m.get("id") or "").strip()
+        mtype = str(m.get("media_type") or "").upper()
         caption = str(m.get("caption") or "")[:500]
         ins_map: Dict[str, Any] = {}
+        ins_note = ""
         if mid:
-            ok_i, i_data = execute_tool(
-                user_id,
-                "instagram",
-                ["INSTAGRAM_GET_IG_MEDIA_INSIGHTS"],
-                {"ig_media_id": mid, "metric": "reach,saved,shares,views,total_interactions"},
+            metric_sets = (
+                ("reach,saved,shares,views,total_interactions", "reach,saved,shares,plays", "reach,saved,shares", "reach")
+                if mtype in ("VIDEO", "REELS")
+                else ("reach,saved,shares,total_interactions", "reach,saved,shares", "reach")
             )
-            if ok_i and isinstance(i_data, dict):
-                for row in i_data.get("data") or []:
-                    vals = row.get("values") or []
-                    if row.get("name"):
-                        ins_map[row["name"]] = vals[0].get("value") if vals else row.get("value")
+            for metric_str in metric_sets:
+                ok_i, i_data = execute_tool(
+                    user_id,
+                    "instagram",
+                    ["INSTAGRAM_GET_IG_MEDIA_INSIGHTS"],
+                    {"ig_media_id": mid, "metric": metric_str},
+                )
+                if not ok_i:
+                    ok_i, i_data = execute_tool(
+                        user_id,
+                        "instagram",
+                        ["INSTAGRAM_GET_IG_MEDIA_INSIGHTS"],
+                        {"media_id": mid, "metric": metric_str},
+                    )
+                if ok_i and i_data:
+                    ins_map = _extract_ig_insights_rows(i_data)
+                    if ins_map:
+                        ins_note = ""
+                        break
+                elif isinstance(i_data, dict) and i_data.get("error"):
+                    ins_note = str(i_data.get("error"))[:160]
 
         posts.append({
             "id": mid,
@@ -1147,15 +1320,17 @@ def sync_instagram_account(user_id: str) -> Dict[str, Any]:
             "caption": caption,
             "permalink": m.get("permalink"),
             "timestamp": m.get("timestamp"),
-            "thumb": m.get("thumbnail_url") if m.get("media_type") == "VIDEO" else (m.get("media_url") or ""),
+            "thumb": m.get("thumbnail_url") if mtype in ("VIDEO", "REELS") else (m.get("media_url") or m.get("thumbnail_url") or ""),
             "likes": m.get("like_count"),
             "comments": m.get("comments_count"),
             "genre": kalaos_backend._classify_genre(caption),
             "insights": ins_map,
+            "insights_unavailable_reason": (ins_note or "Restricted or unavailable for this media type") if not ins_map else "",
         })
 
     synced_at = datetime.now(timezone.utc).isoformat()
     best_win = _compute_best_posting_window(posts)
+    agg = _summarize_posts_insights(posts)
     summary = {
         "username": prof.get("username"),
         "name": prof.get("name"),
@@ -1165,12 +1340,62 @@ def sync_instagram_account(user_id: str) -> Dict[str, Any]:
         "account_type": prof.get("account_type"),
         "profile_picture_url": prof.get("profile_picture_url"),
         "best_posting_window": best_win,
+        "account_insights": account_insights,
+        "account_insights_note": account_insights_note,
+        "aggregated": agg,
+        "media_error": media_error,
+        "needs_reconnect": bool(media_error and _is_auth_expired_error(media_error)),
         "synced_at": synced_at,
     }
     kalaos_backend.store.set(f"composio-ig:{user_id}", summary)
     kalaos_backend.store.set(f"ig-profile:{user_id}", summary)
-    kalaos_backend.store.set(f"ig-posts:{user_id}", {"syncedAt": synced_at, "posts": posts})
-    return {"ok": True, "profile": summary, "post_count": len(posts), "posts": posts}
+    kalaos_backend.store.set(f"ig-posts:{user_id}", {"syncedAt": synced_at, "posts": posts, "mediaError": media_error})
+    return {"ok": True, "profile": summary, "post_count": len(posts), "posts": posts, "media_error": media_error}
+
+
+def get_instagram_insights_payload(user_id: str) -> Dict[str, Any]:
+    """Return real Instagram profile, insights, aggregated metrics, and error/reconnect state."""
+    comp_status = get_full_status(user_id, refresh=False) if is_configured(user_id) else {"configured": False, "toolkits": []}
+    ig_tk = next((t for t in (comp_status.get("toolkits") or []) if t.get("slug") == "instagram"), None)
+    direct_st = kalaos_backend.ig_status(user_id)
+    comp_ig = kalaos_backend.store.get(f"composio-ig:{user_id}") or {}
+    ig_prof = kalaos_backend.store.get(f"ig-profile:{user_id}") or comp_ig or direct_st.get("profile") or {}
+    posts_obj = kalaos_backend.store.get(f"ig-posts:{user_id}") or {"syncedAt": None, "posts": []}
+    posts = posts_obj.get("posts") or []
+    agg = _summarize_posts_insights(posts)
+
+    comp_connected = bool(ig_tk and ig_tk.get("connected"))
+    direct_connected = bool(direct_st.get("connected") and not direct_st.get("tokenExpired"))
+    connected = comp_connected or direct_connected
+    token_expired = bool(direct_st.get("tokenExpired")) or bool(
+        isinstance(comp_ig, dict) and comp_ig.get("needs_reconnect")
+    ) or bool(ig_tk and _is_auth_expired_error(ig_tk.get("error")))
+
+    err_msg = (
+        (direct_st.get("error") or "")
+        or (ig_tk.get("error") if ig_tk else "")
+        or (posts_obj.get("mediaError") or "")
+        or (comp_ig.get("media_error") if isinstance(comp_ig, dict) else "")
+    )
+
+    return {
+        "ok": True,
+        "connected": connected,
+        "source": "composio" if comp_connected else ("direct_oauth" if direct_connected else "none"),
+        "composioConfigured": bool(comp_status.get("configured")),
+        "directConfigured": bool(direct_st.get("configured")),
+        "connectUrl": direct_st.get("connectUrl"),
+        "tokenExpired": token_expired,
+        "needsReconnect": token_expired or bool(err_msg and _is_auth_expired_error(err_msg)),
+        "error": err_msg,
+        "username": (ig_prof.get("username") if isinstance(ig_prof, dict) else None) or direct_st.get("username") or "",
+        "profile": ig_prof if isinstance(ig_prof, dict) else {},
+        "accountInsights": (ig_prof.get("account_insights") if isinstance(ig_prof, dict) else {}) or {},
+        "accountInsightsNote": (ig_prof.get("account_insights_note") if isinstance(ig_prof, dict) else "") or "",
+        "aggregated": agg,
+        "syncedAt": posts_obj.get("syncedAt") or (ig_prof.get("synced_at") if isinstance(ig_prof, dict) else None),
+        "posts": posts,
+    }
 
 
 def sync_youtube_account(user_id: str) -> Dict[str, Any]:

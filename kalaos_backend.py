@@ -663,8 +663,40 @@ def _ig_configured() -> bool:
 def _ig_api(path: str, params: Dict[str, str], token: str) -> Dict[str, Any]:
     qs = urllib.parse.urlencode({**params, "access_token": token})
     req = urllib.request.Request(f"{IG_GRAPH}{path}?{qs}")
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        body = ""
+        try:
+            body = exc.read().decode("utf-8", errors="ignore")
+            err_json = json.loads(body).get("error") or {}
+            msg = err_json.get("message") or body or str(exc)
+            code = err_json.get("code")
+            if code in (190, 463, 467) or exc.code == 401 or "expired" in str(msg).lower():
+                raise RuntimeError(f"INSTAGRAM_TOKEN_EXPIRED:{msg}") from exc
+            raise RuntimeError(f"Instagram Graph API ({code or exc.code}): {msg}") from exc
+        except RuntimeError:
+            raise
+        except Exception as exc2:
+            raise RuntimeError(f"Instagram Graph API HTTP {exc.code}: {body[:200]}") from exc2
+
+
+def _parse_expires_ms(val: Any) -> int:
+    if not val:
+        return 0
+    if isinstance(val, (int, float)):
+        num = int(val)
+        return num * 1000 if 0 < num < 10_000_000_000 else num
+    s = str(val).strip()
+    if s.isdigit():
+        num = int(s)
+        return num * 1000 if 0 < num < 10_000_000_000 else num
+    try:
+        dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+        return int(dt.timestamp() * 1000)
+    except Exception:
+        return 0
 
 
 def ig_status(user_id: str = "default") -> Dict[str, Any]:
@@ -684,12 +716,19 @@ def ig_status(user_id: str = "default") -> Dict[str, Any]:
                 "scope": "instagram_business_basic,instagram_business_manage_insights",
             })
         )
+    exp_ms = _parse_expires_ms(auth.get("expiresAt")) if isinstance(auth, dict) else 0
+    token_expired = bool(isinstance(auth, dict) and exp_ms > 0 and exp_ms < int(time.time() * 1000)) or bool(
+        isinstance(auth, dict) and auth.get("tokenExpired")
+    )
     comp_uname = comp_ig.get("username") if isinstance(comp_ig, dict) else None
-    is_conn = bool((isinstance(auth, dict) and auth.get("accessToken")) or comp_uname)
+    is_conn = bool((isinstance(auth, dict) and auth.get("accessToken") and not token_expired) or comp_uname)
     return {
         "configured": _ig_configured() or bool(comp_uname),
         "connectUrl": connect_url,
         "connected": is_conn,
+        "tokenExpired": token_expired,
+        "needsReconnect": token_expired,
+        "error": (auth.get("lastError") if isinstance(auth, dict) else "") or "",
         "username": (auth.get("username") if isinstance(auth, dict) else None) or comp_uname,
         "profile": profile,
         "syncedAt": (posts.get("syncedAt") if isinstance(posts, dict) else None) or (comp_ig.get("synced_at") if isinstance(comp_ig, dict) else None),
@@ -700,7 +739,13 @@ def ig_status(user_id: str = "default") -> Dict[str, Any]:
 def ig_sync(user_id: str = "default") -> Tuple[int, Dict[str, Any]]:
     auth = store.get(f"ig-auth:{user_id}")
     if not isinstance(auth, dict) or not auth.get("accessToken"):
-        return 400, {"error": "Instagram not connected"}
+        return 400, {"error": "Instagram not connected", "needsReconnect": True}
+    exp_ms = _parse_expires_ms(auth.get("expiresAt"))
+    if exp_ms > 0 and exp_ms < int(time.time() * 1000):
+        auth["tokenExpired"] = True
+        auth["lastError"] = "Instagram access token expired — please reconnect your account."
+        store.set(f"ig-auth:{user_id}", auth)
+        return 401, {"error": auth["lastError"], "tokenExpired": True, "needsReconnect": True}
     tok = auth["accessToken"]
     try:
         media = _ig_api(
@@ -710,6 +755,7 @@ def ig_sync(user_id: str = "default") -> Tuple[int, Dict[str, Any]]:
         )
         posts: List[Dict[str, Any]] = []
         for m in media.get("data") or []:
+            mtype = str(m.get("media_type") or "").upper()
             p: Dict[str, Any] = {
                 "id": m.get("id"),
                 "type": m.get("media_type"),
@@ -717,32 +763,74 @@ def ig_sync(user_id: str = "default") -> Tuple[int, Dict[str, Any]]:
                 "caption": str(m.get("caption") or "")[:500],
                 "permalink": m.get("permalink"),
                 "timestamp": m.get("timestamp"),
-                "thumb": m.get("thumbnail_url") if m.get("media_type") == "VIDEO" else (m.get("media_url") or ""),
+                "thumb": m.get("thumbnail_url") if mtype in ("VIDEO", "REELS") else (m.get("media_url") or m.get("thumbnail_url") or ""),
                 "likes": m.get("like_count"),
                 "comments": m.get("comments_count"),
                 "genre": _classify_genre(m.get("caption") or ""),
                 "insights": {},
+                "insights_unavailable_reason": "",
             }
-            for metrics in (["reach", "saved", "shares", "total_interactions", "views"], ["reach", "saved", "shares"], ["reach"]):
+            ins_err = ""
+            metric_sets = (
+                (["reach", "saved", "shares", "total_interactions", "views"], ["reach", "saved", "shares", "plays"], ["reach", "saved", "shares"], ["reach"])
+                if mtype in ("VIDEO", "REELS")
+                else (["reach", "saved", "shares", "total_interactions"], ["reach", "saved", "shares"], ["reach"])
+            )
+            for metrics in metric_sets:
                 try:
                     ins = _ig_api(f"/{m['id']}/insights", {"metric": ",".join(metrics)}, tok)
                     for row in ins.get("data") or []:
                         vals = row.get("values") or []
-                        p["insights"][row["name"]] = vals[0].get("value") if vals else None
-                    break
-                except Exception:
+                        p["insights"][row["name"]] = vals[0].get("value") if vals else row.get("value")
+                    if p["insights"]:
+                        ins_err = ""
+                        break
+                except Exception as i_exc:
+                    ins_err = str(i_exc)[:160]
                     continue
+            if not p["insights"]:
+                p["insights_unavailable_reason"] = ins_err or "Restricted or unavailable for this media type"
             posts.append(p)
+        profile: Dict[str, Any] = {}
         try:
             profile = _ig_api("/me", {"fields": "user_id,username,name,account_type,profile_picture_url,followers_count,follows_count,media_count"}, tok)
-            store.set(f"ig-profile:{user_id}", profile)
         except Exception:
-            pass
+            profile = store.get(f"ig-profile:{user_id}") or {}
+        if isinstance(profile, dict):
+            acct_insights: Dict[str, Any] = {}
+            for m_str in ("reach,profile_views,accounts_engaged,total_interactions", "reach,profile_views", "reach"):
+                try:
+                    ai = _ig_api("/me/insights", {"metric": m_str, "period": "day", "metric_type": "total_value"}, tok)
+                    for row in ai.get("data") or []:
+                        tv = (row.get("total_value") or {}).get("value")
+                        vals = row.get("values") or []
+                        if tv is not None:
+                            acct_insights[row["name"]] = tv
+                        elif vals and isinstance(vals[0], dict):
+                            acct_insights[row["name"]] = vals[0].get("value")
+                    if acct_insights:
+                        break
+                except Exception:
+                    continue
+            if acct_insights:
+                profile["account_insights"] = acct_insights
+            store.set(f"ig-profile:{user_id}", profile)
+        auth["tokenExpired"] = False
+        auth["lastError"] = ""
+        store.set(f"ig-auth:{user_id}", auth)
         out = {"syncedAt": datetime.now(timezone.utc).isoformat(), "posts": posts}
         store.set(f"ig-posts:{user_id}", out)
         return 200, {"ok": True, "syncedAt": out["syncedAt"], "count": len(posts)}
     except Exception as exc:
-        return 500, {"error": str(exc)}
+        msg = str(exc)
+        is_exp = "INSTAGRAM_TOKEN_EXPIRED:" in msg or "190" in msg or "expired" in msg.lower()
+        clean_msg = msg.replace("INSTAGRAM_TOKEN_EXPIRED:", "").strip()
+        if is_exp:
+            auth["tokenExpired"] = True
+            auth["lastError"] = f"Token expired or revoked: {clean_msg}"
+            store.set(f"ig-auth:{user_id}", auth)
+            return 401, {"error": auth["lastError"], "tokenExpired": True, "needsReconnect": True}
+        return 500, {"error": clean_msg}
 
 
 def ig_callback(query: Dict[str, List[str]]) -> str:

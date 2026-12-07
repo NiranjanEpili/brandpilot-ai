@@ -444,16 +444,19 @@ def generate_json(
 def transcribe_audio_groq(
     wav_path: str,
     language: Optional[str] = None,
-    timeout: float = 45.0,
+    timeout: float = 90.0,
 ) -> Optional[Dict[str, Any]]:
     """Transcribe WAV audio using Groq whisper-large-v3-turbo with word/segment timestamps."""
     keys = _next_keys("groq")
     if not keys or not os.path.isfile(wav_path):
         return None
+    if os.path.getsize(wav_path) > 24 * 1024 * 1024:
+        return {"_error": f"Audio chunk exceeds 24MB upload ceiling ({os.path.getsize(wav_path)} bytes)"}
     with open(wav_path, "rb") as fh:
         wav_bytes = fh.read()
 
     boundary = "----KalaWhisperBoundary74c91"
+    last_err = ""
     for key in keys:
         for model in ("whisper-large-v3-turbo", "whisper-large-v3"):
             parts: List[bytes] = [
@@ -469,11 +472,8 @@ def transcribe_audio_groq(
             ]
             if language == "hinglish":
                 parts.append(
-                    f'--{boundary}\r\nContent-Disposition: form-data; name="language"\r\n\r\nhi\r\n'.encode("utf-8")
-                )
-                parts.append(
                     f'--{boundary}\r\nContent-Disposition: form-data; name="prompt"\r\n\r\n'
-                    f'Natural Hinglish conversation mixing Hindi and English words in clean Roman Latin script, e.g. Bhai aaj teen AI tools dekhte hain.\r\n'.encode("utf-8")
+                    f'Verbatim transcription preserving natural Hinglish (Hindi + English) words in Roman script or original spoken words without altering meaning.\r\n'.encode("utf-8")
                 )
             elif language and language != "auto":
                 parts.append(
@@ -487,7 +487,7 @@ def transcribe_audio_groq(
                 headers={
                     "Authorization": f"Bearer {key}",
                     "Content-Type": f"multipart/form-data; boundary={boundary}",
-                    "User-Agent": "KalaOS-Studio/2.0",
+                    "User-Agent": "PilotAI-Studio/2.0",
                 },
                 method="POST",
             )
@@ -497,12 +497,17 @@ def transcribe_audio_groq(
                     data["_engine"] = f"groq/{model}"
                     return data
             except urllib.error.HTTPError as exc:
+                try:
+                    last_err = f"HTTP {exc.code}: {exc.read().decode('utf-8', errors='ignore')[:180]}"
+                except Exception:
+                    last_err = f"HTTP {exc.code}"
                 if exc.code in (429, 503):
                     _mark_cooldown(key, 45.0)
                     break
-            except Exception:
+            except Exception as exc:
+                last_err = str(exc)[:180]
                 continue
-    return None
+    return {"_error": last_err} if last_err else None
 
 
 def _pcm_l16_to_wav_bytes(pcm_bytes: bytes, sample_rate: int = 24000, channels: int = 1) -> bytes:
