@@ -2667,8 +2667,9 @@ def resolve_scene_assets(
                 return None
             r = raw_ref.strip()
             if r.startswith(("http://", "https://")):
-                is_img = any(r.lower().split("?")[0].endswith(ext) for ext in _IMG_EXTS)
-                dl_ext = ".jpg" if is_img else ".mp4"
+                r_low = r.lower().split("?")[0]
+                is_img = any(r_low.endswith(ext) for ext in _IMG_EXTS)
+                dl_ext = ".webm" if r_low.endswith(".webm") else (".jpg" if is_img else ".mp4")
                 dl_tmp = os.path.join(tmp_dir, f"sc_broll_{idx + 1}_{abs(hash(r)) % 99999}{dl_ext}")
                 try:
                     req_b = urllib.request.Request(r, headers={"User-Agent": "PilotAI-Studio/2.0"})
@@ -3143,6 +3144,55 @@ def search_stock_broll_candidates(
         except Exception:
             pass
 
+    # Keyless Wikimedia Commons open-license stock videos (WebM / MP4 <= 35MB)
+    if len(results) < limit:
+        sources_tried.append("wikimedia_video")
+        try:
+            qs = urllib.parse.urlencode({
+                "action": "query",
+                "format": "json",
+                "generator": "search",
+                "gsrnamespace": "6",
+                "gsrsearch": f"filetype:video {q}",
+                "gsrlimit": "12",
+                "prop": "videoinfo",
+                "viprop": "url|size|mime",
+                "viurlwidth": "480",
+            })
+            req = urllib.request.Request(
+                f"https://commons.wikimedia.org/w/api.php?{qs}",
+                headers={"User-Agent": "BrandPilotAI/2.0 (https://brandpilot-ai-gamma.vercel.app)"},
+            )
+            with urllib.request.urlopen(req, timeout=7) as resp:
+                pl = json.loads(resp.read().decode("utf-8"))
+            pages = (pl.get("query") or {}).get("pages") or {}
+            vid_cands: List[Tuple[int, Dict[str, Any]]] = []
+            for p in pages.values():
+                vi = (p.get("videoinfo") or [{}])[0]
+                mime = str(vi.get("mime") or "").lower()
+                size_b = int(vi.get("size") or 0)
+                v_url = str(vi.get("url") or "").strip()
+                if not v_url or mime not in ("video/webm", "video/mp4") or (size_b > 55 * 1024 * 1024):
+                    continue
+                clean_title = re.sub(r"^File:", "", str(p.get("title") or q)).rsplit(".", 1)[0][:72]
+                vid_cands.append((size_b, {
+                    "id": f"wmv_{p.get('pageid') or abs(hash(v_url)) % 999999}",
+                    "title": clean_title,
+                    "kind": "video",
+                    "url": v_url,
+                    "preview_url": v_url,
+                    "thumb_url": str(vi.get("thumburl") or ""),
+                    "duration": round(min(30.0, max(3.0, float(vi.get("duration") or 6.0))), 1),
+                    "source": "wikimedia_video",
+                    "license": "Wikimedia Commons Video (CC)",
+                    "page_url": str(vi.get("descriptionurl") or v_url),
+                }))
+            vid_cands.sort(key=lambda pair: pair[0])
+            for _, item in vid_cands[:min(4, limit)]:
+                results.append(item)
+        except Exception:
+            pass
+
     # Always include keyless Wikimedia Commons real media search as stock fallback
     if len(results) < limit:
         sources_tried.append("wikimedia_commons")
@@ -3170,7 +3220,7 @@ def search_stock_broll_candidates(
     return {
         "ok": True,
         "query": q,
-        "video_stock_configured": bool(pexels_key or pixabay_key),
+        "video_stock_configured": bool(pexels_key or pixabay_key or any(r.get("kind") == "video" for r in results)),
         "sources_tried": sources_tried,
         "items": results[:limit],
     }

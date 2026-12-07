@@ -2381,10 +2381,13 @@ async function renderInstagram() {
     return;
   }
   if (!IG.connected) {
-    box.innerHTML = '<div class="card card-p" style="text-align:center;padding:34px 20px"><div style="font-size:34px">📸</div>'
-      + '<b style="font-size:16px">Apna Instagram connect karo</b>'
+    const expiredMsg = (IG.tokenExpired || IG.needsReconnect)
+      ? '<div style="margin-bottom:12px;padding:10px 12px;border-radius:10px;background:rgba(217,119,6,.12);color:#fbbf24;font-size:12.5px;"><b>Instagram session expired:</b> ' + esc(IG.error || 'Please reconnect your account to load live insights.') + '</div>'
+      : '';
+    box.innerHTML = '<div class="card card-p" style="text-align:center;padding:34px 20px">' + expiredMsg + '<div style="font-size:34px">📸</div>'
+      + '<b style="font-size:16px">' + (IG.tokenExpired ? 'Reconnect your Instagram account' : 'Apna Instagram connect karo') + '</b>'
       + '<div style="font-size:13.5px;color:var(--ink2);margin:10px 0 16px;line-height:1.7">Professional (Creator/Business) account chahiye. Instagram khud login + permission puchega — BrandPilot AI sirf read karta hai: posts, likes/comments, reach/saves/shares. Koi posting ya DM nahi.<br>Genre/niche caption keywords se auto-classify hota hai — AI inference, measured fact nahi.</div>'
-      + '<button class="btn btn-primary" onclick="window.location.href=IG.connectUrl">Connect Instagram →</button></div>';
+      + (IG.connectUrl ? '<button class="btn btn-primary" onclick="window.location.href=IG.connectUrl">' + (IG.tokenExpired ? 'Reconnect Instagram →' : 'Connect Instagram →') + '</button>' : '<button class="btn btn-primary" onclick="loadInstagram(true)">Retry Status</button>') + '</div>';
     return;
   }
   let posts = { syncedAt: null, posts: [] };

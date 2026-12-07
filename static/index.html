@@ -3252,6 +3252,14 @@
         );
         const brollLabel = bm.title || (scene.image ? scene.image.split("/").pop() : (hasBroll && scene.clip ? String(scene.clip).split("/").pop() : "")) || (scene.asset_type === "stock_video" ? "Auto Stock Cutaway" : "Camera Original / None");
         const preserveAudioChecked = scene.preserve_original_audio !== false;
+        const thumbRawSrc = bm.preview_url || bm.url || scene.image || scene.clip || (currentTimeline.raw_footage ? currentTimeline.raw_footage : "");
+        const thumbUrl = String(thumbRawSrc || "").startsWith("uploads/") ? `/${thumbRawSrc}` : String(thumbRawSrc || "");
+        const thumbIsImg = bm.kind === "image" || /\.(png|jpe?g|webp|gif)$/i.test(thumbUrl);
+        const inlineThumbHtml = (thumbUrl && (thumbUrl.startsWith("/") || thumbUrl.startsWith("http")))
+          ? (thumbIsImg
+              ? `<img src="${escapeHtml(thumbUrl)}" alt="Scene preview" style="width:44px;height:56px;border-radius:7px;object-fit:cover;border:1px solid rgba(255,255,255,.16);flex:none;background:#070a12;">`
+              : `<video src="${escapeHtml(thumbUrl)}#t=${Math.max(0, Number(scene.source_start || 0)).toFixed(1)}" muted playsinline preload="metadata" style="width:44px;height:56px;border-radius:7px;object-fit:cover;border:1px solid rgba(255,255,255,.16);flex:none;background:#070a12;"></video>`)
+          : `<div style="width:44px;height:56px;border-radius:7px;border:1px solid rgba(197,248,73,.28);background:rgba(197,248,73,.07);display:grid;place-items:center;font-size:9px;font-family:var(--mono);color:var(--lime);text-align:center;padding:2px;flex:none;">${escapeHtml((scene.card_type || "CARD").slice(0, 6))}</div>`;
 
         const card = document.createElement("div");
         card.className = "scene-card";
@@ -3275,8 +3283,11 @@
           <div class="scene-broll-bar">
             <div class="scene-broll-top">
               <div class="scene-broll-status">
-                <span>${hasBroll ? "🎞️ B-Roll Active:" : "🎥 Visual:"}</span>
-                <span style="color:${hasBroll ? "var(--lime)" : "var(--muted)"}; max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(brollLabel)}</span>
+                ${inlineThumbHtml}
+                <div style="display:flex; flex-direction:column; gap:2px; min-width:0;">
+                  <span style="font-size:10.5px; color:var(--muted);">${hasBroll ? "🎞️ B-Roll Active" : "🎥 Scene Visual"}</span>
+                  <span style="color:${hasBroll ? "var(--lime)" : "var(--text)"}; max-width:240px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(brollLabel)}</span>
+                </div>
               </div>
               <div class="scene-broll-actions">
                 <button type="button" class="btn btn-sm btn-indigo" data-broll-pick="${idx}">${hasBroll ? "🔄 Replace B-Roll" : "+ Add B-Roll"}</button>
