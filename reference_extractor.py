@@ -1094,6 +1094,13 @@ def extract_reference(
     source_type = "url" if is_url else "file"
 
     if is_url:
+        try:
+            import security_utils
+            safe_ok, safe_err = security_utils.is_safe_public_http_url(src)
+            if not safe_ok:
+                return _error_result(f"Blocked unsafe reference URL: {safe_err}", "url")
+        except Exception as exc:
+            return _error_result(f"URL validation failed: {exc}", "url")
         media_path, title, dl_err = _download_with_ytdlp(src, work_dir)
         if dl_err or not media_path:
             return _error_result(dl_err or "Failed to download reference URL.", "url", title)

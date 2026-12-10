@@ -873,6 +873,14 @@
       <span class="brand-sub">Creator Editing OS · Motion · Captions</span>
     </div>
     <div class="header-right">
+      <div style="display:flex; align-items:center; gap:6px; background:rgba(255,255,255,0.03); border:1px solid var(--border); padding:3px 6px; border-radius:999px;">
+        <select id="projectSelect" title="Switch Studio Project" style="background:transparent; border:none; color:var(--text); font-size:11.5px; font-weight:600; max-width:155px; outline:none; padding:2px 4px;">
+          <option value="">Current Draft</option>
+        </select>
+        <button type="button" class="btn btn-sm btn-secondary" id="newProjectBtn" style="padding:3px 8px; font-size:10.5px;">+ New</button>
+        <button type="button" class="btn btn-sm btn-secondary" id="dupProjectBtn" title="Duplicate Project" style="padding:3px 7px; font-size:10.5px;">⎘</button>
+        <span class="pill-note" id="projectSyncBadge" style="font-size:10px; padding:2px 6px;">Local</span>
+      </div>
       <span class="pill-note" id="stackSummaryPill">FFmpeg · Whisper · PySceneDetect</span>
       <div class="status-badge">
         <span class="dot" id="llmDot"></span>
@@ -1149,6 +1157,8 @@
                   <option value="instagram_reels" selected>IG Reels (9:16)</option>
                   <option value="youtube_shorts">YT Shorts (9:16)</option>
                   <option value="youtube_16_9">YouTube (16:9)</option>
+                  <option value="instagram_square">Square (1:1)</option>
+                  <option value="instagram_4_5">Feed Portrait (4:5)</option>
                 </select>
               </div>
             </div>
@@ -1287,7 +1297,10 @@
       <div class="render-progress-card" id="renderProgressCard">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
           <div style="font-family:var(--mono); font-size:12px; font-weight:800; color:var(--lime);" id="jobTitleText">RENDER JOB RUNNING...</div>
-          <div style="font-family:var(--mono); font-size:12px; font-weight:800;" id="jobPctText">0%</div>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <button type="button" class="btn btn-sm btn-danger-ghost" id="cancelRenderBtn" style="display:none; padding:2px 8px; font-size:10.5px;">Cancel</button>
+            <div style="font-family:var(--mono); font-size:12px; font-weight:800;" id="jobPctText">0%</div>
+          </div>
         </div>
         <div class="progress-track"><div class="progress-fill" id="jobProgressFill"></div></div>
         <div class="job-stages" id="jobStagesList">
@@ -1345,6 +1358,8 @@
                 <span>Mode: <b id="sbMode">Brief-Only</b></span>
               </div>
               <div class="storyboard-actions">
+                <button type="button" class="btn btn-sm btn-secondary" id="undoTimelineBtn" title="Undo (Ctrl/Cmd+Z)" disabled>↩ Undo</button>
+                <button type="button" class="btn btn-sm btn-secondary" id="redoTimelineBtn" title="Redo (Ctrl/Cmd+Shift+Z)" disabled>↪ Redo</button>
                 <button type="button" class="btn btn-sm btn-secondary" id="toggleViewBtn">Table View</button>
                 <button type="button" class="btn btn-sm btn-secondary" id="addSceneBtn">+ Scene</button>
                 <button type="button" class="btn btn-sm btn-secondary" id="beatSyncBtn" style="display: none;">🥁 Beat-Sync</button>
@@ -1407,6 +1422,13 @@
                   <option value="cut">Hard Cut</option>
                 </select>
               </div>
+              <div class="field">
+                <label for="exportQualitySelect">Export Quality</label>
+                <select id="exportQualitySelect">
+                  <option value="1080p" selected>1080p Full HD</option>
+                  <option value="720p">720p Fast Export</option>
+                </select>
+              </div>
               <div style="display:flex; flex-direction:column; justify-content:center; gap:3px;">
                 <div class="toggle-group">
                   <span class="control-label">Burn Captions</span>
@@ -1419,6 +1441,10 @@
                 <div class="toggle-group">
                   <span class="control-label">Viewfinder &amp; -14 LUFS</span>
                   <label class="switch"><input type="checkbox" id="optViewfinder" checked><span class="slider"></span></label>
+                </div>
+                <div class="toggle-group">
+                  <span class="control-label">Platform Safe-Zones</span>
+                  <label class="switch"><input type="checkbox" id="optSafeZones"><span class="slider"></span></label>
                 </div>
               </div>
             </div>
@@ -1666,8 +1692,105 @@
   </div>
 
   <script>
+    // === Multi-Tenant Auth & Safe URL Query Utilities ===
+    const STUDIO_SESSION_KEY = "pilot_studio_session_v1";
+    const STUDIO_PROJECT_STORAGE_KEY = "pilot_studio_project_v1";
+    let studioSessionToken = null;
+    let studioOwnerId = null;
+    let studioSessionPromise = null;
+    let currentProjectId = null;
+    let currentProjectVersion = null;
+    let undoStack = [];
+    let redoStack = [];
+    let _suppressUndoPush = false;
+
+    function getRegisteredToken() {
+      try {
+        return localStorage.getItem("bp_token") || localStorage.getItem("brandpilot_token") || "";
+      } catch {
+        return "";
+      }
+    }
+
+    function appendQuery(url, params = {}) {
+      if (!url || typeof url !== "string") return url || "";
+      const entries = Object.entries(params).filter(([, v]) => v !== undefined && v !== null);
+      if (!entries.length) return url;
+      const sep = url.includes("?") ? "&" : "?";
+      const qs = entries.map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`).join("&");
+      return `${url}${sep}${qs}`;
+    }
+
+    function studioAuthHeaders(extra = {}) {
+      const h = Object.assign({}, extra);
+      const bp = getRegisteredToken();
+      if (bp) {
+        h["Authorization"] = `Bearer ${bp}`;
+      } else if (studioSessionToken) {
+        h["X-Studio-Session"] = studioSessionToken;
+      }
+      return h;
+    }
+
+    const _origFetch = window.fetch.bind(window);
+    async function ensureStudioSession() {
+      if (getRegisteredToken()) return { token: getRegisteredToken(), registered: true };
+      if (studioSessionToken) return { token: studioSessionToken, owner_id: studioOwnerId };
+      try {
+        const cached = JSON.parse(localStorage.getItem(STUDIO_SESSION_KEY) || "null");
+        if (cached?.token) {
+          studioSessionToken = cached.token;
+          studioOwnerId = cached.owner_id || null;
+          return cached;
+        }
+      } catch {}
+      if (!studioSessionPromise) {
+        studioSessionPromise = (async () => {
+          const resp = await _origFetch("/api/studio/session", { method: "POST" });
+          const data = await resp.json().catch(() => ({}));
+          if (resp.ok && data?.token) {
+            studioSessionToken = data.token;
+            studioOwnerId = data.owner_id || null;
+            try { localStorage.setItem(STUDIO_SESSION_KEY, JSON.stringify({ token: data.token, owner_id: data.owner_id })); } catch {}
+          }
+          return data;
+        })().finally(() => { studioSessionPromise = null; });
+      }
+      return studioSessionPromise;
+    }
+
+    window.fetch = async function(input, init = {}) {
+      const urlStr = typeof input === "string" ? input : (input?.url || "");
+      const isApi = urlStr.startsWith("/api/") || urlStr.includes("/api/");
+      const isBootstrap = urlStr.includes("/api/studio/session") || urlStr.includes("/api/health");
+      if (isApi && !isBootstrap) {
+        await ensureStudioSession();
+        const opts = Object.assign({}, init);
+        const merged = new Headers(opts.headers || (typeof input !== "string" && input?.headers) || {});
+        const bp = getRegisteredToken();
+        if (bp && !merged.has("Authorization")) merged.set("Authorization", `Bearer ${bp}`);
+        else if (studioSessionToken && !merged.has("X-Studio-Session") && !merged.has("Authorization")) {
+          merged.set("X-Studio-Session", studioSessionToken);
+        }
+        opts.headers = merged;
+        const res = await _origFetch(input, opts);
+        if (res.status === 401 && !bp) {
+          try { localStorage.removeItem(STUDIO_SESSION_KEY); } catch {}
+          studioSessionToken = null;
+          await ensureStudioSession();
+          if (studioSessionToken) {
+            merged.set("X-Studio-Session", studioSessionToken);
+            return _origFetch(input, opts);
+          }
+        }
+        return res;
+      }
+      return _origFetch(input, init);
+    };
+
     // State
     let rawFilename = null;
+    let rawSignedUrl = null;
     let rawVideoInfo = null;
     let currentTimeline = null;
     let currentJobId = null;
@@ -2026,9 +2149,13 @@
     });
 
     function updateFormatHint() {
-      const is169 = platformSelect.value.includes("16_9") || platformSelect.value.includes("16:9");
-      document.getElementById("formatHintBadge").textContent = is169 ? "1920×1080 · 30fps" : "1080×1920 · 30fps";
-      proDrawerSummary.textContent = `${lengthSelect.value}s · ${is169 ? "16:9" : "9:16"}`;
+      const p = String(platformSelect.value || "").toLowerCase();
+      let dim = "1080×1920", ratio = "9:16";
+      if (p.includes("16_9") || p.includes("16:9")) { dim = "1920×1080"; ratio = "16:9"; }
+      else if (p.includes("square") || p.includes("1_1")) { dim = "1080×1080"; ratio = "1:1"; }
+      else if (p.includes("4_5")) { dim = "1080×1350"; ratio = "4:5"; }
+      document.getElementById("formatHintBadge").textContent = `${dim} · 30fps`;
+      proDrawerSummary.textContent = `${lengthSelect.value}s · ${ratio}`;
     }
     platformSelect.addEventListener("change", updateFormatHint);
     lengthSelect.addEventListener("change", updateFormatHint);
@@ -2155,7 +2282,7 @@
         if (!data.ok || !data.audio_url) throw new Error(data.error || "Voice preview failed");
         voicePreviewBox.classList.add("visible");
         voicePreviewMeta.textContent = `Engine: ${data.engine_used || "tts"} · ${Number(data.duration || 0).toFixed(1)}s`;
-        voicePreviewAudio.src = `${data.audio_url}?t=${Date.now()}`;
+        voicePreviewAudio.src = appendQuery(data.audio_url, { t: Date.now() });
         voicePreviewAudio.load();
         voicePreviewAudio.play().catch(() => {});
       } catch (err) {
@@ -2357,7 +2484,7 @@
           refClonedStyleBox.innerHTML = "";
         }
 
-        refAudioPlayer.src = `${data.audio_url}?t=${Date.now()}`;
+        refAudioPlayer.src = appendQuery(data.audio_url, { t: Date.now() });
         refAudioPlayer.load();
         refResultBox.classList.add("visible");
         clearRefBtn.style.display = "inline-flex";
@@ -2435,6 +2562,7 @@
     });
 
     async function uploadWithProgress(url, formData, progBoxId, labelId, pctId, fillId, titleText) {
+      await ensureStudioSession();
       const box = document.getElementById(progBoxId);
       const lbl = document.getElementById(labelId);
       const pct = document.getElementById(pctId);
@@ -2446,6 +2574,10 @@
       return new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
         xhr.open("POST", url, true);
+        const hdrs = studioAuthHeaders();
+        Object.entries(hdrs).forEach(([k, v]) => {
+          try { xhr.setRequestHeader(k, v); } catch {}
+        });
         xhr.upload.onprogress = ev => {
           if (!ev.lengthComputable) return;
           const p = Math.max(0, Math.min(99, Math.round((ev.loaded / ev.total) * 100)));
@@ -2489,13 +2621,14 @@
         );
         if (!data.success && !data.ok) throw new Error(data.error || "Upload failed");
         rawFilename = data.filename;
+        rawSignedUrl = data.url || data.path || `/uploads/${encodeURIComponent(rawFilename)}`;
         rawVideoInfo = data.info || {};
         rawFilenameLabel.textContent = `${file.name} → ${rawFilename}`;
         rawMetaLabel.textContent = `${(rawVideoInfo.duration || 0).toFixed(1)}s · ${rawVideoInfo.width || "?"}×${rawVideoInfo.height || "?"} · ${(rawVideoInfo.fps || 30).toFixed(0)}fps`;
         rawChip.classList.add("visible");
 
         const rawVideo = document.getElementById("rawVideo");
-        rawVideo.src = `/uploads/${encodeURIComponent(rawFilename)}`;
+        rawVideo.src = appendQuery(rawSignedUrl, { t: Date.now() });
         rawVideo.load();
         document.getElementById("toggleRawCompareBtn").style.display = "inline-flex";
         refreshAutoPilotRecommendation();
@@ -2508,6 +2641,7 @@
 
     clearRawBtn.addEventListener("click", () => {
       rawFilename = null;
+      rawSignedUrl = null;
       rawVideoInfo = null;
       videoFileInput.value = "";
       rawChip.classList.remove("visible");
@@ -2933,13 +3067,16 @@
       currentTimeline.render_options = currentTimeline.render_options || {};
       currentTimeline.render_options.progress_bar = optProgressBarEl.checked;
       currentTimeline.render_options.viewfinder_brackets = optViewfinderEl.checked;
+      currentTimeline.render_options.safe_zones = Boolean(document.getElementById("optSafeZones")?.checked);
+      currentTimeline.render_options.export_quality = document.getElementById("exportQualitySelect")?.value || "1080p";
       currentTimeline.render_options.normalize_audio = true;
       currentTimeline.render_options.target_lufs = -14;
 
       updateLiveJson();
     }
 
-    [musicChoiceEl, musicVolumeEl, sbThemeSelectEl, captionStyleEl, optCaptionsEl, optProgressBarEl, optViewfinderEl].forEach(el => {
+    [musicChoiceEl, musicVolumeEl, sbThemeSelectEl, captionStyleEl, optCaptionsEl, optProgressBarEl, optViewfinderEl,
+     document.getElementById("optSafeZones"), document.getElementById("exportQualitySelect")].filter(Boolean).forEach(el => {
       el.addEventListener("input", applyGlobalControlsToTimeline);
       el.addEventListener("change", applyGlobalControlsToTimeline);
     });
@@ -3133,14 +3270,14 @@
           ["downloadSrtBtn", "captikDownloadSrtBtn"].forEach(id => {
             const el = document.getElementById(id);
             el.style.display = "inline-flex";
-            el.href = `${data.srt_url}?download=1`;
+            el.href = appendQuery(data.srt_url, { download: 1 });
           });
         }
         if (data.ass_url) {
           ["downloadAssBtn", "captikDownloadAssBtn"].forEach(id => {
             const el = document.getElementById(id);
             el.style.display = "inline-flex";
-            el.href = `${data.ass_url}?download=1`;
+            el.href = appendQuery(data.ass_url, { download: 1 });
           });
         }
         showBanner("Captions updated & .SRT/.ASS subtitle files regenerated!", "success");
@@ -3495,12 +3632,14 @@
         const resp = await fetch("/api/render", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ timeline: currentTimeline })
+          body: JSON.stringify({ timeline: currentTimeline, project_id: currentProjectId })
         });
         const data = await resp.json();
         if ((!data.success && !data.ok) || !data.job_id) throw new Error(data.error || "Failed to start render job");
         currentJobId = data.job_id;
         pollErrorStreak = 0;
+        const cancelBtn = document.getElementById("cancelRenderBtn");
+        if (cancelBtn) { cancelBtn.style.display = "inline-flex"; cancelBtn.disabled = false; }
         pollTimer = setInterval(() => pollJobStatus(currentJobId), 700);
         pollJobStatus(currentJobId);
       } catch (err) {
@@ -3510,21 +3649,36 @@
       }
     });
 
+    document.getElementById("cancelRenderBtn")?.addEventListener("click", async () => {
+      if (!currentJobId) return;
+      const cbtn = document.getElementById("cancelRenderBtn");
+      cbtn.disabled = true;
+      try {
+        await fetch(`/api/job/${encodeURIComponent(currentJobId)}/cancel`, { method: "POST" });
+        showBanner("Render cancellation requested...", "info");
+      } catch {}
+    });
+
     function updateRenderProgressUI(job) {
       const pct = Math.max(0, Math.min(100, Number(job.progress || 0)));
       document.getElementById("jobProgressFill").style.width = `${pct}%`;
       document.getElementById("jobPctText").textContent = `${pct}%`;
       document.getElementById("jobTitleText").textContent = job.status === "done"
         ? "RENDER COMPLETE ✓"
-        : (job.status === "error" ? "RENDER FAILED ✕" : `RENDERING · ${String(job.stage || "Working").toUpperCase()}`);
+        : (job.status === "cancelled"
+          ? "RENDER CANCELLED"
+          : (job.status === "error" ? "RENDER FAILED ✕" : `RENDERING · ${String(job.stage || "Working").toUpperCase()}`));
       document.getElementById("jobDetailMsg").textContent = job.message || job.stage || "";
+
+      const cancelBtn = document.getElementById("cancelRenderBtn");
+      if (cancelBtn) cancelBtn.style.display = (job.status === "queued" || job.status === "running") ? "inline-flex" : "none";
 
       const activeId = job.stage_id || "assets";
       const activeIdx = STAGE_ORDER.indexOf(activeId);
       document.querySelectorAll("#jobStagesList .job-stage-pill").forEach((pill, i) => {
         pill.classList.remove("active", "done", "error");
         if (job.status === "done") pill.classList.add("done");
-        else if (job.status === "error" && i === activeIdx) pill.classList.add("error");
+        else if ((job.status === "error" || job.status === "cancelled") && i === activeIdx) pill.classList.add("error");
         else if (i < activeIdx) pill.classList.add("done");
         else if (i === activeIdx) pill.classList.add("active");
       });
@@ -3551,6 +3705,11 @@
           approveRenderBtn.disabled = false;
           approveRenderBtn.textContent = "🎬 Approve & Render MP4";
           handleRenderComplete(job);
+        } else if (job.status === "cancelled") {
+          clearInterval(pollTimer); pollTimer = null;
+          approveRenderBtn.disabled = false;
+          approveRenderBtn.textContent = "🎬 Approve & Render MP4";
+          showBanner("Render job cancelled.", "info");
         } else if (job.status === "error") {
           clearInterval(pollTimer); pollTimer = null;
           approveRenderBtn.disabled = false;
@@ -3567,6 +3726,8 @@
         clearInterval(pollTimer); pollTimer = null;
         approveRenderBtn.disabled = false;
         approveRenderBtn.textContent = "🎬 Approve & Render MP4";
+        const cancelBtn = document.getElementById("cancelRenderBtn");
+        if (cancelBtn) cancelBtn.style.display = "none";
         showBanner(
           isNotFound
             ? `Render session '${jobId}' expired after a server restart/deploy. Please click Approve & Render MP4 again.`
@@ -3597,14 +3758,14 @@
 
       const mp4Url = job.output_video || job.mp4_url;
       const editedVideo = document.getElementById("editedVideo");
-      editedVideo.src = `${mp4Url}?t=${Date.now()}`;
+      editedVideo.src = appendQuery(mp4Url, { t: Date.now() });
       editedVideo.load();
       editedVideo.play().catch(() => {});
 
       document.getElementById("previewMetaBadge").textContent = `${Number(job.duration || 0).toFixed(1)}s · ${fmt.width}×${fmt.height} H.264`;
       ["downloadMp4Btn", "captikDownloadMp4Btn"].forEach(id => {
         const el = document.getElementById(id);
-        el.href = `${mp4Url}?download=1`;
+        el.href = appendQuery(mp4Url, { download: 1 });
         el.setAttribute("download", `brief_se_video_${job.job_id}.mp4`);
         el.style.display = "inline-flex";
       });
@@ -3614,7 +3775,7 @@
         const el = document.getElementById(id);
         if (srtUrl) {
           el.style.display = "inline-flex";
-          el.href = `${srtUrl}?download=1`;
+          el.href = appendQuery(srtUrl, { download: 1 });
           el.setAttribute("download", `subtitles_${job.job_id}.srt`);
         } else {
           el.style.display = "none";
@@ -3626,7 +3787,7 @@
         const el = document.getElementById(id);
         if (assUrl) {
           el.style.display = "inline-flex";
-          el.href = `${assUrl}?download=1`;
+          el.href = appendQuery(assUrl, { download: 1 });
           el.setAttribute("download", `subtitles_${job.job_id}.ass`);
         } else {
           el.style.display = "none";
@@ -3636,8 +3797,8 @@
       const sheetUrl = job.motion_sheet || job.motion_sheet_url;
       if (sheetUrl) {
         document.getElementById("sheetWrapCard").style.display = "flex";
-        document.getElementById("motionSheetImg").src = `${sheetUrl}?t=${Date.now()}`;
-        document.getElementById("downloadSheetBtn").href = `${sheetUrl}?download=1`;
+        document.getElementById("motionSheetImg").src = appendQuery(sheetUrl, { t: Date.now() });
+        document.getElementById("downloadSheetBtn").href = appendQuery(sheetUrl, { download: 1 });
       }
 
       renderQAChecklist(job.qa_report || currentTimeline?.qa_report);
@@ -3738,7 +3899,7 @@
         }
         if (!xmlUrl) throw new Error("Server returned no XML URL");
         const a = document.createElement("a");
-        a.href = `${xmlUrl}?download=1`;
+        a.href = appendQuery(xmlUrl, { download: 1 });
         a.download = `timeline_${currentJobId || "draft"}_premiere.xml`;
         document.body.appendChild(a);
         a.click();
@@ -3869,11 +4030,156 @@
     topicInput?.addEventListener("input", () => refreshAutoPilotRecommendation());
     goalSelect?.addEventListener("change", () => refreshAutoPilotRecommendation());
 
+    // === Undo / Redo + Multi-Project Server Persistence ===
+    function updateUndoRedoButtons() {
+      const ub = document.getElementById("undoTimelineBtn");
+      const rb = document.getElementById("redoTimelineBtn");
+      if (ub) ub.disabled = undoStack.length < 2;
+      if (rb) rb.disabled = redoStack.length < 1;
+    }
+
+    function pushUndoSnapshot(tl) {
+      if (_suppressUndoPush || !tl || !Array.isArray(tl.scenes)) return;
+      try {
+        const serialized = JSON.stringify(tl);
+        if (undoStack.length && undoStack[undoStack.length - 1] === serialized) return;
+        undoStack.push(serialized);
+        if (undoStack.length > 25) undoStack.shift();
+        redoStack = [];
+        updateUndoRedoButtons();
+      } catch {}
+    }
+
+    function undoTimeline() {
+      if (undoStack.length < 2) return;
+      const curr = undoStack.pop();
+      redoStack.push(curr);
+      _suppressUndoPush = true;
+      try {
+        currentTimeline = JSON.parse(undoStack[undoStack.length - 1]);
+        renderStoryboardUI();
+        debouncePersistSceneEdits();
+        showBanner("Undid last storyboard edit.", "info");
+      } finally {
+        _suppressUndoPush = false;
+        updateUndoRedoButtons();
+      }
+    }
+
+    function redoTimeline() {
+      if (!redoStack.length) return;
+      const nextStr = redoStack.pop();
+      undoStack.push(nextStr);
+      _suppressUndoPush = true;
+      try {
+        currentTimeline = JSON.parse(nextStr);
+        renderStoryboardUI();
+        debouncePersistSceneEdits();
+        showBanner("Redid storyboard edit.", "info");
+      } finally {
+        _suppressUndoPush = false;
+        updateUndoRedoButtons();
+      }
+    }
+
+    document.getElementById("undoTimelineBtn")?.addEventListener("click", undoTimeline);
+    document.getElementById("redoTimelineBtn")?.addEventListener("click", redoTimeline);
+    document.addEventListener("keydown", e => {
+      const mod = e.metaKey || e.ctrlKey;
+      if (!mod || e.target?.tagName === "INPUT" || e.target?.tagName === "TEXTAREA") return;
+      if (e.key.toLowerCase() === "z" && !e.shiftKey) { e.preventDefault(); undoTimeline(); }
+      else if ((e.key.toLowerCase() === "z" && e.shiftKey) || e.key.toLowerCase() === "y") { e.preventDefault(); redoTimeline(); }
+    });
+
+    function setSyncBadge(text) {
+      const b = document.getElementById("projectSyncBadge");
+      if (b) b.textContent = text;
+    }
+
+    async function refreshProjectListDropdown() {
+      try {
+        const resp = await fetch("/api/projects");
+        if (!resp.ok) return;
+        const data = await resp.json();
+        const sel = document.getElementById("projectSelect");
+        if (!sel || !Array.isArray(data.projects)) return;
+        const curr = currentProjectId || "";
+        sel.innerHTML = `<option value="">Current Draft</option>` + data.projects.map(p =>
+          `<option value="${escapeHtml(p.id)}">${escapeHtml((p.title || "Untitled").slice(0, 34))} (${p.scene_count || 0}s)</option>`
+        ).join("");
+        if (curr && Array.from(sel.options).some(o => o.value === curr)) sel.value = curr;
+      } catch {}
+    }
+
+    document.getElementById("projectSelect")?.addEventListener("change", async e => {
+      const pid = e.target.value;
+      if (!pid) return;
+      try {
+        const resp = await fetch(`/api/projects/${encodeURIComponent(pid)}`);
+        const data = await resp.json();
+        if (data?.timeline && Array.isArray(data.timeline.scenes)) {
+          currentProjectId = data.project?.id || pid;
+          currentProjectVersion = data.project?.version || null;
+          currentTimeline = data.timeline;
+          if (currentTimeline.raw_footage) {
+            rawSignedUrl = currentTimeline.raw_footage;
+            rawFilename = String(rawSignedUrl).split("?")[0].split("/").pop();
+            setWorkflowMode("raw_broll");
+          }
+          undoStack = []; redoStack = [];
+          pushUndoSnapshot(currentTimeline);
+          setStepper(3, 2);
+          renderStoryboardUI();
+          saveStudioProject();
+          setSyncBadge("Synced");
+          showBanner(`Loaded project "${data.project?.title || pid}".`, "success");
+        }
+      } catch (err) {
+        showBanner(`Could not open project: ${err.message}`, "error");
+      }
+    });
+
+    document.getElementById("newProjectBtn")?.addEventListener("click", () => {
+      currentProjectId = null;
+      currentProjectVersion = null;
+      currentTimeline = null;
+      undoStack = []; redoStack = [];
+      updateUndoRedoButtons();
+      saveStudioProject();
+      setSyncBadge("New Draft");
+      showBanner("Started a fresh Studio project draft.", "info");
+    });
+
+    document.getElementById("dupProjectBtn")?.addEventListener("click", async () => {
+      if (!currentProjectId) {
+        await persistTimelineOnServer();
+      }
+      if (!currentProjectId) {
+        showBanner("Generate a storyboard first before duplicating.", "error");
+        return;
+      }
+      try {
+        const resp = await fetch(`/api/projects/${encodeURIComponent(currentProjectId)}/duplicate`, { method: "POST" });
+        const data = await resp.json();
+        if (data?.project?.id) {
+          currentProjectId = data.project.id;
+          await refreshProjectListDropdown();
+          saveStudioProject();
+          showBanner(`Duplicated project as "${data.project.title}".`, "success");
+        }
+      } catch (err) {
+        showBanner(`Duplicate failed: ${err.message}`, "error");
+      }
+    });
+
     // === Studio Project Refresh Persistence ===
     function saveStudioProject() {
       try {
+        if (currentTimeline) pushUndoSnapshot(currentTimeline);
         const snap = {
+          currentProjectId,
           rawFilename,
+          rawSignedUrl,
           rawVideoInfo,
           uploadedBrollClips,
           currentTimeline,
@@ -3884,26 +4190,38 @@
           workflowMode,
           savedAt: Date.now()
         };
-        localStorage.setItem("pilot_studio_project_v1", JSON.stringify(snap));
+        localStorage.setItem(STUDIO_PROJECT_STORAGE_KEY, JSON.stringify(snap));
       } catch {}
     }
 
     async function persistTimelineOnServer() {
       if (!currentTimeline) return;
       saveStudioProject();
+      setSyncBadge("Saving...");
       try {
+        if (currentProjectId) {
+          currentTimeline.project_id = currentProjectId;
+        }
         const resp = await fetch("/api/storyboard/edit", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ timeline: currentTimeline, edits: {} })
+          body: JSON.stringify({ timeline: currentTimeline, edits: {}, project_id: currentProjectId })
         });
         const data = await resp.json();
         if (data?.timeline) {
           currentTimeline = data.timeline;
+          if (data.project_id) currentProjectId = data.project_id;
+          else if (data.timeline.project_id) currentProjectId = data.timeline.project_id;
           updateLiveJson();
           saveStudioProject();
+          setSyncBadge("Synced");
+          refreshProjectListDropdown();
+        } else {
+          setSyncBadge("Local");
         }
-      } catch {}
+      } catch {
+        setSyncBadge("Local");
+      }
     }
 
     function debouncePersistSceneEdits() {
@@ -3913,22 +4231,26 @@
     }
 
     async function restoreStudioProject() {
+      await ensureStudioSession();
+      refreshProjectListDropdown();
       let restored = false;
       try {
-        const raw = localStorage.getItem("pilot_studio_project_v1");
+        const raw = localStorage.getItem(STUDIO_PROJECT_STORAGE_KEY);
         if (raw) {
           const snap = JSON.parse(raw);
           if (snap && (snap.currentTimeline || snap.rawFilename || (snap.uploadedBrollClips || []).length)) {
+            if (snap.currentProjectId) currentProjectId = snap.currentProjectId;
             if (snap.topic && !topicInput.value.trim()) topicInput.value = snap.topic;
             if (snap.workflowMode) setWorkflowMode(snap.workflowMode);
             if (snap.rawFilename) {
               rawFilename = snap.rawFilename;
+              rawSignedUrl = snap.rawSignedUrl || snap.currentTimeline?.raw_footage || null;
               rawVideoInfo = snap.rawVideoInfo || {};
               rawFilenameLabel.textContent = rawFilename;
               rawMetaLabel.textContent = `${Number(rawVideoInfo.duration || 0).toFixed(1)}s · ${rawVideoInfo.width || "?"}×${rawVideoInfo.height || "?"}`;
               rawChip.classList.add("visible");
               const rv = document.getElementById("rawVideo");
-              if (rv) { rv.src = `/uploads/${encodeURIComponent(rawFilename)}`; rv.load(); }
+              if (rv && rawSignedUrl) { rv.src = rawSignedUrl; rv.load(); }
               const cmpBtn = document.getElementById("toggleRawCompareBtn");
               if (cmpBtn) cmpBtn.style.display = "inline-flex";
             }
@@ -3943,6 +4265,7 @@
             }
             if (snap.currentTimeline && Array.isArray(snap.currentTimeline.scenes)) {
               currentTimeline = snap.currentTimeline;
+              pushUndoSnapshot(currentTimeline);
               setStepper(3, 2);
               renderStoryboardUI();
               restored = true;
@@ -3957,12 +4280,18 @@
             const data = await resp.json();
             if (data?.timeline && Array.isArray(data.timeline.scenes) && data.timeline.scenes.length) {
               currentTimeline = data.timeline;
+              if (data.project_id || currentTimeline.project_id) {
+                currentProjectId = data.project_id || currentTimeline.project_id;
+              }
               if (currentTimeline.raw_footage) {
-                rawFilename = String(currentTimeline.raw_footage).split("/").pop();
+                rawSignedUrl = currentTimeline.raw_footage;
+                rawFilename = String(rawSignedUrl).split("?")[0].split("/").pop();
                 setWorkflowMode("raw_broll");
               }
+              pushUndoSnapshot(currentTimeline);
               setStepper(3, 2);
               renderStoryboardUI();
+              setSyncBadge("Synced");
             }
           }
         } catch {}
@@ -4321,7 +4650,7 @@
       const isImg = bm.kind === "image" || /\.(png|jpe?g|webp)$/i.test(normSrc);
       const rawSrc = currentTimeline.raw_footage
         ? (String(currentTimeline.raw_footage).startsWith("/") ? currentTimeline.raw_footage : `/${currentTimeline.raw_footage}`)
-        : (rawFilename ? `/uploads/${encodeURIComponent(rawFilename)}` : "");
+        : (rawSignedUrl || "");
 
       if (normSrc && isImg) {
         img.src = normSrc;
@@ -4370,22 +4699,24 @@
       const backBtn = document.getElementById("backToKalaosBtn");
       if (backBtn) backBtn.style.display = "none";
     }
-    setWorkflowMode("brief_ai");
-    refreshAutoPilotRecommendation();
-    updateFormatHint();
-    loadSkills();
-    loadConfig();
-    loadVoices();
-    try {
-      const rawHandoff = localStorage.getItem("kalaos_video_handoff");
-      if (rawHandoff) {
-        const parsed = JSON.parse(rawHandoff);
-        localStorage.removeItem("kalaos_video_handoff");
-        applyKalaosHandoff(parsed);
-      } else {
-        restoreStudioProject();
-      }
-    } catch {}
+    ensureStudioSession().then(() => {
+      setWorkflowMode("brief_ai");
+      refreshAutoPilotRecommendation();
+      updateFormatHint();
+      loadSkills();
+      loadConfig();
+      loadVoices();
+      try {
+        const rawHandoff = localStorage.getItem("kalaos_video_handoff");
+        if (rawHandoff) {
+          const parsed = JSON.parse(rawHandoff);
+          localStorage.removeItem("kalaos_video_handoff");
+          applyKalaosHandoff(parsed);
+        } else {
+          restoreStudioProject();
+        }
+      } catch {}
+    });
   </script>
 </body>
 </html>

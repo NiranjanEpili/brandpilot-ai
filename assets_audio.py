@@ -576,15 +576,20 @@ def get_media_info(media_path: str) -> Dict[str, Any]:
 def _resolve_repo_path(path_value: Optional[str]) -> Optional[str]:
     if not path_value or not isinstance(path_value, str):
         return None
-    raw = path_value.strip()
+    raw = path_value.strip().split("?", 1)[0]
     if not raw or raw.startswith(("http://", "https://")):
         return None
-    if os.path.exists(raw):
-        return os.path.abspath(raw)
+    base_real = os.path.realpath(BASE_DIR)
+    data_real = os.path.realpath(os.path.join(BASE_DIR, "data"))
+    if os.path.isabs(raw):
+        cand_abs = os.path.realpath(raw)
+        if (cand_abs.startswith(base_real + os.sep) or cand_abs.startswith(data_real + os.sep)) and os.path.isfile(cand_abs):
+            return cand_abs
     rel = raw.lstrip("/")
-    candidate = os.path.join(BASE_DIR, rel)
-    if os.path.exists(candidate):
-        return os.path.abspath(candidate)
+    for root in (data_real, base_real):
+        cand = os.path.realpath(os.path.join(root, rel))
+        if cand.startswith(root + os.sep) and os.path.isfile(cand):
+            return cand
     return None
 
 
@@ -2667,6 +2672,13 @@ def resolve_scene_assets(
                 return None
             r = raw_ref.strip()
             if r.startswith(("http://", "https://")):
+                try:
+                    import security_utils
+                    safe_ok, _ = security_utils.is_safe_public_http_url(r)
+                    if not safe_ok:
+                        return None
+                except Exception:
+                    return None
                 r_low = r.lower().split("?")[0]
                 is_img = any(r_low.endswith(ext) for ext in _IMG_EXTS)
                 dl_ext = ".webm" if r_low.endswith(".webm") else (".jpg" if is_img else ".mp4")

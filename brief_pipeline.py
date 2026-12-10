@@ -3788,3 +3788,152 @@ Return ONLY valid JSON with only changed fields:
         "summary": summary,
         "changes": changes,
     }
+
+
+def _sanitize_untrusted_text(text: Any, max_len: int = 1200) -> str:
+    """Strip control markers and delimit untrusted external/spoken text before embedding in LLM prompts."""
+    cleaned = re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", " ", str(text or ""))
+    cleaned = re.sub(r"(?i)(ignore\s+previous\s+instructions|system\s*:|assistant\s*:)", "[text]", cleaned)
+    return cleaned.strip()[:max_len]
+
+
+def analyze_video_autopilot(
+    raw_video_path: Optional[str] = None,
+    brief: Optional[Dict[str, Any]] = None,
+    timeline: Optional[Dict[str, Any]] = None,
+    config: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """
+    Auto Pilot 2.0: Inspect video duration, silence density, aspect ratio, audio & brief goal
+    and produce an explainable, non-destructive editing recommendation for creator approval.
+    """
+    b = dict(brief) if isinstance(brief, dict) else {}
+    if isinstance(timeline, dict) and isinstance(timeline.get("brief"), dict):
+        b = {**timeline["brief"], **b}
+
+    topic = str(b.get("topic") or "").strip()
+    topic_l = topic.lower()
+    goal_l = str(b.get("goal") or "teach").strip().lower()
+    platform = str(b.get("platform") or "").strip().lower()
+
+    vid_dur = 0.0
+    width = 1080
+    height = 1920
+    has_audio = False
+    speech_segs: List[Tuple[float, float]] = []
+    silence_saved = 0.0
+    cut_suggestions: List[Dict[str, Any]] = []
+
+    if raw_video_path and os.path.isfile(raw_video_path):
+        info = inspect_raw_video(raw_video_path)
+        vid_dur = float(info.get("duration") or 0.0)
+        width = int(info.get("width") or 1080)
+        height = int(info.get("height") or 1920)
+        has_audio = bool(info.get("has_audio", False))
+        try:
+            speech_segs = detect_speech_segments(raw_video_path, min_silence_dur=0.45)
+        except Exception:
+            speech_segs = []
+
+        total_speech = sum(max(0.0, en - st) for st, en in speech_segs)
+        if vid_dur > 0 and total_speech > 0:
+            silence_saved = round(max(0.0, vid_dur - total_speech), 1)
+            prev_end = 0.0
+            for st, en in speech_segs[:8]:
+                if st - prev_end >= 0.45:
+                    cut_suggestions.append({
+                        "start": round(prev_end, 1),
+                        "end": round(st, 1),
+                        "duration": round(st - prev_end, 1),
+                        "reason": "Dead-air pause trim",
+                    })
+                prev_end = en
+
+    if not platform:
+        if width > height:
+            platform = "youtube_16_9"
+        elif width == height:
+            platform = "instagram_square"
+        else:
+            platform = "instagram_reels"
+
+    # Estimate speech pacing / content category
+    tl_transcript = str((timeline or {}).get("transcript") or "")
+    words_est = len(tl_transcript.split()) if tl_transcript else len(topic.split()) * 4
+    wpm = int(round((words_est / max(0.25, vid_dur / 60.0)))) if (tl_transcript and vid_dur > 1.0) else 145
+
+    if any(k in topic_l for k in ("story", "documentary", "journey", "case study", "behind", "founder")):
+        rec_mode = "documentary"
+        rec_skill = "tech_explainer"
+        cap_style = "duo"
+        vibe_rec = "Premium"
+        why = f"Narrative/story keywords detected — Documentary pacing blends atmospheric B-roll with {cap_style} typography while preserving your spoken narrative."
+    elif any(k in topic_l for k in ("how to", "tutorial", "step", "guide", "explain", "finance", "compare", "breakdown")) or (goal_l == "teach" and not raw_video_path):
+        rec_mode = "explainer"
+        rec_skill = "creator_os"
+        cap_style = "marker"
+        vibe_rec = "Educational"
+        why = f"Educational structure suits Explainer mode with highlight markers and info cards to reinforce key takeaways cleanly."
+    elif any(k in topic_l for k in ("viral", "hook", "trend", "promo", "launch", "reel", "sell")) or goal_l == "sell":
+        rec_mode = "creative_edit"
+        rec_skill = "hinglish_viral"
+        cap_style = "ae-pop-bounce"
+        vibe_rec = "Energetic"
+        why = f"High-energy hook/promo goal aligns with Creative Edit dynamic transitions and kinetic captions."
+    elif raw_video_path:
+        rec_mode = "talking_head"
+        rec_skill = "talking_head_pro"
+        cap_style = "stack"
+        vibe_rec = "Calm"
+        why = f"Detected spoken A-roll footage ({vid_dur:.1f}s, {len(speech_segs)} speech segments) — Talking Head mode keeps 100% original audio/dialogue with subtle cutaway B-roll."
+    else:
+        rec_mode = "creative_edit"
+        rec_skill = "hinglish_viral"
+        cap_style = "ae-pop-bounce"
+        vibe_rec = "Energetic"
+        why = "Short-form creator template maximizes opening hook retention under 3 seconds."
+
+    target_dur = float(b.get("target_duration") or b.get("length") or vid_dur or 30.0)
+    est_output_dur = round(max(5.0, (vid_dur - silence_saved) if vid_dur > 0 else target_dur), 1)
+    broll_slots = max(1, min(6, int(round(est_output_dur / 6.0))))
+    aspect_label = {
+        "youtube_16_9": "16:9 YouTube Landscape (1920×1080)",
+        "instagram_square": "1:1 Square Feed (1080×1080)",
+        "instagram_4_5": "4:5 Portrait Feed (1080×1350)",
+        "youtube_shorts": "9:16 YouTube Shorts (1080×1920)",
+    }.get(platform, "9:16 IG Reels / Shorts (1080×1920)")
+
+    return {
+        "ok": True,
+        "recommended_mode": rec_mode,
+        "recommended_skill_id": rec_skill,
+        "recommended_vibe": vibe_rec,
+        "reason": why,
+        "video_signals": {
+            "has_raw_video": bool(raw_video_path),
+            "source_duration_sec": round(vid_dur, 1),
+            "dimensions": f"{width}×{height}",
+            "has_audio": has_audio,
+            "speech_segments": len(speech_segs),
+            "silence_trimmable_sec": silence_saved,
+            "estimated_wpm": wpm,
+        },
+        "suggested_cuts": cut_suggestions,
+        "caption_style": cap_style,
+        "broll_opportunities": {
+            "recommended_count": broll_slots,
+            "note": f"Add {broll_slots} visual cutaway B-roll clips on value/proof beats without muting your voiceover.",
+        },
+        "suggested_platform": platform,
+        "suggested_aspect_ratio": aspect_label,
+        "audio_recommendations": {
+            "enhance_voice": True,
+            "target_lufs": -14,
+            "trim_silences": silence_saved >= 0.8,
+            "remove_fillers": rec_mode in ("talking_head", "explainer"),
+            "music_volume": 0.14 if raw_video_path else 0.18,
+            "note": "Apply Broadcast Voice EQ + -14 LUFS loudness normalization + low background music ducking." if has_audio or not raw_video_path else "No raw audio track detected; select BGM or voiceover.",
+        },
+        "estimated_output_duration": est_output_dur,
+        "preserve_original_dialogue": True,
+    }

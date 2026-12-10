@@ -145,17 +145,23 @@ def _find_chrome_bin() -> Optional[str]:
 
 
 def _resolve_repo_path(path_value: Optional[str]) -> Optional[str]:
-    """Resolve an absolute, web-relative (/uploads/...), or repo-relative path if it exists on disk."""
+    """Resolve an absolute, web-relative (/uploads/...), or data/repo-relative path safely if it exists on disk."""
     if not path_value or not isinstance(path_value, str):
         return None
-    raw = path_value.strip()
+    raw = path_value.strip().split("?", 1)[0]
     if not raw or raw.startswith(("http://", "https://")):
         return None
-    if os.path.exists(raw):
-        return os.path.abspath(raw)
-    joined = os.path.join(BASE_DIR, raw.lstrip("/"))
-    if os.path.exists(joined):
-        return os.path.abspath(joined)
+    base_real = os.path.realpath(BASE_DIR)
+    data_real = os.path.realpath(os.path.join(BASE_DIR, "data"))
+    if os.path.isabs(raw):
+        cand_abs = os.path.realpath(raw)
+        if (cand_abs.startswith(base_real + os.sep) or cand_abs.startswith(data_real + os.sep)) and os.path.isfile(cand_abs):
+            return cand_abs
+    rel = raw.lstrip("/")
+    for root in (data_real, base_real):
+        cand = os.path.realpath(os.path.join(root, rel))
+        if cand.startswith(root + os.sep) and os.path.isfile(cand):
+            return cand
     return None
 
 
@@ -3920,6 +3926,13 @@ def render_timeline(
     beat_times = [float(b) for b in raw_beats if isinstance(b, (int, float))]
 
     render_opts = resolved.get("render_options") if isinstance(resolved.get("render_options"), dict) else {}
+    export_quality = str(render_opts.get("export_quality") or "1080p").strip().lower()
+    if export_quality == "720p" and min(width, height) > 720:
+        scale_r = 720.0 / float(min(width, height))
+        width = _even(round(width * scale_r), 320)
+        height = _even(round(height * scale_r), 320)
+        resolved["format"]["width"] = width
+        resolved["format"]["height"] = height
     show_progress_bar = bool(render_opts.get("progress_bar", True))
     show_viewfinder = bool(render_opts.get("viewfinder_brackets", True))
     raw_footage = resolved.get("raw_footage")

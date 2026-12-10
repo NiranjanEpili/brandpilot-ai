@@ -17,7 +17,7 @@ SCHEMA_VERSION = "1.0"
 
 VALID_GOALS = ("teach", "sell", "entertain")
 VALID_VIBES = ("energetic", "premium", "funny", "calm", "educational")
-VALID_PLATFORMS = ("instagram_reels", "youtube_shorts", "youtube_16_9")
+VALID_PLATFORMS = ("instagram_reels", "youtube_shorts", "youtube_16_9", "instagram_square", "instagram_4_5")
 VALID_LANGUAGES = (
     "hinglish",
     "hindi",
@@ -789,6 +789,10 @@ def normalize_platform(platform: Optional[str]) -> str:
     raw = str(platform or "").strip().lower()
     if not raw:
         return "instagram_reels"
+    if any(tok in raw for tok in ("1:1", "1_1", "square")):
+        return "instagram_square"
+    if any(tok in raw for tok in ("4:5", "4_5", "feed")):
+        return "instagram_4_5"
     if any(tok in raw for tok in ("16:9", "16_9", "landscape", "horizontal", "youtube_16_9")):
         return "youtube_16_9"
     if "short" in raw:
@@ -880,6 +884,10 @@ def get_format_for_platform(platform: Optional[str], fps: int = 30) -> Dict[str,
     safe_fps = int(fps) if fps and int(fps) > 0 else 30
     if norm == "youtube_16_9":
         return {"width": 1920, "height": 1080, "fps": safe_fps}
+    if norm == "instagram_square":
+        return {"width": 1080, "height": 1080, "fps": safe_fps}
+    if norm == "instagram_4_5":
+        return {"width": 1080, "height": 1350, "fps": safe_fps}
     return {"width": 1080, "height": 1920, "fps": safe_fps}
 
 
@@ -1221,13 +1229,13 @@ def _normalize_scene(
     else:
         source_end = round(source_start + duration, 3) if asset_type == "user_clip" else 0.0
 
-    clip = s.get("clip")
-    clip_str = str(clip).strip() if isinstance(clip, str) and clip.strip() else None
-    if asset_type == "user_clip" and clip_str is None and raw_footage:
-        clip_str = raw_footage
-
     image = s.get("image")
     image_str = str(image).strip() if isinstance(image, str) and image.strip() else None
+
+    clip = s.get("clip")
+    clip_str = str(clip).strip() if isinstance(clip, str) and clip.strip() else None
+    if asset_type == "user_clip" and clip_str is None and image_str is None and raw_footage:
+        clip_str = raw_footage
 
     vo_audio = s.get("voiceover_audio")
     vo_audio_str = str(vo_audio).strip() if isinstance(vo_audio, str) and vo_audio.strip() else None
@@ -1425,9 +1433,14 @@ def validate_timeline(timeline: dict) -> dict:
     target_lufs = max(-30.0, min(-5.0, target_lufs))
     if target_lufs.is_integer():
         target_lufs = int(target_lufs)
+    qual = str(raw_opts.get("export_quality") or "1080p").strip().lower()
+    if qual not in ("720p", "1080p"):
+        qual = "1080p"
     render_options = {
         "progress_bar": bool(raw_opts.get("progress_bar", True)),
         "viewfinder_brackets": bool(raw_opts.get("viewfinder_brackets", True)),
+        "safe_zones": bool(raw_opts.get("safe_zones", False)),
+        "export_quality": qual,
         "normalize_audio": bool(raw_opts.get("normalize_audio", True)),
         "target_lufs": target_lufs,
         "enhance_voice": bool(raw_opts.get("enhance_voice", True)),
@@ -1466,6 +1479,12 @@ def validate_timeline(timeline: dict) -> dict:
     }
     if isinstance(out.get("research"), dict):
         result["research"] = copy.deepcopy(out["research"])
+    if out.get("project_id"):
+        result["project_id"] = str(out["project_id"])[:64]
+    if out.get("owner_id"):
+        result["owner_id"] = str(out["owner_id"])[:64]
+    if out.get("project_title"):
+        result["project_title"] = str(out["project_title"])[:160]
     if isinstance(out.get("asr_status"), dict):
         result["asr_status"] = copy.deepcopy(out["asr_status"])
     if isinstance(out.get("transcript"), str):

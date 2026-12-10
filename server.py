@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import concurrent.futures
 import copy
 from email.parser import BytesParser
 from email.policy import default as email_default_policy
@@ -9,15 +10,19 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import mimetypes
 import os
+import re
 from socketserver import ThreadingMixIn
 import shutil
 import sys
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
+
+import security_utils
 
 from asr_engine import (
     detect_scenes_pyscenedetect,
@@ -36,6 +41,7 @@ from assets_audio import (
 )
 from brief_pipeline import (
     align_scenes_to_beats,
+    analyze_video_autopilot,
     apply_storyboard_edits,
     build_word_timestamps,
     clip_long_video_to_shorts,
@@ -53,6 +59,7 @@ import intel_calendar
 import intel_db
 import llm_router
 from timeline_schema import (
+    FFPROBE_BIN,
     get_pro_edit_skills,
     make_license_meta,
     run_qa_checks,
@@ -63,11 +70,15 @@ from timeline_schema import (
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(BASE_DIR, "data")
 JOBS_DIR = os.path.join(DATA_DIR, "jobs")
-UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
-EXPORT_DIR = os.path.join(BASE_DIR, "exports")
+TENANTS_DIR = os.path.join(DATA_DIR, "tenants")
+UPLOAD_DIR = os.path.join(DATA_DIR, "uploads")
+EXPORT_DIR = os.path.join(DATA_DIR, "exports")
+LEGACY_UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
+LEGACY_EXPORT_DIR = os.path.join(BASE_DIR, "exports")
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 
 os.makedirs(JOBS_DIR, exist_ok=True)
+os.makedirs(TENANTS_DIR, exist_ok=True)
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(EXPORT_DIR, exist_ok=True)
 os.makedirs(STATIC_DIR, exist_ok=True)
@@ -92,7 +103,18 @@ BROLL_DIR = os.path.join(UPLOAD_DIR, "broll")
 os.makedirs(BROLL_DIR, exist_ok=True)
 mimetypes.add_type("audio/ogg", ".ogg")
 
-MAX_UPLOAD_BYTES = 1024 * 1024 * 1024  # 1 GB safety limit
+MAX_UPLOAD_BYTES = 250 * 1024 * 1024  # 250 MB safe container memory limit per upload
+MAX_TENANT_STORAGE_BYTES = 1536 * 1024 * 1024  # 1.5 GB quota per workspace
+MAX_CONCURRENT_RENDERS = 2
+RENDER_EXECUTOR = concurrent.futures.ThreadPoolExecutor(max_workers=MAX_CONCURRENT_RENDERS, thread_name_prefix="pilot-render")
+CANCEL_EVENTS_LOCK = threading.Lock()
+JOB_CANCEL_EVENTS: Dict[str, threading.Event] = {}
+
+_ALLOWED_CORS_ORIGINS = {
+    "https://brandpilot-ai-gamma.vercel.app",
+    "https://brandpilot-ai-niranjanepili000-1928s-projects.vercel.app",
+    "https://brandpilot-ai-git-main-niranjanepili000-1928s-projects.vercel.app",
+}
 
 PIPELINE_STAGES: List[Tuple[str, str]] = [
     ("assets", "Resolving Assets"),
@@ -348,7 +370,7 @@ def _get_job_snapshot(job_id: str) -> Optional[Dict[str, Any]]:
 
 def _safe_contained_path(base_dir: str, rel_or_url_path: str) -> Optional[str]:
     """Resolve a relative or URL path safely inside base_dir without directory traversal."""
-    cleaned = urllib.parse.unquote(str(rel_or_url_path or "")).lstrip("/")
+    cleaned = urllib.parse.unquote(str(rel_or_url_path or "")).split("?", 1)[0].lstrip("/")
     if not cleaned:
         return None
     base_real = os.path.realpath(base_dir)
@@ -358,80 +380,201 @@ def _safe_contained_path(base_dir: str, rel_or_url_path: str) -> Optional[str]:
     return target_real
 
 
-def _resolve_raw_video_path(raw_ref: Optional[str]) -> Optional[str]:
-    """Resolve a raw footage filename or path to an existing file in uploads/ or workspace."""
+def _owner_dirs(owner_id: str) -> Tuple[str, str, str]:
+    """Return durable owner-isolated `(upload_dir, broll_dir, export_dir)` inside persistent `DATA_DIR/tenants`."""
+    safe_uid = security_utils.sanitize_owner_id(owner_id)
+    root = os.path.join(TENANTS_DIR, safe_uid)
+    up_d = os.path.join(root, "uploads")
+    br_d = os.path.join(up_d, "broll")
+    ex_d = os.path.join(root, "exports")
+    os.makedirs(br_d, exist_ok=True)
+    os.makedirs(ex_d, exist_ok=True)
+    return up_d, br_d, ex_d
+
+
+def _sign_media_url(url_path: Optional[str], owner_id: str) -> Optional[str]:
+    if not url_path or not isinstance(url_path, str):
+        return None
+    raw = url_path.strip()
+    if not raw or raw.startswith(("http://", "https://")):
+        return raw or None
+    return security_utils.sign_media_path(raw, owner_id, kalaos_backend.AUTH_SECRET, ttl_sec=14400)
+
+
+def _sign_timeline_media_urls(tl: Dict[str, Any], owner_id: str) -> Dict[str, Any]:
+    """Attach expiring owner-scoped HMAC signatures to local /uploads/ & /exports/ URLs for preview."""
+    out = copy.deepcopy(tl)
+    def _wrap(val: Optional[str]) -> Optional[str]:
+        if not val or not isinstance(val, str):
+            return val
+        clean = val.strip()
+        if clean.startswith(("/uploads/", "/exports/")):
+            return _sign_media_url(clean.split("?", 1)[0], owner_id)
+        return clean
+
+    if isinstance(out.get("raw_footage"), str):
+        out["raw_footage"] = _wrap(out["raw_footage"])
+    for sc in out.get("scenes") or []:
+        if not isinstance(sc, dict):
+            continue
+        if isinstance(sc.get("clip"), str):
+            sc["clip"] = _wrap(sc["clip"])
+        if isinstance(sc.get("image"), str):
+            sc["image"] = _wrap(sc["image"])
+        bm = sc.get("broll_meta")
+        if isinstance(bm, dict):
+            for k in ("url", "preview_url"):
+                if isinstance(bm.get(k), str):
+                    bm[k] = _wrap(bm[k])
+    return out
+
+
+def _resolve_raw_video_path(raw_ref: Optional[str], owner_id: Optional[str] = None) -> Optional[str]:
+    """Resolve a raw footage filename or URL strictly inside the owner's namespace (never leaking another tenant's files)."""
     if not raw_ref or not isinstance(raw_ref, str):
         return None
-    raw = raw_ref.strip()
+    raw = raw_ref.strip().split("?", 1)[0]
     if not raw:
         return None
 
     if raw.startswith("/uploads/"):
-        raw = raw[len("/uploads/"):]
+        rel = raw[len("/uploads/"):].lstrip("/")
+        if rel.startswith("tenants/"):
+            parts = rel.split("/", 3)
+            if len(parts) >= 3:
+                path_uid = parts[1]
+                if owner_id and path_uid != security_utils.sanitize_owner_id(owner_id):
+                    return None
+                cand = _safe_contained_path(TENANTS_DIR, rel[len("tenants/"):])
+                return cand if (cand and os.path.isfile(cand)) else None
+        if owner_id:
+            owner_up, _, _ = _owner_dirs(owner_id)
+            cand = _safe_contained_path(owner_up, os.path.basename(rel))
+            if cand and os.path.isfile(cand):
+                return cand
+        return None
 
-    # Prefer uploads/<basename>
-    upload_candidate = _safe_contained_path(UPLOAD_DIR, os.path.basename(raw))
-    if upload_candidate and os.path.isfile(upload_candidate):
-        return upload_candidate
-
-    # Allow explicit existing path within BASE_DIR
-    base_real = os.path.realpath(BASE_DIR)
-    cand_real = os.path.realpath(raw if os.path.isabs(raw) else os.path.join(base_real, raw))
-    if cand_real.startswith(base_real + os.sep) and os.path.isfile(cand_real):
-        return cand_real
+    if owner_id:
+        owner_up, owner_br, _ = _owner_dirs(owner_id)
+        for d in (owner_up, owner_br):
+            cand = _safe_contained_path(d, os.path.basename(raw))
+            if cand and os.path.isfile(cand):
+                return cand
+        # Allow full path strictly inside this owner's tenant directory
+        tenant_root = os.path.realpath(os.path.join(TENANTS_DIR, security_utils.sanitize_owner_id(owner_id)))
+        cand_abs = os.path.realpath(raw if os.path.isabs(raw) else os.path.join(BASE_DIR, raw))
+        if cand_abs.startswith(tenant_root + os.sep) and os.path.isfile(cand_abs):
+            return cand_abs
     return None
 
 
-def _resolve_mp4_path(mp4_ref: Optional[str]) -> Optional[str]:
-    """Resolve an /exports/... URL or filesystem path to an existing MP4 path."""
+def _resolve_mp4_path(mp4_ref: Optional[str], owner_id: Optional[str] = None) -> Optional[str]:
+    """Resolve an /exports/... URL or path strictly inside owner_id's directory."""
     if not mp4_ref or not isinstance(mp4_ref, str):
         return None
-    raw = mp4_ref.strip()
+    raw = mp4_ref.strip().split("?", 1)[0]
     if not raw:
         return None
     if raw.startswith("/exports/"):
-        cand = _safe_contained_path(EXPORT_DIR, raw[len("/exports/"):])
-        return cand if (cand and os.path.isfile(cand)) else None
-    base_real = os.path.realpath(BASE_DIR)
-    cand_real = os.path.realpath(raw if os.path.isabs(raw) else os.path.join(base_real, raw))
-    if cand_real.startswith(base_real + os.sep) and os.path.isfile(cand_real):
-        return cand_real
+        rel = raw[len("/exports/"):].lstrip("/")
+        if rel.startswith("tenants/"):
+            parts = rel.split("/", 3)
+            if len(parts) >= 3:
+                path_uid = parts[1]
+                if owner_id and path_uid != security_utils.sanitize_owner_id(owner_id):
+                    return None
+                cand = _safe_contained_path(TENANTS_DIR, rel[len("tenants/"):])
+                return cand if (cand and os.path.isfile(cand)) else None
+        if owner_id:
+            _, _, owner_exp = _owner_dirs(owner_id)
+            cand = _safe_contained_path(owner_exp, rel)
+            if cand and os.path.isfile(cand):
+                return cand
+        return None
+    if owner_id:
+        tenant_root = os.path.realpath(os.path.join(TENANTS_DIR, security_utils.sanitize_owner_id(owner_id)))
+        cand_abs = os.path.realpath(raw if os.path.isabs(raw) else os.path.join(BASE_DIR, raw))
+        if cand_abs.startswith(tenant_root + os.sep) and os.path.isfile(cand_abs):
+            return cand_abs
     return None
 
 
-def _resolve_media_ref_path(media_ref: Optional[str]) -> Optional[str]:
-    """Resolve an /exports/..., /uploads/..., or workspace-contained path safely."""
+def _resolve_media_ref_path(media_ref: Optional[str], owner_id: Optional[str] = None) -> Optional[str]:
+    """Resolve an owner-scoped /exports/..., /uploads/..., or tenant path safely (never across tenants)."""
     if not media_ref or not isinstance(media_ref, str):
         return None
-    raw = media_ref.strip()
+    raw = media_ref.strip().split("?", 1)[0]
     if not raw:
         return None
     if raw.startswith("/exports/"):
-        cand = _safe_contained_path(EXPORT_DIR, raw[len("/exports/"):])
-        return cand if (cand and os.path.isfile(cand)) else None
+        return _resolve_mp4_path(raw, owner_id=owner_id)
     if raw.startswith("/uploads/"):
-        cand = _safe_contained_path(UPLOAD_DIR, raw[len("/uploads/"):])
-        return cand if (cand and os.path.isfile(cand)) else None
-    base_real = os.path.realpath(BASE_DIR)
-    cand_real = os.path.realpath(raw if os.path.isabs(raw) else os.path.join(base_real, raw))
-    if cand_real.startswith(base_real + os.sep) and os.path.isfile(cand_real):
-        return cand_real
+        rel = raw[len("/uploads/"):].lstrip("/")
+        if rel.startswith("tenants/"):
+            parts = rel.split("/", 3)
+            if len(parts) >= 3:
+                path_uid = parts[1]
+                if owner_id and path_uid != security_utils.sanitize_owner_id(owner_id):
+                    return None
+                cand = _safe_contained_path(TENANTS_DIR, rel[len("tenants/"):])
+                return cand if (cand and os.path.isfile(cand)) else None
+        if owner_id:
+            owner_up, owner_br, _ = _owner_dirs(owner_id)
+            for root in (owner_up, owner_br):
+                cand = _safe_contained_path(root, os.path.basename(rel))
+                if cand and os.path.isfile(cand):
+                    return cand
+        return None
+    if owner_id:
+        tenant_root = os.path.realpath(os.path.join(TENANTS_DIR, security_utils.sanitize_owner_id(owner_id)))
+        cand_real = os.path.realpath(raw if os.path.isabs(raw) else os.path.join(BASE_DIR, raw))
+        if cand_real.startswith(tenant_root + os.sep) and os.path.isfile(cand_real):
+            return cand_real
+    # Read-only built-in sample/assets inside BASE_DIR/assets
+    assets_real = os.path.realpath(os.path.join(BASE_DIR, "assets"))
+    cand_asset = os.path.realpath(raw if os.path.isabs(raw) else os.path.join(BASE_DIR, raw))
+    if cand_asset.startswith(assets_real + os.sep) and os.path.isfile(cand_asset):
+        return cand_asset
     return None
 
 
-def _export_url_for_path(abs_path: Optional[str]) -> Optional[str]:
-    """Convert a filesystem path inside EXPORT_DIR to its /exports/... URL."""
+def _export_url_for_path(abs_path: Optional[str], owner_id: Optional[str] = None) -> Optional[str]:
+    """Convert an owner-owned export path inside TENANTS_DIR or EXPORT_DIR into a signed /exports/... URL."""
     if not abs_path or not os.path.isfile(abs_path):
         return None
-    export_real = os.path.realpath(EXPORT_DIR)
     target_real = os.path.realpath(abs_path)
+    tenants_real = os.path.realpath(TENANTS_DIR)
+    if target_real.startswith(tenants_real + os.sep):
+        rel = os.path.relpath(target_real, tenants_real).replace(os.sep, "/")
+        # rel = "<uid>/exports/<fname>"
+        parts = rel.split("/", 2)
+        if len(parts) == 3 and parts[1] == "exports":
+            url_p = f"/exports/tenants/{parts[0]}/{parts[2]}"
+            return _sign_media_url(url_p, owner_id or parts[0])
+        return None
+    export_real = os.path.realpath(EXPORT_DIR)
     if target_real.startswith(export_real + os.sep):
         rel = os.path.relpath(target_real, export_real).replace(os.sep, "/")
-        return f"/exports/{rel}"
+        url_p = f"/exports/{rel}"
+        return _sign_media_url(url_p, owner_id or "shared") if owner_id else url_p
     return None
 
 
-def _normalize_reference_payload(ref: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+def _upload_url_for_path(abs_path: Optional[str], owner_id: str) -> Optional[str]:
+    """Convert an owner-owned upload path inside TENANTS_DIR into a signed /uploads/... URL."""
+    if not abs_path or not os.path.isfile(abs_path):
+        return None
+    target_real = os.path.realpath(abs_path)
+    tenants_real = os.path.realpath(TENANTS_DIR)
+    if target_real.startswith(tenants_real + os.sep):
+        rel = os.path.relpath(target_real, tenants_real).replace(os.sep, "/")
+        parts = rel.split("/", 2)
+        if len(parts) == 3 and parts[1] == "uploads":
+            return _sign_media_url(f"/uploads/tenants/{parts[0]}/{parts[2]}", owner_id)
+    return None
+
+
+def _normalize_reference_payload(ref: Optional[Dict[str, Any]], owner_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """Resolve media paths and preserve Viral Decomposer / ReelMimic blueprint fields."""
     if not isinstance(ref, dict):
         return None
@@ -439,11 +582,11 @@ def _normalize_reference_payload(ref: Optional[Dict[str, Any]]) -> Optional[Dict
     for key in ("audio_path", "full_audio_path"):
         val = out.get(key)
         if isinstance(val, str) and val.strip():
-            resolved = _resolve_media_ref_path(val)
+            resolved = _resolve_media_ref_path(val, owner_id=owner_id)
             if resolved:
                 out[key] = resolved
     if not out.get("audio_path") and isinstance(out.get("audio_url"), str):
-        resolved = _resolve_media_ref_path(out["audio_url"])
+        resolved = _resolve_media_ref_path(out["audio_url"], owner_id=owner_id)
         if resolved:
             out["audio_path"] = resolved
 
@@ -505,10 +648,10 @@ def _build_capabilities() -> Dict[str, Any]:
     return caps
 
 
-def _sync_music_mismatch(timeline: Dict[str, Any], edits: Dict[str, Any]) -> None:
+def _sync_music_mismatch(timeline: Dict[str, Any], edits: Dict[str, Any], owner_id: Optional[str] = None) -> None:
     """Ensure changing music.choice clears mismatched cached file/license without wiping custom/reference tracks."""
     if isinstance(edits.get("music"), dict) and edits["music"].get("file"):
-        resolved_custom = _resolve_media_ref_path(str(edits["music"]["file"]))
+        resolved_custom = _resolve_media_ref_path(str(edits["music"]["file"]), owner_id=owner_id)
         if resolved_custom:
             edits["music"]["file"] = resolved_custom
         return
@@ -537,7 +680,7 @@ def _sync_music_mismatch(timeline: Dict[str, Any], edits: Dict[str, Any]) -> Non
             music["file"] = None
             music["license_meta"] = make_license_meta("pending_resolution", "", "pending", utc_now_iso())
         elif existing_file:
-            resolved_existing = _resolve_media_ref_path(existing_file)
+            resolved_existing = _resolve_media_ref_path(existing_file, owner_id=owner_id)
             if resolved_existing:
                 music["file"] = resolved_existing
     elif expected_name:
@@ -606,14 +749,34 @@ def _extract_brief_from_payload(data: Dict[str, Any]) -> Dict[str, Any]:
     return brief
 
 
-def _run_render_job(job_id: str, timeline: Dict[str, Any], work_dir: str, output_mp4: str) -> None:
-    """Background worker executing Steps 4-8 (Assets -> Audio -> Render -> QA)."""
+def _run_render_job(
+    job_id: str,
+    timeline: Dict[str, Any],
+    work_dir: str,
+    output_mp4: str,
+    owner_id: str = "anon",
+    project_id: str = "",
+) -> None:
+    """Background worker executing Steps 4-8 (Assets -> Audio -> Render -> QA) with cancel, retry & scratch cleanup."""
     global LATEST_JOB_ID
+    with CANCEL_EVENTS_LOCK:
+        cancel_ev = JOB_CANCEL_EVENTS.setdefault(job_id, threading.Event())
+    _, _, owner_exp_dir = _owner_dirs(owner_id)
+
+    def _is_cancelled() -> bool:
+        return bool(cancel_ev.is_set())
+
     try:
+        if _is_cancelled():
+            _update_job(job_id, status="cancelled", message="Render cancelled before starting.", error="Cancelled by user")
+            return
         os.makedirs(work_dir, exist_ok=True)
         resolved_tl = copy.deepcopy(timeline)
+        resolved_tl["owner_id"] = owner_id
+        if project_id:
+            resolved_tl["project_id"] = project_id
         if resolved_tl.get("raw_footage"):
-            resolved_raw = _resolve_raw_video_path(resolved_tl["raw_footage"])
+            resolved_raw = _resolve_raw_video_path(resolved_tl["raw_footage"], owner_id=owner_id)
             if resolved_raw:
                 resolved_tl["raw_footage"] = resolved_raw
         for sc in resolved_tl.get("scenes") or []:
@@ -621,31 +784,50 @@ def _run_render_job(job_id: str, timeline: Dict[str, Any], work_dir: str, output
                 continue
             c_ref = sc.get("clip")
             if isinstance(c_ref, str) and c_ref.strip() and not c_ref.strip().startswith(("http://", "https://")):
-                resolved_c = _resolve_media_ref_path(c_ref)
+                resolved_c = _resolve_media_ref_path(c_ref, owner_id=owner_id)
                 if resolved_c:
                     sc["clip"] = resolved_c
             img_ref = sc.get("image")
             if isinstance(img_ref, str) and img_ref.strip() and not img_ref.strip().startswith(("http://", "https://")):
-                resolved_i = _resolve_media_ref_path(img_ref)
+                resolved_i = _resolve_media_ref_path(img_ref, owner_id=owner_id)
                 if resolved_i:
                     sc["image"] = resolved_i
         if isinstance(resolved_tl.get("reference"), dict):
-            resolved_tl["reference"] = _normalize_reference_payload(resolved_tl["reference"])
+            resolved_tl["reference"] = _normalize_reference_payload(resolved_tl["reference"], owner_id=owner_id)
         if isinstance(resolved_tl.get("music"), dict) and resolved_tl["music"].get("file"):
-            resolved_music = _resolve_media_ref_path(str(resolved_tl["music"]["file"]))
+            resolved_music = _resolve_media_ref_path(str(resolved_tl["music"]["file"]), owner_id=owner_id)
             if resolved_music:
                 resolved_tl["music"]["file"] = resolved_music
 
-        # Stage 1: Resolving Assets + TTS Voiceover + License Metadata
+        # Stage 1: Resolving Assets (with 1 automatic exponential backoff retry on transient IO/network failures)
         _update_job(
             job_id,
             status="running",
             stage_id="assets",
             stage="Resolving Assets",
             progress=12,
-            message="Resolving stock/procedural backgrounds, TTS voiceover & license metadata...",
+            message="Resolving stock/procedural backgrounds, voiceover & license metadata...",
         )
-        resolved_tl = resolve_scene_assets(resolved_tl, work_dir=work_dir, config=CONFIG)
+        last_asset_exc: Optional[Exception] = None
+        for attempt in range(2):
+            if _is_cancelled():
+                _update_job(job_id, status="cancelled", message="Render cancelled by user.", error="Cancelled by user")
+                return
+            try:
+                resolved_tl = resolve_scene_assets(resolved_tl, work_dir=work_dir, config=CONFIG)
+                last_asset_exc = None
+                break
+            except Exception as exc:
+                last_asset_exc = exc
+                if attempt == 0:
+                    _update_job(job_id, progress=14, message="Transient asset error — retrying automatically with backoff...")
+                    time.sleep(2.0)
+        if last_asset_exc is not None:
+            raise last_asset_exc
+
+        if _is_cancelled():
+            _update_job(job_id, status="cancelled", message="Render cancelled by user.", error="Cancelled by user")
+            return
 
         _update_job(
             job_id,
@@ -658,6 +840,8 @@ def _run_render_job(job_id: str, timeline: Dict[str, Any], work_dir: str, output
 
         # Stage 2-4: Motion Renderer (Audio Mix -> Graphics/Captions -> H.264 Export + motion-sheet.png)
         def _on_render_progress(pct: int, stage_msg: str) -> None:
+            if _is_cancelled():
+                raise RuntimeError("Cancelled by user")
             msg_lower = str(stage_msg or "").lower()
             if "mix" in msg_lower or pct < 15:
                 stage_id = "audio"
@@ -699,18 +883,14 @@ def _run_render_job(job_id: str, timeline: Dict[str, Any], work_dir: str, output
         resolved_tl["qa_report"] = qa_report
 
         timeline_filename = f"timeline_{job_id}.json"
-        timeline_path = os.path.join(EXPORT_DIR, timeline_filename)
+        timeline_path = os.path.join(owner_exp_dir, timeline_filename)
         with open(timeline_path, "w", encoding="utf-8") as fh:
             json.dump(resolved_tl, fh, indent=2, ensure_ascii=False)
 
-        latest_timeline_path = os.path.join(EXPORT_DIR, "timeline.json")
-        with open(latest_timeline_path, "w", encoding="utf-8") as fh:
-            json.dump(resolved_tl, fh, indent=2, ensure_ascii=False)
-
         sheet_abs = render_res.get("motion_sheet")
-        sheet_url = f"/exports/{os.path.basename(sheet_abs)}" if sheet_abs and os.path.exists(sheet_abs) else None
+        sheet_url = _export_url_for_path(sheet_abs, owner_id=owner_id) if sheet_abs and os.path.exists(sheet_abs) else None
         ass_abs = render_res.get("ass_path")
-        ass_url = f"/exports/{os.path.basename(ass_abs)}" if ass_abs and os.path.exists(ass_abs) else None
+        ass_url = _export_url_for_path(ass_abs, owner_id=owner_id) if ass_abs and os.path.exists(ass_abs) else None
         srt_abs = render_res.get("srt_path")
         if (not srt_abs or not os.path.exists(srt_abs)) and (resolved_tl.get("captions") or {}).get("enabled", True):
             words = list((resolved_tl.get("captions") or {}).get("word_timestamps") or [])
@@ -718,28 +898,55 @@ def _run_render_job(job_id: str, timeline: Dict[str, Any], work_dir: str, output
                 words = build_word_timestamps(resolved_tl["scenes"])
             if words:
                 stem = os.path.splitext(os.path.basename(output_mp4))[0]
-                srt_name = "subtitles.srt" if stem in ("output", "final", "render") else f"{stem}_subtitles.srt"
-                srt_cand = os.path.join(EXPORT_DIR, srt_name)
+                srt_cand = os.path.join(owner_exp_dir, f"{stem}_subtitles.srt")
                 try:
                     srt_res = _generate_srt_safe(words, srt_cand, words_per_cue=4)
                     srt_abs = srt_res.get("path") or srt_cand
                     resolved_tl.setdefault("captions", {})["srt_path"] = srt_abs
                 except Exception:
                     srt_abs = None
-        srt_url = f"/exports/{os.path.basename(srt_abs)}" if srt_abs and os.path.exists(srt_abs) else None
+        srt_url = _export_url_for_path(srt_abs, owner_id=owner_id) if srt_abs and os.path.exists(srt_abs) else None
 
         xml_url: Optional[str] = None
         try:
             stem = os.path.splitext(os.path.basename(output_mp4))[0]
-            xml_name = f"{stem}_premiere.xml"
-            xml_cand = os.path.join(EXPORT_DIR, xml_name)
+            xml_cand = os.path.join(owner_exp_dir, f"{stem}_premiere.xml")
             xml_res = generate_fcpxml_timeline(resolved_tl, xml_cand)
             xml_abs = xml_res.get("path") if isinstance(xml_res, dict) else xml_cand
-            xml_url = _export_url_for_path(xml_abs or xml_cand)
+            xml_url = _export_url_for_path(xml_abs or xml_cand, owner_id=owner_id)
         except Exception:
             xml_url = None
 
-        output_url = f"/exports/{os.path.basename(output_mp4)}"
+        output_url = _export_url_for_path(output_mp4, owner_id=owner_id)
+        tl_url = _export_url_for_path(timeline_path, owner_id=owner_id)
+
+        # Record durable export + project snapshot in SQLite
+        exp_size = os.path.getsize(output_mp4) if os.path.isfile(output_mp4) else 0
+        exp_dur = float(render_res.get("duration") or 0.0)
+        exp_qual = str((resolved_tl.get("render_options") or {}).get("export_quality") or "1080p")
+        proj_title = str(resolved_tl.get("project_title") or (resolved_tl.get("brief") or {}).get("topic") or f"Render {job_id}")
+        try:
+            intel_db.record_studio_export(
+                owner_id=owner_id,
+                job_id=job_id,
+                mp4_path=output_mp4,
+                mp4_url=str(output_url or "").split("?", 1)[0],
+                project_id=project_id or str(resolved_tl.get("project_id") or ""),
+                title=proj_title,
+                duration=exp_dur,
+                size_bytes=exp_size,
+                quality=exp_qual,
+                timeline=resolved_tl,
+            )
+            intel_db.save_studio_project(
+                owner_id=owner_id,
+                timeline=resolved_tl,
+                project_id=project_id or resolved_tl.get("project_id"),
+                title=proj_title,
+                status="exported",
+            )
+        except Exception:
+            pass
 
         with JOBS_LOCK:
             LATEST_JOB_ID = job_id
@@ -759,19 +966,34 @@ def _run_render_job(job_id: str, timeline: Dict[str, Any], work_dir: str, output
             ass_url=ass_url,
             srt_url=srt_url,
             xml_url=xml_url,
-            timeline_url=f"/exports/{timeline_filename}",
-            timeline=resolved_tl,
+            timeline_url=tl_url,
+            timeline=_sign_timeline_media_urls(resolved_tl, owner_id),
             qa_report=qa_report,
-            duration=render_res.get("duration", 0.0),
+            duration=exp_dur,
             error=None,
         )
     except Exception as exc:
+        clean_err = security_utils.redact_sensitive(str(exc))
+        status_final = "cancelled" if _is_cancelled() or "cancelled by user" in clean_err.lower() else "error"
         _update_job(
             job_id,
-            status="error",
-            message=f"Render failed: {exc}",
-            error=str(exc),
+            status=status_final,
+            message=("Render cancelled." if status_final == "cancelled" else f"Render failed: {clean_err}"),
+            error=clean_err,
         )
+        try:
+            intel_db.log_error("render_worker", clean_err, {"job_id": job_id, "owner_id": owner_id})
+        except Exception:
+            pass
+    finally:
+        # Clean temporary render scratch intermediates while keeping final exports in owner_exp_dir
+        try:
+            if work_dir and os.path.isdir(work_dir):
+                shutil.rmtree(work_dir, ignore_errors=True)
+        except Exception:
+            pass
+        with CANCEL_EVENTS_LOCK:
+            JOB_CANCEL_EVENTS.pop(job_id, None)
 
 
 class ThreadedHTTPServer(ThreadingMixIn, HTTPServer):
@@ -789,6 +1011,16 @@ class StudioHandler(BaseHTTPRequestHandler):
             return
         super().log_message(format, *args)
 
+    def _cors_origin(self) -> str:
+        orig = str(self.headers.get("Origin") or "").strip().rstrip("/")
+        if not orig:
+            return "https://brandpilot-ai-gamma.vercel.app"
+        if orig in _ALLOWED_CORS_ORIGINS:
+            return orig
+        if re.match(r"^https://brandpilot-[a-z0-9\-]+\.vercel\.app$", orig) or re.match(r"^http://(localhost|127\.0\.0\.1)(:\d+)?$", orig):
+            return orig
+        return "https://brandpilot-ai-gamma.vercel.app"
+
     def send_json(self, data: Dict[str, Any], status: int = 200) -> None:
         body = json.dumps(data, ensure_ascii=False).encode("utf-8")
         try:
@@ -796,13 +1028,27 @@ class StudioHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
-            self.send_header("Access-Control-Allow-Origin", "*")
-            self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Origin", self._cors_origin())
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Studio-Session")
             self.end_headers()
             self.wfile.write(body)
         except (BrokenPipeError, ConnectionResetError):
             pass
+
+    def _send_error_json(self, msg: str, status: int = 400, module: str = "server", extra: Optional[Dict[str, Any]] = None) -> None:
+        err_id = f"err_{uuid.uuid4().hex[:8]}"
+        clean_msg = security_utils.redact_sensitive(msg)
+        try:
+            intel_db.log_error(module, clean_msg, {"error_id": err_id, "status": status})
+        except Exception:
+            pass
+        payload: Dict[str, Any] = {"success": False, "ok": False, "error": clean_msg, "error_id": err_id}
+        if isinstance(extra, dict):
+            payload.update(extra)
+        self.send_json(payload, status=status)
 
     def _read_json_body(self) -> Dict[str, Any]:
         raw_len = self.headers.get("Content-Length")
@@ -869,7 +1115,9 @@ class StudioHandler(BaseHTTPRequestHandler):
                 self.send_header("Content-Range", f"bytes {start}-{end}/{file_size}")
                 self.send_header("Content-Length", str(length))
                 self.send_header("Accept-Ranges", "bytes")
-                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Content-Security-Policy", "sandbox; default-src 'none'")
+                self.send_header("Access-Control-Allow-Origin", self._cors_origin())
                 if disp_header:
                     self.send_header("Content-Disposition", disp_header)
                 self.end_headers()
@@ -888,7 +1136,9 @@ class StudioHandler(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", content_type)
                 self.send_header("Content-Length", str(file_size))
                 self.send_header("Accept-Ranges", "bytes")
-                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Content-Security-Policy", "sandbox; default-src 'none'")
+                self.send_header("Access-Control-Allow-Origin", self._cors_origin())
                 if disp_header:
                     self.send_header("Content-Disposition", disp_header)
                 self.end_headers()
@@ -902,9 +1152,10 @@ class StudioHandler(BaseHTTPRequestHandler):
 
     def do_OPTIONS(self) -> None:
         self.send_response(204)
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Vary", "Origin")
+        self.send_header("Access-Control-Allow-Origin", self._cors_origin())
         self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Studio-Session")
         self.send_header("Content-Length", "0")
         self.end_headers()
 
@@ -915,17 +1166,75 @@ class StudioHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(raw)))
             self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
             self.wfile.write(raw)
         except (BrokenPipeError, ConnectionResetError):
             pass
 
     def _require_kalaos_auth(self) -> Optional[str]:
-        uid = kalaos_backend.verify_token(self.headers.get("Authorization", ""))
+        uid = kalaos_backend.verify_registered_token(self.headers.get("Authorization", ""))
         if uid:
             return uid
         self.send_json({"error": "unauthorized"}, 401)
         return None
+
+    def _resolve_studio_owner(self, required: bool = True) -> Optional[str]:
+        raw_auth = self.headers.get("Authorization") or self.headers.get("X-Studio-Session") or ""
+        if not raw_auth:
+            parsed = urllib.parse.urlparse(self.path)
+            qs = urllib.parse.parse_qs(parsed.query)
+            raw_auth = (qs.get("token") or [""])[0]
+        uid = kalaos_backend.verify_studio_token(raw_auth)
+        if uid:
+            return uid
+        if required:
+            self._send_error_json(
+                "Studio session required. Refresh page or sign in.",
+                status=401,
+                module="studio_auth",
+                extra={"code": "AUTH_REQUIRED"},
+            )
+        return None
+
+    def _authorize_tenant_media(self, path_prefix: str, rel_path: str, query: Dict[str, List[str]]) -> Optional[str]:
+        """Verify expiring HMAC signature OR authenticated owner header before serving /uploads or /exports."""
+        clean_rel = urllib.parse.unquote(str(rel_path or "")).split("?", 1)[0].lstrip("/")
+        if not clean_rel:
+            return None
+        full_url_path = f"{path_prefix.rstrip('/')}/{clean_rel}"
+        sig = (query.get("sig") or [""])[0]
+        exp_str = (query.get("exp") or [""])[0]
+        q_uid = (query.get("uid") or [""])[0]
+        if clean_rel.startswith("tenants/"):
+            parts = clean_rel.split("/", 2)
+            if len(parts) < 3:
+                return None
+            path_uid = security_utils.sanitize_owner_id(parts[1])
+            inner_rel = parts[2]
+            folder_kind = "uploads" if path_prefix == "/uploads" else "exports"
+            cand = _safe_contained_path(os.path.join(TENANTS_DIR, path_uid, folder_kind), inner_rel)
+            if not cand or not os.path.isfile(cand):
+                return None
+            if sig and security_utils.verify_media_signature(full_url_path, q_uid, exp_str, sig, kalaos_backend.AUTH_SECRET):
+                if security_utils.sanitize_owner_id(q_uid) == path_uid:
+                    return cand
+            caller_uid = self._resolve_studio_owner(required=False)
+            if caller_uid and security_utils.sanitize_owner_id(caller_uid) == path_uid:
+                return cand
+            self.send_error(403, "Forbidden")
+            return "__FORBIDDEN__"
+        root_dir = UPLOAD_DIR if path_prefix == "/uploads" else EXPORT_DIR
+        cand = _safe_contained_path(root_dir, clean_rel)
+        if not cand or not os.path.isfile(cand):
+            return None
+        if sig and security_utils.verify_media_signature(full_url_path, q_uid, exp_str, sig, kalaos_backend.AUTH_SECRET):
+            return cand
+        caller_uid = self._resolve_studio_owner(required=False)
+        if caller_uid:
+            return cand
+        self.send_error(403, "Forbidden")
+        return "__FORBIDDEN__"
 
     def do_GET(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
@@ -1073,11 +1382,65 @@ class StudioHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/broll/library":
-            self._handle_broll_library()
+            owner_id = self._resolve_studio_owner()
+            if not owner_id:
+                return
+            self._handle_broll_library(owner_id)
             return
 
         if path == "/api/draft/latest":
-            self._handle_get_latest_draft()
+            owner_id = self._resolve_studio_owner()
+            if not owner_id:
+                return
+            self._handle_get_latest_draft(owner_id)
+            return
+
+        if path == "/api/projects":
+            owner_id = self._resolve_studio_owner()
+            if not owner_id:
+                return
+            self.send_json({"success": True, "ok": True, "projects": intel_db.list_studio_projects(owner_id)})
+            return
+
+        if path.startswith("/api/projects/"):
+            owner_id = self._resolve_studio_owner()
+            if not owner_id:
+                return
+            pid = path[len("/api/projects/"):].strip("/")
+            proj = intel_db.get_studio_project(owner_id, pid, include_history=True)
+            if not proj:
+                self._send_error_json("Project not found or access denied", 404, "projects")
+                return
+            proj["timeline"] = _sign_timeline_media_urls(proj.get("timeline") or {}, owner_id)
+            self.send_json({"success": True, "ok": True, "project": proj, "timeline": proj["timeline"]})
+            return
+
+        if path == "/api/exports":
+            owner_id = self._resolve_studio_owner()
+            if not owner_id:
+                return
+            items = intel_db.list_studio_exports(owner_id)
+            for it in items:
+                if it.get("mp4_url"):
+                    it["mp4_url"] = _sign_media_url(it["mp4_url"], owner_id)
+            self.send_json({"success": True, "ok": True, "exports": items})
+            return
+
+        if path == "/api/usage":
+            owner_id = self._resolve_studio_owner()
+            if not owner_id:
+                return
+            self.send_json({"success": True, "ok": True, **intel_db.get_owner_quota_usage(owner_id)})
+            return
+
+        if path == "/api/account/export":
+            uid = self._require_kalaos_auth()
+            if not uid:
+                return
+            payload = kalaos_backend.export_user_data(uid)
+            payload["studio"] = intel_db.get_owner_quota_usage(uid)
+            payload["projects"] = intel_db.list_studio_projects(uid)
+            self.send_json({"success": True, "ok": True, "export": payload})
             return
 
         if path == "/api/skills":
@@ -1088,14 +1451,17 @@ class StudioHandler(BaseHTTPRequestHandler):
             try:
                 voices_data = list_supported_languages_and_voices(CONFIG)
             except Exception as exc:
-                self.send_json({"success": False, "ok": False, "error": f"Failed to list voices: {exc}"}, 500)
+                self._send_error_json(f"Failed to list voices: {exc}", 500, "voices")
                 return
             self.send_json({"success": True, "ok": True, **voices_data})
             return
 
         if path.startswith("/uploads/"):
             rel = path[len("/uploads/"):]
-            self.serve_file(_safe_contained_path(UPLOAD_DIR, rel), force_download=force_download)
+            resolved = self._authorize_tenant_media("/uploads", rel, query)
+            if resolved == "__FORBIDDEN__":
+                return
+            self.serve_file(resolved, force_download=force_download)
             return
 
         if path.startswith("/static/"):
@@ -1105,20 +1471,31 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         if path.startswith("/exports/"):
             rel = path[len("/exports/"):]
-            self.serve_file(_safe_contained_path(EXPORT_DIR, rel), force_download=force_download)
+            resolved = self._authorize_tenant_media("/exports", rel, query)
+            if resolved == "__FORBIDDEN__":
+                return
+            self.serve_file(resolved, force_download=force_download)
             return
 
         if path.startswith("/api/job/") or path.startswith("/api/status/"):
+            owner_id = self._resolve_studio_owner()
+            if not owner_id:
+                return
             prefix = "/api/job/" if path.startswith("/api/job/") else "/api/status/"
             job_id = path[len(prefix):].strip("/")
             snap = _get_job_snapshot(job_id)
-            if not snap:
-                self.send_json({"success": False, "ok": False, "error": f"Job '{job_id}' not found"}, 404)
+            if not snap or (snap.get("owner_id") and snap.get("owner_id") != owner_id):
+                self._send_error_json(f"Job '{job_id}' not found", 404, "jobs")
                 return
+            if isinstance(snap.get("timeline"), dict):
+                snap["timeline"] = _sign_timeline_media_urls(snap["timeline"], owner_id)
             self.send_json({"success": True, "ok": True, **snap})
             return
 
         if path == "/api/jobs":
+            owner_id = self._resolve_studio_owner()
+            if not owner_id:
+                return
             with JOBS_LOCK:
                 summaries = [
                     {
@@ -1126,21 +1503,30 @@ class StudioHandler(BaseHTTPRequestHandler):
                         "status": j.get("status"),
                         "progress": j.get("progress"),
                         "stage": j.get("stage"),
+                        "project_id": j.get("project_id") or "",
                         "output_video": j.get("output_video"),
                     }
                     for jid, j in JOBS.items()
+                    if j.get("owner_id") == owner_id
                 ]
             self.send_json({"success": True, "jobs": summaries})
             return
 
         if path == "/api/qa":
-            req_job_id = query.get("job_id", [None])[0] or LATEST_JOB_ID
+            owner_id = self._resolve_studio_owner()
+            if not owner_id:
+                return
+            req_job_id = query.get("job_id", [None])[0]
             if not req_job_id:
-                self.send_json({"success": False, "error": "No job_id provided and no completed jobs exist"}, 404)
+                with JOBS_LOCK:
+                    owned_jobs = [jid for jid, j in JOBS.items() if j.get("owner_id") == owner_id and j.get("status") == "done"]
+                    req_job_id = owned_jobs[-1] if owned_jobs else None
+            if not req_job_id:
+                self._send_error_json("No completed render job exists for this workspace", 404, "qa")
                 return
             snap = _get_job_snapshot(req_job_id)
-            if not snap or not snap.get("timeline"):
-                self.send_json({"success": False, "error": f"Job '{req_job_id}' not found or missing timeline"}, 404)
+            if not snap or (snap.get("owner_id") and snap.get("owner_id") != owner_id) or not snap.get("timeline"):
+                self._send_error_json(f"Job '{req_job_id}' not found or access denied", 404, "qa")
                 return
             report = run_qa_checks(snap["timeline"], output_mp4=snap.get("output_mp4"))
             self.send_json({"success": True, "job_id": req_job_id, "qa_report": report, **report})
@@ -1172,12 +1558,58 @@ class StudioHandler(BaseHTTPRequestHandler):
         query = urllib.parse.parse_qs(parsed.query)
         if intel_api.handle_intel_write(self, "PATCH", parsed.path, query):
             return
+        if parsed.path.startswith("/api/projects/"):
+            owner_id = self._resolve_studio_owner()
+            if not owner_id:
+                return
+            pid = parsed.path[len("/api/projects/"):].strip("/")
+            try:
+                data = self._read_json_body()
+            except Exception as exc:
+                self._send_error_json(f"Invalid JSON: {exc}", 400, "projects")
+                return
+            title = str(data.get("title") or "").strip()
+            updated = intel_db.rename_studio_project(owner_id, pid, title) if title else None
+            if not updated:
+                self._send_error_json("Project not found or invalid title", 404, "projects")
+                return
+            self.send_json({"success": True, "ok": True, "project": updated})
+            return
         self.send_json({"error": f"Unknown endpoint: {parsed.path}"}, 404)
 
     def do_DELETE(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
         query = urllib.parse.parse_qs(parsed.query)
         if intel_api.handle_intel_write(self, "DELETE", parsed.path, query):
+            return
+        if parsed.path.startswith("/api/projects/"):
+            owner_id = self._resolve_studio_owner()
+            if not owner_id:
+                return
+            pid = parsed.path[len("/api/projects/"):].strip("/")
+            ok = intel_db.delete_studio_project(owner_id, pid)
+            if not ok:
+                self._send_error_json("Project not found or access denied", 404, "projects")
+                return
+            self.send_json({"success": True, "ok": True, "deleted": True, "projects": intel_db.list_studio_projects(owner_id)})
+            return
+        if parsed.path.startswith("/api/assets/"):
+            owner_id = self._resolve_studio_owner()
+            if not owner_id:
+                return
+            aid = parsed.path[len("/api/assets/"):].strip("/")
+            removed = intel_db.delete_studio_asset(owner_id, aid)
+            if not removed:
+                self._send_error_json("Asset not found or access denied", 404, "assets")
+                return
+            rel_p = str(removed.get("rel_path") or "")
+            resolved_p = _resolve_media_ref_path(rel_p, owner_id=owner_id)
+            if resolved_p and os.path.isfile(resolved_p):
+                try:
+                    os.remove(resolved_p)
+                except OSError:
+                    pass
+            self.send_json({"success": True, "ok": True, "deleted": True})
             return
         self.send_json({"error": f"Unknown endpoint: {parsed.path}"}, 404)
 
@@ -1243,14 +1675,38 @@ class StudioHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/scope":
-            if not self._require_kalaos_auth():
+            uid = self._require_kalaos_auth()
+            if not uid:
                 return
             try:
                 data = self._read_json_body()
             except Exception as exc:
                 self.send_json({"error": f"Invalid JSON: {exc}"}, 400)
                 return
-            self.send_json(kalaos_backend.create_scope(data or {}))
+            self.send_json(kalaos_backend.create_scope(data or {}, owner_id=uid))
+            return
+
+        if path == "/api/studio/session":
+            ip = (self.headers.get("X-Forwarded-For") or self.client_address[0] or "?").split(",")[0].strip()
+            allowed, retry = intel_db.check_rate_limit(f"session:{ip}", limit=40, window_sec=60)
+            if not allowed:
+                self._send_error_json(f"Too many session requests — retry in {retry}s", 429, "rate_limit")
+                return
+            tok = kalaos_backend.sign_guest_token()
+            uid = kalaos_backend.verify_studio_token(tok)
+            self.send_json({"success": True, "ok": True, "token": tok, "owner_id": uid})
+            return
+
+        if path == "/api/account/delete":
+            uid = self._require_kalaos_auth()
+            if not uid:
+                return
+            res_kv = kalaos_backend.delete_user_account(uid)
+            res_db = intel_db.delete_owner_workspace_data(uid)
+            t_root = os.path.join(TENANTS_DIR, security_utils.sanitize_owner_id(uid))
+            if os.path.isdir(t_root):
+                shutil.rmtree(t_root, ignore_errors=True)
+            self.send_json({"success": True, "ok": True, **res_kv, "records_deleted": res_db})
             return
 
         if path == "/api/instagram/sync":
@@ -1283,16 +1739,74 @@ class StudioHandler(BaseHTTPRequestHandler):
             self.send_json({"ok": True})
             return
 
+        owner_id = self._resolve_studio_owner()
+        if not owner_id:
+            return
+
+        allowed, retry = intel_db.check_rate_limit(f"studio:{owner_id}:{path}", limit=45, window_sec=60)
+        if not allowed:
+            self._send_error_json(f"Rate limit exceeded — retry in {retry}s", 429, "rate_limit")
+            return
+
+        if path == "/api/projects":
+            try:
+                data = self._read_json_body()
+            except Exception as exc:
+                self._send_error_json(f"Invalid JSON: {exc}", 400, "projects")
+                return
+            tl = data.get("timeline")
+            if not isinstance(tl, dict):
+                self._send_error_json("Missing 'timeline' object", 400, "projects")
+                return
+            saved, err = intel_db.save_studio_project(
+                owner_id=owner_id,
+                timeline=validate_timeline(tl),
+                project_id=data.get("project_id"),
+                title=data.get("title"),
+                expected_version=data.get("expected_version"),
+            )
+            if err:
+                self._send_error_json(err, 409 if "conflict" in err.lower() else 403, "projects")
+                return
+            self.send_json({"success": True, "ok": True, "project": saved})
+            return
+
+        if path.startswith("/api/projects/") and path.endswith("/duplicate"):
+            pid = path[len("/api/projects/"):-len("/duplicate")].strip("/")
+            dup = intel_db.duplicate_studio_project(owner_id, pid)
+            if not dup:
+                self._send_error_json("Project not found or access denied", 404, "projects")
+                return
+            self.send_json({"success": True, "ok": True, "project": dup, "projects": intel_db.list_studio_projects(owner_id)})
+            return
+
+        if path.startswith("/api/job/") and path.endswith("/cancel"):
+            jid = path[len("/api/job/"):-len("/cancel")].strip("/")
+            snap = _get_job_snapshot(jid)
+            if not snap or (snap.get("owner_id") and snap.get("owner_id") != owner_id):
+                self._send_error_json("Render job not found or access denied", 404, "jobs")
+                return
+            with CANCEL_EVENTS_LOCK:
+                ev = JOB_CANCEL_EVENTS.setdefault(jid, threading.Event())
+                ev.set()
+            _update_job(jid, status="cancelled", message="Cancellation requested...", error="Cancelled by user")
+            self.send_json({"success": True, "ok": True, "job_id": jid, "status": "cancelled"})
+            return
+
+        if path == "/api/autopilot/analyze":
+            self._handle_autopilot_analyze(owner_id)
+            return
+
         if path == "/api/upload":
-            self._handle_upload()
+            self._handle_upload(owner_id)
             return
 
         if path == "/api/upload_broll":
-            self._handle_upload_broll()
+            self._handle_upload_broll(owner_id)
             return
 
         if path == "/api/broll/suggest":
-            self._handle_broll_suggest()
+            self._handle_broll_suggest(owner_id)
             return
 
         if path == "/api/broll/search":
@@ -1300,52 +1814,52 @@ class StudioHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/voice_preview":
-            self._handle_voice_preview()
+            self._handle_voice_preview(owner_id)
             return
 
         if path == "/api/reference/extract":
-            self._handle_reference_extract()
+            self._handle_reference_extract(owner_id)
             return
 
         if path == "/api/storyboard":
-            self._handle_storyboard()
+            self._handle_storyboard(owner_id)
             return
 
         if path in ("/api/storyboard/edit", "/api/storyboard/update"):
-            self._handle_storyboard_edit()
+            self._handle_storyboard_edit(owner_id)
             return
 
         if path == "/api/render":
-            self._handle_render()
+            self._handle_render(owner_id)
             return
 
         if path == "/api/clipper/analyze":
-            self._handle_clipper_analyze()
+            self._handle_clipper_analyze(owner_id)
             return
 
         if path == "/api/copilot/edit":
-            self._handle_copilot_edit()
+            self._handle_copilot_edit(owner_id)
             return
 
         if path == "/api/captions/update":
-            self._handle_captions_update()
+            self._handle_captions_update(owner_id)
             return
 
         if path == "/api/export/xml":
-            self._handle_export_xml()
+            self._handle_export_xml(owner_id)
             return
 
         if path == "/api/qa":
-            self._handle_qa_post()
+            self._handle_qa_post(owner_id)
             return
 
         self.send_json({"success": False, "error": f"Unknown endpoint: {path}"}, 404)
 
-    def _handle_voice_preview(self) -> None:
+    def _handle_voice_preview(self, owner_id: str) -> None:
         try:
             data = self._read_json_body()
         except Exception as exc:
-            self.send_json({"success": False, "ok": False, "error": f"Invalid JSON body: {exc}"}, 400)
+            self._send_error_json(f"Invalid JSON body: {exc}", 400, "voice_preview")
             return
 
         text = str(data.get("text") or "")
@@ -1353,8 +1867,9 @@ class StudioHandler(BaseHTTPRequestHandler):
         voice_id = str(data["voice_id"]).strip() if data.get("voice_id") else None
         voice_gender = str(data["voice_gender"]).strip() if data.get("voice_gender") else None
 
+        _, _, owner_exp_dir = _owner_dirs(owner_id)
         preview_name = f"voice_preview_{uuid.uuid4().hex[:8]}.wav"
-        output_wav = os.path.join(EXPORT_DIR, preview_name)
+        output_wav = os.path.join(owner_exp_dir, preview_name)
         try:
             res = synthesize_voice_preview(
                 text=text,
@@ -1365,10 +1880,10 @@ class StudioHandler(BaseHTTPRequestHandler):
                 voice_gender=voice_gender,
             )
         except Exception as exc:
-            self.send_json({"success": False, "ok": False, "error": f"Voice preview failed: {exc}"}, 500)
+            self._send_error_json(f"Voice preview failed: {exc}", 500, "voice_preview")
             return
 
-        audio_url = _export_url_for_path(res.get("audio_path") or output_wav) if res.get("ok") else None
+        audio_url = _export_url_for_path(res.get("audio_path") or output_wav, owner_id=owner_id) if res.get("ok") else None
         ok = bool(res.get("ok") and audio_url)
         status = 200 if ok else 500
         self.send_json({
@@ -1383,7 +1898,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             "error": res.get("error"),
         }, status=status)
 
-    def _handle_reference_extract(self) -> None:
+    def _handle_reference_extract(self, owner_id: str) -> None:
         content_type = self.headers.get("Content-Type", "")
         source_str = ""
         target_duration = 30.0
@@ -1391,18 +1906,19 @@ class StudioHandler(BaseHTTPRequestHandler):
         start_offset: Optional[float] = None
         reduce_vocals = False
         mimic_blueprint_override: Optional[bool] = None
+        owner_up_dir, _, owner_exp_dir = _owner_dirs(owner_id)
 
         if "multipart/form-data" in content_type.lower():
             try:
                 content_length = int(self.headers.get("Content-Length") or 0)
             except ValueError:
-                self.send_json({"success": False, "ok": False, "error": "Invalid Content-Length"}, 400)
+                self._send_error_json("Invalid Content-Length", 400, "reference")
                 return
             if content_length <= 0:
-                self.send_json({"success": False, "ok": False, "error": "Empty request body"}, 400)
+                self._send_error_json("Empty request body", 400, "reference")
                 return
             if content_length > MAX_UPLOAD_BYTES:
-                self.send_json({"success": False, "ok": False, "error": "Reference upload exceeds 1 GB limit"}, 413)
+                self._send_error_json("Reference upload exceeds 250 MB limit", 413, "reference")
                 return
 
             raw_body = self.rfile.read(content_length)
@@ -1426,9 +1942,19 @@ class StudioHandler(BaseHTTPRequestHandler):
             if file_bytes:
                 ext = os.path.splitext(os.path.basename(orig_filename))[1].lower() or ".mp4"
                 saved_name = f"refsrc_{uuid.uuid4().hex[:8]}{ext}"
-                saved_path = os.path.join(UPLOAD_DIR, saved_name)
+                saved_path = os.path.join(owner_up_dir, saved_name)
                 with open(saved_path, "wb") as f:
                     f.write(file_bytes)
+                ok_v, err_v, _ = security_utils.validate_media_upload(
+                    saved_path, ext, allow_image=False, allow_video=True, allow_audio=True, ffprobe_bin=FFPROBE_BIN
+                )
+                if not ok_v:
+                    try:
+                        os.remove(saved_path)
+                    except OSError:
+                        pass
+                    self._send_error_json(err_v, 415, "reference")
+                    return
                 source_str = saved_path
             else:
                 source_str = fields.get("url") or fields.get("source") or ""
@@ -1451,13 +1977,13 @@ class StudioHandler(BaseHTTPRequestHandler):
             try:
                 data = self._read_json_body()
             except Exception as exc:
-                self.send_json({"success": False, "ok": False, "error": f"Invalid JSON body: {exc}"}, 400)
+                self._send_error_json(f"Invalid JSON body: {exc}", 400, "reference")
                 return
             raw_src = str(data.get("url") or data.get("source") or "").strip()
             if raw_src and not raw_src.lower().startswith(("http://", "https://")):
-                resolved_local = _resolve_media_ref_path(raw_src)
+                resolved_local = _resolve_media_ref_path(raw_src, owner_id=owner_id)
                 if not resolved_local:
-                    self.send_json({"success": False, "ok": False, "error": f"Reference file not found: {raw_src}"}, 404)
+                    self._send_error_json(f"Reference file not found: {raw_src}", 404, "reference")
                     return
                 source_str = resolved_local
             else:
@@ -1478,11 +2004,11 @@ class StudioHandler(BaseHTTPRequestHandler):
                 mimic_blueprint_override = _parse_bool(data.get("mimic_blueprint"), False)
 
         if not source_str:
-            self.send_json({"success": False, "ok": False, "error": "Provide a reference URL or upload a video/audio file."}, 400)
+            self._send_error_json("Provide a reference URL or upload a video/audio file.", 400, "reference")
             return
 
         ref_id = uuid.uuid4().hex[:8]
-        ref_work_dir = os.path.join(EXPORT_DIR, f"ref_{ref_id}")
+        ref_work_dir = os.path.join(owner_exp_dir, f"ref_{ref_id}")
         try:
             res = extract_reference(
                 source=source_str,
@@ -1493,11 +2019,11 @@ class StudioHandler(BaseHTTPRequestHandler):
                 reduce_vocals=reduce_vocals,
             )
         except Exception as exc:
-            self.send_json({"success": False, "ok": False, "error": f"Reference extraction crashed: {exc}"}, 500)
+            self._send_error_json(f"Reference extraction crashed: {exc}", 500, "reference")
             return
 
-        audio_url = _export_url_for_path(res.get("audio_path"))
-        full_audio_url = _export_url_for_path(res.get("full_audio_path"))
+        audio_url = _export_url_for_path(res.get("audio_path"), owner_id=owner_id)
+        full_audio_url = _export_url_for_path(res.get("full_audio_path"), owner_id=owner_id)
         style_prof = res.get("style_profile") if isinstance(res.get("style_profile"), dict) else {}
         shot_breakdown = (
             res.get("shot_breakdown")
@@ -1528,23 +2054,28 @@ class StudioHandler(BaseHTTPRequestHandler):
         }
         self.send_json(payload, status=(200 if ok else 422))
 
-    def _handle_upload(self) -> None:
+    def _handle_upload(self, owner_id: str) -> None:
         content_type = self.headers.get("Content-Type", "")
         if "multipart/form-data" not in content_type.lower():
-            self.send_json({"success": False, "error": "Expected multipart/form-data"}, 400)
+            self._send_error_json("Expected multipart/form-data", 400, "upload")
             return
 
         try:
             content_length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
-            self.send_json({"success": False, "error": "Invalid Content-Length"}, 400)
+            self._send_error_json("Invalid Content-Length", 400, "upload")
             return
 
         if content_length <= 0:
-            self.send_json({"success": False, "error": "Empty request body"}, 400)
+            self._send_error_json("Empty request body", 400, "upload")
             return
         if content_length > MAX_UPLOAD_BYTES:
-            self.send_json({"success": False, "error": "Upload exceeds 1 GB limit"}, 413)
+            self._send_error_json("Upload exceeds 250 MB limit", 413, "upload")
+            return
+
+        quota = intel_db.get_owner_quota_usage(owner_id)
+        if (quota.get("storage_bytes", 0) + content_length) > MAX_TENANT_STORAGE_BYTES:
+            self._send_error_json("Workspace storage quota (1.5 GB) reached. Delete older projects/assets to upload more.", 413, "quota")
             return
 
         raw_body = self.rfile.read(content_length)
@@ -1564,41 +2095,75 @@ class StudioHandler(BaseHTTPRequestHandler):
                     break
 
         if not file_bytes:
-            self.send_json({"success": False, "error": "No video file found in multipart upload"}, 400)
+            self._send_error_json("No video file found in multipart upload", 400, "upload")
             return
 
+        owner_up_dir, _, _ = _owner_dirs(owner_id)
         ext = os.path.splitext(os.path.basename(orig_filename))[1].lower() or ".mp4"
         unique_name = f"raw_{uuid.uuid4().hex[:8]}{ext}"
-        saved_path = os.path.join(UPLOAD_DIR, unique_name)
+        saved_path = os.path.join(owner_up_dir, unique_name)
 
         with open(saved_path, "wb") as f:
             f.write(file_bytes)
+
+        ok_v, err_v, v_meta = security_utils.validate_media_upload(
+            saved_path, ext, allow_image=False, allow_video=True, allow_audio=False, ffprobe_bin=FFPROBE_BIN
+        )
+        if not ok_v:
+            try:
+                os.remove(saved_path)
+            except OSError:
+                pass
+            self._send_error_json(err_v, 415, "upload_validation")
+            return
 
         try:
             info = inspect_raw_video(saved_path)
         except Exception:
             info = get_media_info(saved_path)
 
+        signed_url = _upload_url_for_path(saved_path, owner_id)
+        rel_clean = (signed_url or f"/uploads/tenants/{security_utils.sanitize_owner_id(owner_id)}/{unique_name}").split("?", 1)[0]
+        asset_rec = intel_db.record_studio_asset(
+            owner_id=owner_id,
+            kind="raw_video",
+            stored_name=unique_name,
+            orig_name=os.path.basename(orig_filename),
+            rel_path=rel_clean,
+            size_bytes=v_meta.get("size_bytes", len(file_bytes)),
+            duration=float(info.get("duration") or v_meta.get("duration") or 0.0),
+            width=int(info.get("width") or v_meta.get("width") or 1080),
+            height=int(info.get("height") or v_meta.get("height") or 1920),
+        )
+
         self.send_json({
             "success": True,
+            "ok": True,
+            "asset_id": asset_rec["id"],
             "filename": unique_name,
-            "path": saved_path,
-            "url": f"/uploads/{unique_name}",
+            "stored_name": unique_name,
+            "path": rel_clean,
+            "url": signed_url,
             "info": info,
         })
 
-    def _handle_upload_broll(self) -> None:
+    def _handle_upload_broll(self, owner_id: str) -> None:
         content_type = self.headers.get("Content-Type", "")
         if "multipart/form-data" not in content_type.lower():
-            self.send_json({"success": False, "error": "Expected multipart/form-data"}, 400)
+            self._send_error_json("Expected multipart/form-data", 400, "upload_broll")
             return
         try:
             content_length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
-            self.send_json({"success": False, "error": "Invalid Content-Length"}, 400)
+            self._send_error_json("Invalid Content-Length", 400, "upload_broll")
             return
         if content_length <= 0 or content_length > MAX_UPLOAD_BYTES:
-            self.send_json({"success": False, "error": "Invalid upload size"}, 400)
+            self._send_error_json("Invalid upload size (max 250 MB)", 413 if content_length > MAX_UPLOAD_BYTES else 400, "upload_broll")
+            return
+
+        quota = intel_db.get_owner_quota_usage(owner_id)
+        if (quota.get("storage_bytes", 0) + content_length) > MAX_TENANT_STORAGE_BYTES:
+            self._send_error_json("Workspace storage quota (1.5 GB) reached.", 413, "quota")
             return
 
         raw_body = self.rfile.read(content_length)
@@ -1606,8 +2171,9 @@ class StudioHandler(BaseHTTPRequestHandler):
             f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n".encode("latin1") + raw_body
         )
 
-        _IMG_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif"}
+        _, owner_broll_dir, _ = _owner_dirs(owner_id)
         uploaded: List[Dict[str, Any]] = []
+        rejected: List[str] = []
         for part in msg.iter_parts():
             fname = part.get_filename()
             payload = part.get_payload(decode=True)
@@ -1615,85 +2181,138 @@ class StudioHandler(BaseHTTPRequestHandler):
                 continue
             ext = os.path.splitext(os.path.basename(fname))[1].lower() or ".mp4"
             unique_name = f"broll_{uuid.uuid4().hex[:8]}{ext}"
-            saved_path = os.path.join(BROLL_DIR, unique_name)
+            saved_path = os.path.join(owner_broll_dir, unique_name)
             with open(saved_path, "wb") as f:
                 f.write(payload)
-            is_img = ext in _IMG_EXTS
+            ok_v, err_v, v_meta = security_utils.validate_media_upload(
+                saved_path, ext, allow_image=True, allow_video=True, allow_audio=False, ffprobe_bin=FFPROBE_BIN
+            )
+            if not ok_v:
+                try:
+                    os.remove(saved_path)
+                except OSError:
+                    pass
+                rejected.append(f"{os.path.basename(fname)}: {err_v}")
+                continue
+            signed_url = _upload_url_for_path(saved_path, owner_id)
+            rel_clean = (signed_url or "").split("?", 1)[0]
+            is_img = v_meta.get("kind") == "image"
             if is_img:
+                rec = intel_db.record_studio_asset(
+                    owner_id=owner_id, kind="broll", stored_name=unique_name,
+                    orig_name=os.path.basename(fname), rel_path=rel_clean,
+                    size_bytes=v_meta.get("size_bytes", len(payload)),
+                    duration=4.0, width=int(v_meta.get("width") or 1080), height=int(v_meta.get("height") or 1920),
+                )
                 uploaded.append({
+                    "id": rec["id"],
                     "filename": os.path.basename(fname),
                     "stored_name": unique_name,
-                    "path": saved_path,
-                    "url": f"/uploads/broll/{unique_name}",
+                    "path": rel_clean,
+                    "url": signed_url,
                     "kind": "image",
                     "duration": 4.0,
-                    "width": 1080,
-                    "height": 1920,
+                    "width": rec["width"],
+                    "height": rec["height"],
                     "scenes": [],
                     "scene_engine": "image",
                 })
             else:
                 info = get_media_info(saved_path)
                 sc_info = detect_scenes_pyscenedetect(saved_path)
+                dur = float(info.get("duration") or v_meta.get("duration") or 0.0)
+                rec = intel_db.record_studio_asset(
+                    owner_id=owner_id, kind="broll", stored_name=unique_name,
+                    orig_name=os.path.basename(fname), rel_path=rel_clean,
+                    size_bytes=v_meta.get("size_bytes", len(payload)),
+                    duration=dur, width=int(info.get("width") or 1080), height=int(info.get("height") or 1920),
+                )
                 uploaded.append({
+                    "id": rec["id"],
                     "filename": os.path.basename(fname),
                     "stored_name": unique_name,
-                    "path": saved_path,
-                    "url": f"/uploads/broll/{unique_name}",
+                    "path": rel_clean,
+                    "url": signed_url,
                     "kind": "video",
-                    "duration": info.get("duration", 0.0),
-                    "width": info.get("width", 1080),
-                    "height": info.get("height", 1920),
+                    "duration": dur,
+                    "width": rec["width"],
+                    "height": rec["height"],
                     "scenes": sc_info.get("scenes") or [],
                     "scene_engine": sc_info.get("engine", "none"),
                 })
 
         if not uploaded:
-            self.send_json({"success": False, "error": "No B-roll files found in upload"}, 400)
+            err_msg = "; ".join(rejected) if rejected else "No valid B-roll media files found in upload"
+            self._send_error_json(err_msg, 415 if rejected else 400, "upload_broll")
             return
-        self.send_json({"success": True, "ok": True, "clips": uploaded})
+        self.send_json({"success": True, "ok": True, "clips": uploaded, "rejected": rejected})
 
-    def _handle_broll_library(self) -> None:
+    def _handle_broll_library(self, owner_id: str) -> None:
+        _, owner_broll_dir, _ = _owner_dirs(owner_id)
+        records = intel_db.list_studio_assets(owner_id, kind="broll", limit=60)
+        items: List[Dict[str, Any]] = []
+        seen_names = set()
+        for r in records:
+            fn = r.get("stored_name") or ""
+            fp = os.path.join(owner_broll_dir, fn) if fn else ""
+            if not fp or not os.path.isfile(fp):
+                continue
+            seen_names.add(fn)
+            signed_url = _upload_url_for_path(fp, owner_id)
+            rel_clean = (signed_url or r.get("rel_path") or "").split("?", 1)[0]
+            ext = os.path.splitext(fn)[1].lower()
+            is_img = ext in {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif"}
+            items.append({
+                "id": r.get("id"),
+                "filename": r.get("orig_name") or fn,
+                "original_name": r.get("orig_name") or fn,
+                "stored_name": fn,
+                "path": rel_clean,
+                "url": signed_url,
+                "kind": "image" if is_img else "video",
+                "duration": r.get("duration") or 4.0,
+                "size_bytes": r.get("size_bytes") or os.path.getsize(fp),
+            })
+        # Also include files present directly in owner's isolated broll dir
         _IMG_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif"}
         _VID_EXTS = {".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi"}
-        items: List[Dict[str, Any]] = []
-        for fn in sorted(os.listdir(BROLL_DIR), reverse=True):
-            fp = os.path.join(BROLL_DIR, fn)
-            if not os.path.isfile(fp) or os.path.getsize(fp) < 256:
+        for fn in sorted(os.listdir(owner_broll_dir), reverse=True):
+            if fn in seen_names:
+                continue
+            fp = os.path.join(owner_broll_dir, fn)
+            if not os.path.isfile(fp) or os.path.getsize(fp) < 32:
                 continue
             ext = os.path.splitext(fn)[1].lower()
             if ext not in _IMG_EXTS and ext not in _VID_EXTS:
                 continue
             is_img = ext in _IMG_EXTS
             dur = 4.0 if is_img else float(get_media_info(fp).get("duration") or 0.0)
+            signed_url = _upload_url_for_path(fp, owner_id)
+            rel_clean = (signed_url or "").split("?", 1)[0]
             items.append({
                 "filename": fn,
                 "stored_name": fn,
-                "path": fp,
-                "url": f"/uploads/broll/{fn}",
+                "path": rel_clean,
+                "url": signed_url,
                 "kind": "image" if is_img else "video",
                 "duration": round(dur, 2),
                 "size_bytes": os.path.getsize(fp),
             })
         self.send_json({"success": True, "ok": True, "clips": items[:40]})
 
-    def _handle_get_latest_draft(self) -> None:
-        p = os.path.join(EXPORT_DIR, "timeline.json")
-        if not os.path.isfile(p):
-            self.send_json({"success": True, "ok": True, "timeline": None})
+    def _handle_get_latest_draft(self, owner_id: str) -> None:
+        proj = intel_db.get_latest_studio_project(owner_id)
+        if not proj:
+            self.send_json({"success": True, "ok": True, "project": None, "timeline": None})
             return
-        try:
-            with open(p, "r", encoding="utf-8") as fh:
-                tl = json.load(fh)
-            self.send_json({"success": True, "ok": True, "timeline": tl})
-        except Exception as exc:
-            self.send_json({"success": False, "error": str(exc)}, 500)
+        tl = _sign_timeline_media_urls(proj.get("timeline") or {}, owner_id)
+        self.send_json({"success": True, "ok": True, "project": proj, "timeline": tl})
 
     def _handle_broll_search(self) -> None:
         try:
             data = self._read_json_body()
         except Exception as exc:
-            self.send_json({"success": False, "error": f"Invalid JSON body: {exc}"}, 400)
+            self._send_error_json(f"Invalid JSON body: {exc}", 400, "broll_search")
             return
         q = str(data.get("query") or data.get("topic") or "").strip()
         try:
@@ -1704,57 +2323,74 @@ class StudioHandler(BaseHTTPRequestHandler):
             res = search_stock_broll_candidates(q, config=CONFIG, limit=limit)
             self.send_json({"success": True, **res})
         except Exception as exc:
-            self.send_json({"success": False, "error": f"Stock search failed: {exc}"}, 500)
+            self._send_error_json(f"Stock search failed: {exc}", 500, "broll_search")
 
-    def _handle_broll_suggest(self) -> None:
+    def _handle_broll_suggest(self, owner_id: str) -> None:
         try:
             data = self._read_json_body()
         except Exception as exc:
-            self.send_json({"success": False, "error": f"Invalid JSON body: {exc}"}, 400)
+            self._send_error_json(f"Invalid JSON body: {exc}", 400, "broll_suggest")
             return
         brief = _extract_brief_from_payload(data)
         topic = str(data.get("topic") or brief.get("topic") or "").strip()
         raw_ref = data.get("raw_filename") or data.get("filename") or data.get("raw_video_path") or data.get("raw_footage")
-        raw_video_path = _resolve_raw_video_path(str(raw_ref)) if raw_ref else None
+        raw_video_path = _resolve_raw_video_path(str(raw_ref), owner_id=owner_id) if raw_ref else None
         if not topic and not raw_video_path:
-            self.send_json({"success": False, "error": "Provide a topic or upload a raw video first."}, 400)
+            self._send_error_json("Provide a topic or upload a raw video first.", 400, "broll_suggest")
             return
         try:
             res = suggest_broll_shots(topic=topic, brief=brief, raw_video_path=raw_video_path, config=CONFIG)
         except Exception as exc:
-            self.send_json({"success": False, "error": f"B-roll suggestion failed: {exc}"}, 500)
+            self._send_error_json(f"B-roll suggestion failed: {exc}", 500, "broll_suggest")
             return
         self.send_json({"success": True, **res})
 
-    def _resolve_broll_list(self, raw_brolls: Any) -> List[Dict[str, Any]]:
+    def _handle_autopilot_analyze(self, owner_id: str) -> None:
+        try:
+            data = self._read_json_body()
+        except Exception as exc:
+            self._send_error_json(f"Invalid JSON body: {exc}", 400, "autopilot")
+            return
+        brief = _extract_brief_from_payload(data)
+        raw_ref = data.get("raw_filename") or data.get("filename") or data.get("raw_video_path") or data.get("raw_footage")
+        raw_video_path = _resolve_raw_video_path(str(raw_ref), owner_id=owner_id) if raw_ref else None
+        tl = data.get("timeline") if isinstance(data.get("timeline"), dict) else None
+        try:
+            rec = analyze_video_autopilot(raw_video_path=raw_video_path, brief=brief, timeline=tl, config=CONFIG)
+            self.send_json({"success": True, **rec})
+        except Exception as exc:
+            self._send_error_json(f"Auto Pilot analysis failed: {exc}", 500, "autopilot")
+
+    def _resolve_broll_list(self, raw_brolls: Any, owner_id: Optional[str] = None) -> List[Dict[str, Any]]:
         if not isinstance(raw_brolls, list):
             return []
         resolved: List[Dict[str, Any]] = []
         for item in raw_brolls:
             if isinstance(item, str):
-                cand = _resolve_media_ref_path(item)
+                cand = _resolve_media_ref_path(item, owner_id=owner_id)
                 if cand:
                     info = get_media_info(cand)
                     resolved.append({"path": cand, "filename": os.path.basename(cand), "duration": info.get("duration", 0.0), "scenes": []})
             elif isinstance(item, dict):
                 ref = item.get("path") or item.get("url") or item.get("stored_name")
-                cand = _resolve_media_ref_path(str(ref or ""))
+                cand = _resolve_media_ref_path(str(ref or ""), owner_id=owner_id)
                 if cand:
                     copied = copy.deepcopy(item)
                     copied["path"] = cand
                     resolved.append(copied)
         return resolved
 
-    def _handle_storyboard(self) -> None:
+    def _handle_storyboard(self, owner_id: str) -> None:
         try:
             data = self._read_json_body()
         except Exception as exc:
-            self.send_json({"success": False, "error": f"Invalid JSON body: {exc}"}, 400)
+            self._send_error_json(f"Invalid JSON body: {exc}", 400, "storyboard")
             return
 
         brief = _extract_brief_from_payload(data)
         reference = _normalize_reference_payload(
-            data.get("reference") if isinstance(data.get("reference"), dict) else brief.get("reference")
+            data.get("reference") if isinstance(data.get("reference"), dict) else brief.get("reference"),
+            owner_id=owner_id,
         )
         if "mimic_blueprint" in data and data["mimic_blueprint"] is not None:
             reference = reference if isinstance(reference, dict) else {}
@@ -1762,12 +2398,12 @@ class StudioHandler(BaseHTTPRequestHandler):
         raw_ref = data.get("raw_filename") or data.get("filename") or data.get("raw_video_path") or data.get("raw_footage")
         raw_video_path: Optional[str] = None
         if raw_ref:
-            raw_video_path = _resolve_raw_video_path(str(raw_ref))
+            raw_video_path = _resolve_raw_video_path(str(raw_ref), owner_id=owner_id)
             if not raw_video_path:
-                self.send_json({"success": False, "error": f"Raw video not found: {raw_ref}"}, 404)
+                self._send_error_json(f"Raw video not found: {raw_ref}", 404, "storyboard")
                 return
 
-        broll_clips = self._resolve_broll_list(data.get("broll_clips"))
+        broll_clips = self._resolve_broll_list(data.get("broll_clips"), owner_id=owner_id)
 
         try:
             timeline = generate_storyboard(
@@ -1787,32 +2423,43 @@ class StudioHandler(BaseHTTPRequestHandler):
             ):
                 timeline = align_scenes_to_beats(timeline)
         except Exception as exc:
-            self.send_json({"success": False, "error": f"Storyboard generation failed: {exc}"}, 500)
+            self._send_error_json(f"Storyboard generation failed: {exc}", 500, "storyboard")
             return
 
-        draft_id = uuid.uuid4().hex[:8]
+        proj_rec, _ = intel_db.save_studio_project(
+            owner_id=owner_id,
+            timeline=timeline,
+            project_id=data.get("project_id") or timeline.get("project_id"),
+            title=data.get("project_title") or brief.get("topic") or "Untitled Project",
+        )
+        saved_tl = (proj_rec or {}).get("timeline") or timeline
+        _, _, owner_exp_dir = _owner_dirs(owner_id)
+        draft_id = (proj_rec or {}).get("id") or f"sb_{uuid.uuid4().hex[:8]}"
         draft_name = f"storyboard_{draft_id}.json"
-        with open(os.path.join(EXPORT_DIR, draft_name), "w", encoding="utf-8") as fh:
-            json.dump(timeline, fh, indent=2, ensure_ascii=False)
+        draft_path = os.path.join(owner_exp_dir, draft_name)
+        with open(draft_path, "w", encoding="utf-8") as fh:
+            json.dump(saved_tl, fh, indent=2, ensure_ascii=False)
 
         self.send_json({
             "success": True,
             "draft_id": draft_id,
-            "timeline_url": f"/exports/{draft_name}",
-            "timeline": timeline,
+            "project_id": (proj_rec or {}).get("id"),
+            "project": proj_rec,
+            "timeline_url": _export_url_for_path(draft_path, owner_id=owner_id),
+            "timeline": _sign_timeline_media_urls(saved_tl, owner_id),
         })
 
-    def _handle_storyboard_edit(self) -> None:
+    def _handle_storyboard_edit(self, owner_id: str) -> None:
         try:
             data = self._read_json_body()
         except Exception as exc:
-            self.send_json({"success": False, "error": f"Invalid JSON body: {exc}"}, 400)
+            self._send_error_json(f"Invalid JSON body: {exc}", 400, "storyboard_edit")
             return
 
         timeline = data.get("timeline")
         edits = copy.deepcopy(data.get("edits")) if isinstance(data.get("edits"), dict) else {}
         if not isinstance(timeline, dict):
-            self.send_json({"success": False, "error": "Missing 'timeline' object"}, 400)
+            self._send_error_json("Missing 'timeline' object", 400, "storyboard_edit")
             return
 
         for opt_key in (
@@ -1841,12 +2488,12 @@ class StudioHandler(BaseHTTPRequestHandler):
                 edits[opt_key] = copy.deepcopy(data[opt_key])
 
         if isinstance(edits.get("reference"), dict):
-            edits["reference"] = _normalize_reference_payload(edits["reference"])
+            edits["reference"] = _normalize_reference_payload(edits["reference"], owner_id=owner_id)
         if isinstance(timeline.get("reference"), dict):
-            timeline["reference"] = _normalize_reference_payload(timeline["reference"])
+            timeline["reference"] = _normalize_reference_payload(timeline["reference"], owner_id=owner_id)
 
         try:
-            _sync_music_mismatch(timeline, edits)
+            _sync_music_mismatch(timeline, edits, owner_id=owner_id)
             updated = apply_storyboard_edits(timeline, edits)
             if (edits.get("align_to_beats") or _parse_bool(data.get("align_to_beats"), False) or (updated.get("reference") or {}).get("beat_sync")) and (
                 (updated.get("reference") or {}).get("beat_times")
@@ -1859,40 +2506,55 @@ class StudioHandler(BaseHTTPRequestHandler):
                 if edits.get("align_to_beats") or _parse_bool(data.get("align_to_beats"), False) or "beat_sync" in edits or "reference" in edits:
                     updated = align_scenes_to_beats(updated)
         except Exception as exc:
-            self.send_json({"success": False, "error": f"Failed to apply storyboard edits: {exc}"}, 400)
+            self._send_error_json(f"Failed to apply storyboard edits: {exc}", 400, "storyboard_edit")
             return
 
-        try:
-            with open(os.path.join(EXPORT_DIR, "timeline.json"), "w", encoding="utf-8") as fh:
-                json.dump(updated, fh, indent=2, ensure_ascii=False)
-        except Exception:
-            pass
+        proj_rec, err_p = intel_db.save_studio_project(
+            owner_id=owner_id,
+            timeline=updated,
+            project_id=data.get("project_id") or updated.get("project_id"),
+            title=data.get("title") or updated.get("project_title"),
+            expected_version=data.get("expected_version"),
+        )
+        if err_p:
+            self._send_error_json(err_p, 409 if "conflict" in err_p.lower() else 403, "storyboard_edit")
+            return
 
-        self.send_json({"success": True, "timeline": updated})
+        saved_tl = (proj_rec or {}).get("timeline") or updated
+        self.send_json({
+            "success": True,
+            "project": proj_rec,
+            "timeline": _sign_timeline_media_urls(saved_tl, owner_id),
+        })
 
-    def _handle_render(self) -> None:
+    def _handle_render(self, owner_id: str) -> None:
         try:
             data = self._read_json_body()
         except Exception as exc:
-            self.send_json({"success": False, "error": f"Invalid JSON body: {exc}"}, 400)
+            self._send_error_json(f"Invalid JSON body: {exc}", 400, "render")
+            return
+
+        quota = intel_db.get_owner_quota_usage(owner_id)
+        if quota.get("renders_today", 0) >= quota.get("daily_render_limit", 25):
+            self._send_error_json("Daily render quota reached for this workspace.", 429, "quota")
             return
 
         timeline = data.get("timeline")
         if not isinstance(timeline, dict):
-            # Allow direct brief-to-render API call without pre-calling /api/storyboard
             brief = _extract_brief_from_payload(data)
             reference = _normalize_reference_payload(
-                data.get("reference") if isinstance(data.get("reference"), dict) else brief.get("reference")
+                data.get("reference") if isinstance(data.get("reference"), dict) else brief.get("reference"),
+                owner_id=owner_id,
             )
             if "mimic_blueprint" in data and data["mimic_blueprint"] is not None:
                 reference = reference if isinstance(reference, dict) else {}
                 reference["mimic_blueprint"] = _parse_bool(data.get("mimic_blueprint"), False)
             raw_ref = data.get("raw_filename") or data.get("filename") or data.get("raw_video_path") or data.get("raw_footage")
-            raw_video_path = _resolve_raw_video_path(str(raw_ref)) if raw_ref else None
+            raw_video_path = _resolve_raw_video_path(str(raw_ref), owner_id=owner_id) if raw_ref else None
             if raw_ref and not raw_video_path:
-                self.send_json({"success": False, "error": f"Raw video not found: {raw_ref}"}, 404)
+                self._send_error_json(f"Raw video not found: {raw_ref}", 404, "render")
                 return
-            broll_clips = self._resolve_broll_list(data.get("broll_clips"))
+            broll_clips = self._resolve_broll_list(data.get("broll_clips"), owner_id=owner_id)
             try:
                 timeline = generate_storyboard(
                     brief=brief,
@@ -1902,7 +2564,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                     broll_clips=broll_clips,
                 )
             except Exception as exc:
-                self.send_json({"success": False, "error": f"Storyboard generation failed: {exc}"}, 500)
+                self._send_error_json(f"Storyboard generation failed: {exc}", 500, "render")
                 return
 
         edits = copy.deepcopy(data.get("edits")) if isinstance(data.get("edits"), dict) else {}
@@ -1932,12 +2594,12 @@ class StudioHandler(BaseHTTPRequestHandler):
                 edits[opt_key] = copy.deepcopy(data[opt_key])
 
         if isinstance(edits.get("reference"), dict):
-            edits["reference"] = _normalize_reference_payload(edits["reference"])
+            edits["reference"] = _normalize_reference_payload(edits["reference"], owner_id=owner_id)
         if isinstance(timeline.get("reference"), dict):
-            timeline["reference"] = _normalize_reference_payload(timeline["reference"])
+            timeline["reference"] = _normalize_reference_payload(timeline["reference"], owner_id=owner_id)
 
         try:
-            _sync_music_mismatch(timeline, edits)
+            _sync_music_mismatch(timeline, edits, owner_id=owner_id)
             prepared_tl = apply_storyboard_edits(timeline, edits) if edits else validate_timeline(timeline)
             if (prepared_tl.get("reference") or {}).get("beat_sync") and (
                 "reference" in edits or "beat_sync" in edits or edits.get("align_to_beats")
@@ -1947,27 +2609,62 @@ class StudioHandler(BaseHTTPRequestHandler):
             ):
                 prepared_tl = align_scenes_to_beats(prepared_tl)
         except Exception as exc:
-            self.send_json({"success": False, "error": f"Invalid timeline/edits: {exc}"}, 400)
+            self._send_error_json(f"Invalid timeline/edits: {exc}", 400, "render")
             return
 
         if not prepared_tl.get("scenes"):
-            self.send_json({"success": False, "error": "Timeline contains no scenes to render"}, 400)
+            self._send_error_json("Timeline contains no scenes to render", 400, "render")
             return
 
+        proj_rec, _ = intel_db.save_studio_project(
+            owner_id=owner_id,
+            timeline=prepared_tl,
+            project_id=data.get("project_id") or prepared_tl.get("project_id"),
+            title=data.get("project_title") or prepared_tl.get("project_title"),
+            status="rendering",
+        )
+        project_id = str((proj_rec or {}).get("id") or prepared_tl.get("project_id") or "")
+
+        # Duplicate active job prevention & per-owner active render check
+        with JOBS_LOCK:
+            owner_active = [
+                j for j in JOBS.values()
+                if j.get("owner_id") == owner_id and j.get("status") in ("queued", "running")
+            ]
+            for aj in owner_active:
+                if project_id and aj.get("project_id") == project_id:
+                    self.send_json({
+                        "success": True,
+                        "duplicate": True,
+                        "job_id": aj["job_id"],
+                        "status": aj["status"],
+                        "poll_url": f"/api/job/{aj['job_id']}",
+                    })
+                    return
+            if len(owner_active) >= 2:
+                self._send_error_json("Maximum 2 active/queued renders per workspace. Please wait or cancel an active render.", 429, "render_queue")
+                return
+
+        _, _, owner_exp_dir = _owner_dirs(owner_id)
         job_id = uuid.uuid4().hex[:8]
-        work_dir = os.path.join(EXPORT_DIR, f"work_{job_id}")
+        work_dir = os.path.join(owner_exp_dir, f"work_{job_id}")
         output_name = f"studio_{job_id}.mp4"
-        output_mp4 = os.path.join(EXPORT_DIR, output_name)
+        output_mp4 = os.path.join(owner_exp_dir, output_name)
+
+        with CANCEL_EVENTS_LOCK:
+            JOB_CANCEL_EVENTS[job_id] = threading.Event()
 
         with JOBS_LOCK:
             JOBS[job_id] = {
                 "job_id": job_id,
-                "status": "running",
+                "owner_id": owner_id,
+                "project_id": project_id,
+                "status": "queued",
                 "stage_id": "assets",
-                "stage": "Resolving Assets",
+                "stage": "Queued",
                 "stages": _build_stage_list("assets", "running"),
                 "progress": 5,
-                "message": "Queued render job...",
+                "message": "Queued in bounded video render worker pool...",
                 "output_video": None,
                 "mp4_url": None,
                 "output_mp4": None,
@@ -1985,25 +2682,21 @@ class StudioHandler(BaseHTTPRequestHandler):
             }
             _persist_job_locked(job_id, JOBS[job_id])
 
-        worker = threading.Thread(
-            target=_run_render_job,
-            args=(job_id, prepared_tl, work_dir, output_mp4),
-            daemon=True,
-        )
-        worker.start()
+        RENDER_EXECUTOR.submit(_run_render_job, job_id, prepared_tl, work_dir, output_mp4, owner_id, project_id)
 
         self.send_json({
             "success": True,
             "job_id": job_id,
-            "status": "running",
+            "project_id": project_id,
+            "status": "queued",
             "poll_url": f"/api/job/{job_id}",
         })
 
-    def _handle_clipper_analyze(self) -> None:
+    def _handle_clipper_analyze(self, owner_id: str) -> None:
         try:
             data = self._read_json_body()
         except Exception as exc:
-            self.send_json({"success": False, "ok": False, "error": f"Invalid JSON body: {exc}"}, 400)
+            self._send_error_json(f"Invalid JSON body: {exc}", 400, "clipper")
             return
 
         raw_ref = (
@@ -2013,12 +2706,12 @@ class StudioHandler(BaseHTTPRequestHandler):
             or data.get("raw_footage")
         )
         if not raw_ref:
-            self.send_json({"success": False, "ok": False, "error": "Missing 'raw_filename'"}, 400)
+            self._send_error_json("Missing 'raw_filename'", 400, "clipper")
             return
 
-        raw_video_path = _resolve_raw_video_path(str(raw_ref))
+        raw_video_path = _resolve_raw_video_path(str(raw_ref), owner_id=owner_id)
         if not raw_video_path:
-            self.send_json({"success": False, "ok": False, "error": f"Raw video not found: {raw_ref}"}, 404)
+            self._send_error_json(f"Raw video not found: {raw_ref}", 404, "clipper")
             return
 
         brief = _extract_brief_from_payload(data)
@@ -2030,11 +2723,11 @@ class StudioHandler(BaseHTTPRequestHandler):
         try:
             res = clip_long_video_to_shorts(raw_video_path, brief=brief, max_clips=max_clips, config=CONFIG)
         except Exception as exc:
-            self.send_json({"success": False, "ok": False, "error": f"Clipper analysis failed: {exc}"}, 500)
+            self._send_error_json(f"Clipper analysis failed: {exc}", 500, "clipper")
             return
 
         if not isinstance(res, dict):
-            self.send_json({"success": False, "ok": False, "error": "Invalid response from clipper"}, 500)
+            self._send_error_json("Invalid response from clipper", 500, "clipper")
             return
 
         ok = bool(res.get("ok", True))
@@ -2049,77 +2742,82 @@ class StudioHandler(BaseHTTPRequestHandler):
         }
         self.send_json(payload, status=(200 if ok else 422))
 
-    def _handle_copilot_edit(self) -> None:
+    def _handle_copilot_edit(self, owner_id: str) -> None:
         try:
             data = self._read_json_body()
         except Exception as exc:
-            self.send_json({"success": False, "ok": False, "error": f"Invalid JSON body: {exc}"}, 400)
+            self._send_error_json(f"Invalid JSON body: {exc}", 400, "copilot")
             return
 
         timeline = data.get("timeline")
         if not isinstance(timeline, dict) and data.get("job_id"):
             snap = _get_job_snapshot(str(data["job_id"]))
-            if snap and isinstance(snap.get("timeline"), dict):
+            if snap and (not snap.get("owner_id") or snap.get("owner_id") == owner_id) and isinstance(snap.get("timeline"), dict):
                 timeline = snap["timeline"]
         if not isinstance(timeline, dict):
-            self.send_json({"success": False, "ok": False, "error": "Missing 'timeline' object"}, 400)
+            self._send_error_json("Missing 'timeline' object", 400, "copilot")
             return
 
         command = str(data.get("command") or data.get("prompt") or "").strip()
         if not command:
-            self.send_json({"success": False, "ok": False, "error": "Missing 'command'"}, 400)
+            self._send_error_json("Missing 'command'", 400, "copilot")
             return
 
         try:
             tl_in = copy.deepcopy(timeline)
             if isinstance(tl_in.get("reference"), dict):
-                tl_in["reference"] = _normalize_reference_payload(tl_in["reference"])
+                tl_in["reference"] = _normalize_reference_payload(tl_in["reference"], owner_id=owner_id)
             validated_tl = validate_timeline(tl_in)
             res = copilot_edit_timeline(validated_tl, command, config=CONFIG)
         except Exception as exc:
-            self.send_json({"success": False, "ok": False, "error": f"Copilot edit failed: {exc}"}, 500)
+            self._send_error_json(f"Copilot edit failed: {exc}", 500, "copilot")
             return
 
         if not isinstance(res, dict):
-            self.send_json({"success": False, "ok": False, "error": "Invalid response from copilot"}, 500)
+            self._send_error_json("Invalid response from copilot", 500, "copilot")
             return
 
         ok = bool(res.get("ok", True))
         updated_tl = res.get("timeline")
         if isinstance(updated_tl, dict):
             updated_tl = validate_timeline(updated_tl)
-            try:
-                with open(os.path.join(EXPORT_DIR, "timeline.json"), "w", encoding="utf-8") as fh:
-                    json.dump(updated_tl, fh, indent=2, ensure_ascii=False)
-            except Exception:
-                pass
+            intel_db.save_studio_project(
+                owner_id=owner_id,
+                timeline=updated_tl,
+                project_id=data.get("project_id") or updated_tl.get("project_id"),
+                title=updated_tl.get("project_title"),
+            )
         else:
             updated_tl = validated_tl
 
         self.send_json({
             "success": ok,
             "ok": ok,
-            "timeline": updated_tl,
+            "timeline": _sign_timeline_media_urls(updated_tl, owner_id),
             "summary": res.get("summary", ""),
             "changes": res.get("changes") or [],
         }, status=(200 if ok else 422))
 
-    def _handle_captions_update(self) -> None:
+    def _handle_captions_update(self, owner_id: str) -> None:
         try:
             data = self._read_json_body()
         except Exception as exc:
-            self.send_json({"success": False, "ok": False, "error": f"Invalid JSON body: {exc}"}, 400)
+            self._send_error_json(f"Invalid JSON body: {exc}", 400, "captions")
             return
 
         job_id = str(data.get("job_id") or "").strip()
         safe_jid = "".join(ch for ch in job_id if ch.isalnum() or ch in ("_", "-"))
         snap = _get_job_snapshot(job_id) if job_id else None
+        if snap and snap.get("owner_id") and snap.get("owner_id") != owner_id:
+            self._send_error_json("Job not found or access denied", 403, "captions")
+            return
 
+        _, _, owner_exp_dir = _owner_dirs(owner_id)
         timeline = data.get("timeline")
         if not isinstance(timeline, dict) and snap and isinstance(snap.get("timeline"), dict):
             timeline = snap["timeline"]
         if not isinstance(timeline, dict) and safe_jid:
-            jid_path = os.path.join(EXPORT_DIR, f"timeline_{safe_jid}.json")
+            jid_path = os.path.join(owner_exp_dir, f"timeline_{safe_jid}.json")
             if os.path.isfile(jid_path):
                 try:
                     with open(jid_path, "r", encoding="utf-8") as fh:
@@ -2129,12 +2827,12 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         if not isinstance(timeline, dict):
             if job_id:
-                self.send_json({"success": False, "ok": False, "error": f"Timeline for job_id '{job_id}' not found"}, 404)
+                self._send_error_json(f"Timeline for job_id '{job_id}' not found", 404, "captions")
                 return
             if isinstance(data.get("word_timestamps"), list):
                 timeline = validate_timeline({"captions": {"word_timestamps": data["word_timestamps"]}})
             else:
-                self.send_json({"success": False, "ok": False, "error": "Missing 'timeline' (or valid 'job_id')"}, 400)
+                self._send_error_json("Missing 'timeline' (or valid 'job_id')", 400, "captions")
                 return
 
         tl = copy.deepcopy(timeline)
@@ -2163,7 +2861,7 @@ class StudioHandler(BaseHTTPRequestHandler):
         try:
             tl = validate_timeline(tl)
         except Exception as exc:
-            self.send_json({"success": False, "ok": False, "error": f"Invalid timeline: {exc}"}, 400)
+            self._send_error_json(f"Invalid timeline: {exc}", 400, "captions")
             return
 
         if font_size_override is not None:
@@ -2192,8 +2890,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             srt_name = f"captions_{tag}.srt"
             ass_name = f"captions_{tag}.ass"
 
-        srt_out = os.path.join(EXPORT_DIR, srt_name)
-        ass_out = os.path.join(EXPORT_DIR, ass_name)
+        srt_out = os.path.join(owner_exp_dir, srt_name)
+        ass_out = os.path.join(owner_exp_dir, ass_name)
 
         try:
             srt_res = _generate_srt_safe(words, srt_out, words_per_cue=words_per_cue)
@@ -2207,20 +2905,24 @@ class StudioHandler(BaseHTTPRequestHandler):
                 theme=theme,
             )
         except Exception as exc:
-            self.send_json({"success": False, "ok": False, "error": f"Subtitle generation failed: {exc}"}, 500)
+            self._send_error_json(f"Subtitle generation failed: {exc}", 500, "captions")
             return
 
         tl.setdefault("captions", {})["srt_path"] = srt_abs
         tl["captions"]["ass_path"] = ass_abs
 
-        srt_url = _export_url_for_path(srt_abs)
-        ass_url = _export_url_for_path(ass_abs)
+        srt_url = _export_url_for_path(srt_abs, owner_id=owner_id)
+        ass_url = _export_url_for_path(ass_abs, owner_id=owner_id)
 
         try:
-            with open(os.path.join(EXPORT_DIR, "timeline.json"), "w", encoding="utf-8") as fh:
-                json.dump(tl, fh, indent=2, ensure_ascii=False)
+            intel_db.save_studio_project(
+                owner_id=owner_id,
+                timeline=tl,
+                project_id=data.get("project_id") or tl.get("project_id"),
+                title=tl.get("project_title"),
+            )
             if safe_jid:
-                with open(os.path.join(EXPORT_DIR, f"timeline_{safe_jid}.json"), "w", encoding="utf-8") as fh:
+                with open(os.path.join(owner_exp_dir, f"timeline_{safe_jid}.json"), "w", encoding="utf-8") as fh:
                     json.dump(tl, fh, indent=2, ensure_ascii=False)
                 _update_job(safe_jid, timeline=tl, srt_url=srt_url, ass_url=ass_url)
         except Exception:
@@ -2229,28 +2931,32 @@ class StudioHandler(BaseHTTPRequestHandler):
         self.send_json({
             "success": True,
             "ok": True,
-            "timeline": tl,
+            "timeline": _sign_timeline_media_urls(tl, owner_id),
             "srt_url": srt_url,
             "ass_url": ass_url,
             "cue_count": int(srt_res.get("cue_count") or 0),
         })
 
-    def _handle_export_xml(self) -> None:
+    def _handle_export_xml(self, owner_id: str) -> None:
         try:
             data = self._read_json_body()
         except Exception as exc:
-            self.send_json({"success": False, "ok": False, "error": f"Invalid JSON body: {exc}"}, 400)
+            self._send_error_json(f"Invalid JSON body: {exc}", 400, "xml_export")
             return
 
         job_id = str(data.get("job_id") or "").strip()
         safe_jid = "".join(ch for ch in job_id if ch.isalnum() or ch in ("_", "-"))
         snap = _get_job_snapshot(job_id) if job_id else None
+        if snap and snap.get("owner_id") and snap.get("owner_id") != owner_id:
+            self._send_error_json("Job not found or access denied", 403, "xml_export")
+            return
 
+        _, _, owner_exp_dir = _owner_dirs(owner_id)
         timeline = data.get("timeline")
         if not isinstance(timeline, dict) and snap and isinstance(snap.get("timeline"), dict):
             timeline = snap["timeline"]
         if not isinstance(timeline, dict) and safe_jid:
-            jid_path = os.path.join(EXPORT_DIR, f"timeline_{safe_jid}.json")
+            jid_path = os.path.join(owner_exp_dir, f"timeline_{safe_jid}.json")
             if os.path.isfile(jid_path):
                 try:
                     with open(jid_path, "r", encoding="utf-8") as fh:
@@ -2258,45 +2964,37 @@ class StudioHandler(BaseHTTPRequestHandler):
                 except Exception:
                     timeline = None
         if not isinstance(timeline, dict) and not job_id:
-            if LATEST_JOB_ID:
-                latest_snap = _get_job_snapshot(LATEST_JOB_ID)
-                if latest_snap and isinstance(latest_snap.get("timeline"), dict):
-                    timeline = latest_snap["timeline"]
-            if not isinstance(timeline, dict):
-                latest_path = os.path.join(EXPORT_DIR, "timeline.json")
-                if os.path.isfile(latest_path):
-                    try:
-                        with open(latest_path, "r", encoding="utf-8") as fh:
-                            timeline = json.load(fh)
-                    except Exception:
-                        timeline = None
+            latest_proj = intel_db.get_latest_studio_project(owner_id)
+            if latest_proj and isinstance(latest_proj.get("timeline"), dict):
+                timeline = latest_proj["timeline"]
 
         if not isinstance(timeline, dict):
-            if job_id:
-                self.send_json({"success": False, "ok": False, "error": f"Timeline for job_id '{job_id}' not found"}, 404)
-            else:
-                self.send_json({"success": False, "ok": False, "error": "Missing 'timeline' (or active timeline)"}, 400)
+            self._send_error_json(
+                f"Timeline for job_id '{job_id}' not found" if job_id else "Missing 'timeline' (or active project)",
+                404 if job_id else 400,
+                "xml_export",
+            )
             return
 
         try:
             tl_in = copy.deepcopy(timeline)
             if isinstance(tl_in.get("reference"), dict):
-                tl_in["reference"] = _normalize_reference_payload(tl_in["reference"])
+                tl_in["reference"] = _normalize_reference_payload(tl_in["reference"], owner_id=owner_id)
             validated_tl = validate_timeline(tl_in)
         except Exception as exc:
-            self.send_json({"success": False, "ok": False, "error": f"Invalid timeline: {exc}"}, 400)
+            self._send_error_json(f"Invalid timeline: {exc}", 400, "xml_export")
             return
 
         stem = f"studio_{safe_jid}" if safe_jid else f"timeline_{uuid.uuid4().hex[:8]}"
-        xml_out = os.path.join(EXPORT_DIR, f"{stem}_premiere.xml")
+        xml_out = os.path.join(owner_exp_dir, f"{stem}_premiere.xml")
         try:
             xml_res = generate_fcpxml_timeline(validated_tl, xml_out)
         except Exception as exc:
-            self.send_json({"success": False, "ok": False, "error": f"XML export failed: {exc}"}, 500)
+            self._send_error_json(f"XML export failed: {exc}", 500, "xml_export")
             return
 
         xml_abs = xml_res.get("path") if isinstance(xml_res, dict) else xml_out
-        xml_url = _export_url_for_path(xml_abs or xml_out)
+        xml_url = _export_url_for_path(xml_abs or xml_out, owner_id=owner_id)
         clip_count = int(xml_res.get("clip_count") or 0) if isinstance(xml_res, dict) else 0
         if safe_jid and xml_url:
             _update_job(safe_jid, xml_url=xml_url)
@@ -2308,32 +3006,35 @@ class StudioHandler(BaseHTTPRequestHandler):
             "clip_count": clip_count,
         })
 
-    def _handle_qa_post(self) -> None:
+    def _handle_qa_post(self, owner_id: str) -> None:
         try:
             data = self._read_json_body()
         except Exception as exc:
-            self.send_json({"success": False, "error": f"Invalid JSON body: {exc}"}, 400)
+            self._send_error_json(f"Invalid JSON body: {exc}", 400, "qa")
             return
 
         job_id = data.get("job_id")
         snap = _get_job_snapshot(str(job_id)) if job_id else None
+        if snap and snap.get("owner_id") and snap.get("owner_id") != owner_id:
+            self._send_error_json("Job not found or access denied", 403, "qa")
+            return
 
         timeline = data.get("timeline") if isinstance(data.get("timeline"), dict) else (snap.get("timeline") if snap else None)
         if not isinstance(timeline, dict):
-            self.send_json({"success": False, "error": "Missing 'timeline' (or valid 'job_id') for QA check"}, 400)
+            self._send_error_json("Missing 'timeline' (or valid 'job_id') for QA check", 400, "qa")
             return
 
         mp4_ref = data.get("output_mp4") or (snap.get("output_mp4") if snap else None)
-        resolved_mp4 = _resolve_mp4_path(str(mp4_ref)) if mp4_ref else None
+        resolved_mp4 = _resolve_mp4_path(str(mp4_ref), owner_id=owner_id) if mp4_ref else None
         if mp4_ref and not resolved_mp4:
-            self.send_json({"success": False, "error": f"MP4 file not found: {mp4_ref}"}, 404)
+            self._send_error_json(f"MP4 file not found: {mp4_ref}", 404, "qa")
             return
 
         try:
             validated_tl = validate_timeline(timeline)
             report = run_qa_checks(validated_tl, output_mp4=resolved_mp4)
         except Exception as exc:
-            self.send_json({"success": False, "error": f"QA check error: {exc}"}, 500)
+            self._send_error_json(f"QA check error: {exc}", 500, "qa")
             return
 
         self.send_json({"success": True, "qa_report": report, **report})

@@ -1481,7 +1481,14 @@ async function submitAuth() {
   } catch (e) { $('loginErr').textContent = 'Network error — try again.'; }
   finally { $('authSubmitBtn').disabled = false; }
 }
-function logout() { localStorage.removeItem('bp_token'); API.token = ''; location.reload(); }
+function logout() {
+  localStorage.removeItem('bp_token');
+  localStorage.removeItem('brandpilot_token');
+  localStorage.removeItem('pilot_studio_project_v1');
+  localStorage.removeItem('pilot_studio_session_v1');
+  API.token = '';
+  location.reload();
+}
 
 /* ================= NAV ================= */
 const SCREEN_TITLES = {

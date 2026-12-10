@@ -139,6 +139,64 @@ def verify_token(auth_header: str) -> Optional[str]:
     return user_id
 
 
+def sign_guest_token(guest_id: Optional[str] = None) -> str:
+    """Issue a signed isolated studio guest token (`gst_<hex>.<exp>.<sig>`)."""
+    gid = str(guest_id or ("gst_" + secrets.token_hex(8)))
+    if not gid.startswith("gst_"):
+        gid = "gst_" + secrets.token_hex(8)
+    return _sign_user_token(gid)
+
+
+def verify_studio_token(auth_header: str) -> Optional[str]:
+    """Verify either an authenticated user token (`usr_*`) or a signed studio guest token (`gst_*`)."""
+    return verify_token(auth_header)
+
+
+def verify_registered_token(auth_header: str) -> Optional[str]:
+    """Verify strictly a registered account token (`usr_*`), rejecting guest tokens on account/social routes."""
+    uid = verify_token(auth_header)
+    if uid and not str(uid).startswith("gst_"):
+        return uid
+    return None
+
+
+def export_user_data(user_id: str) -> Dict[str, Any]:
+    """Return a sanitized portable JSON export of a user's BrandPilot profile, state, and metadata."""
+    state = get_user_state(user_id)
+    ig_prof = store.get(f"ig-profile:{user_id}")
+    ig_posts = store.get(f"ig-posts:{user_id}")
+    return {
+        "exported_at": datetime.now(timezone.utc).isoformat(),
+        "user_id": user_id,
+        "state": state,
+        "instagram_profile": ig_prof if isinstance(ig_prof, dict) else None,
+        "instagram_posts_count": len((ig_posts or {}).get("posts") or []) if isinstance(ig_posts, dict) else 0,
+    }
+
+
+def delete_user_account(user_id: str) -> Dict[str, Any]:
+    """Permanently delete user credentials, OAuth tokens, saved state, and profiles from KV store."""
+    users = store.get("users")
+    removed_email = ""
+    if isinstance(users, dict):
+        for em, rec in list(users.items()):
+            if isinstance(rec, dict) and rec.get("user_id") == user_id:
+                removed_email = em
+                users.pop(em, None)
+        if removed_email:
+            store.set("users", users)
+    for k in (
+        f"state:{user_id}",
+        f"ig-auth:{user_id}",
+        f"ig-profile:{user_id}",
+        f"ig-posts:{user_id}",
+        f"composio-ig:{user_id}",
+        f"public-kit:user:{user_id}",
+    ):
+        store.set(k, None)
+    return {"deleted": True, "user_id": user_id, "email_removed": bool(removed_email)}
+
+
 def register_user(name: str, email: str, password: str) -> Tuple[int, Dict[str, Any]]:
     clean_name = str(name or "").strip()
     clean_email = str(email or "").strip().lower()
@@ -894,8 +952,9 @@ def _esc(val: Any) -> str:
 
 def render_kit_html(handle: str = "") -> str:
     clean_h = str(handle or "").strip().lstrip("@").lower()
-    pub = store.get(f"public-kit:{clean_h}") if clean_h else None
-    if not pub:
+    if clean_h:
+        pub = store.get(f"public-kit:{clean_h}")
+    else:
         pub = store.get("public-kit:latest") or store.get("public-kit")
     if not isinstance(pub, dict) or not pub.get("creator"):
         return '<h1 style="font-family:sans-serif;padding:40px">Media kit not published yet. Open BrandPilot AI → Media Kit → Publish &amp; copy live link.</h1>'
@@ -968,7 +1027,7 @@ table{{width:100%;border-collapse:collapse;margin-top:20px}}td{{padding:12px 4px
 </div></body></html>"""
 
 
-def create_scope(body: Dict[str, Any]) -> Dict[str, Any]:
-    tok = secrets.token_hex(4)
-    store.set(f"scope-{tok}", {**body, "token": tok})
+def create_scope(body: Dict[str, Any], owner_id: str = "") -> Dict[str, Any]:
+    tok = secrets.token_hex(16)
+    store.set(f"scope-{tok}", {**body, "owner_id": owner_id, "token": tok})
     return {"token": tok, "url": f"/api/scope?t={tok}"}

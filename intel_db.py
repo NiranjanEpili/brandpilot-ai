@@ -363,10 +363,59 @@ def init_db() -> None:
                     context_json TEXT DEFAULT '{}',
                     created_at TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS studio_projects (
+                    id TEXT PRIMARY KEY,
+                    owner_id TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    status TEXT DEFAULT 'draft',
+                    timeline_json TEXT NOT NULL,
+                    version INTEGER DEFAULT 1,
+                    history_json TEXT DEFAULT '[]',
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_studio_proj_owner ON studio_projects(owner_id, updated_at DESC);
+
+                CREATE TABLE IF NOT EXISTS studio_assets (
+                    id TEXT PRIMARY KEY,
+                    owner_id TEXT NOT NULL,
+                    kind TEXT NOT NULL,
+                    stored_name TEXT NOT NULL,
+                    orig_name TEXT NOT NULL,
+                    rel_path TEXT NOT NULL,
+                    size_bytes INTEGER DEFAULT 0,
+                    duration REAL DEFAULT 0.0,
+                    width INTEGER DEFAULT 1080,
+                    height INTEGER DEFAULT 1920,
+                    meta_json TEXT DEFAULT '{}',
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_studio_assets_owner ON studio_assets(owner_id, created_at DESC);
+
+                CREATE TABLE IF NOT EXISTS studio_exports (
+                    id TEXT PRIMARY KEY,
+                    owner_id TEXT NOT NULL,
+                    project_id TEXT DEFAULT '',
+                    job_id TEXT NOT NULL,
+                    title TEXT DEFAULT '',
+                    mp4_path TEXT NOT NULL,
+                    mp4_url TEXT NOT NULL,
+                    duration REAL DEFAULT 0.0,
+                    size_bytes INTEGER DEFAULT 0,
+                    quality TEXT DEFAULT '1080p',
+                    timeline_json TEXT DEFAULT '{}',
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_studio_exports_owner ON studio_exports(owner_id, created_at DESC);
                 """
             )
             conn.execute(
                 "INSERT OR IGNORE INTO schema_migrations (version, name, applied_at) VALUES (1, 'initial_trend_intel_schema', ?)",
+                (utc_now_iso(),),
+            )
+            conn.execute(
+                "INSERT OR IGNORE INTO schema_migrations (version, name, applied_at) VALUES (2, 'studio_projects_assets_exports', ?)",
                 (utc_now_iso(),),
             )
             for g in DEFAULT_GENRE_TAXONOMY:
@@ -1237,5 +1286,351 @@ def list_generation_history(user_id: str, limit: int = 25) -> List[Dict[str, Any
             (user_id, max(1, min(100, int(limit)))),
         ).fetchall()
         return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------------------
+# Multi-Tenant Durable Studio Projects, Assets & Export History
+# ---------------------------------------------------------------------------
+def save_studio_project(
+    owner_id: str,
+    timeline: Dict[str, Any],
+    project_id: Optional[str] = None,
+    title: Optional[str] = None,
+    expected_version: Optional[int] = None,
+    status: str = "draft",
+) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+    """Persist or update a user-owned studio project with optimistic version checks & 15-step history."""
+    init_db()
+    now = utc_now_iso()
+    pid = str(project_id or timeline.get("project_id") or "").strip()
+    if not pid:
+        pid = "proj_" + secrets.token_hex(6)
+    clean_title = str(
+        title
+        or timeline.get("project_title")
+        or (timeline.get("brief") or {}).get("topic")
+        or "Untitled Video Project"
+    ).strip()[:160] or "Untitled Video Project"
+
+    tl_copy = json.loads(json.dumps(timeline))
+    tl_copy["project_id"] = pid
+    tl_copy["owner_id"] = owner_id
+    tl_copy["project_title"] = clean_title
+    tl_raw = json.dumps(tl_copy, ensure_ascii=False)
+
+    conn = _connect()
+    try:
+        existing = conn.execute("SELECT * FROM studio_projects WHERE id = ?", (pid,)).fetchone()
+        if existing:
+            if existing["owner_id"] != owner_id:
+                return None, "Forbidden: project belongs to another workspace"
+            cur_ver = int(existing["version"] or 1)
+            if expected_version is not None and int(expected_version) != cur_ver:
+                return None, f"Version conflict: expected v{expected_version}, latest is v{cur_ver}"
+            hist = _json_loads(existing["history_json"], [])
+            if not isinstance(hist, list):
+                hist = []
+            prev_tl = _json_loads(existing["timeline_json"], {})
+            if prev_tl:
+                hist.insert(0, {"version": cur_ver, "saved_at": existing["updated_at"], "title": existing["title"], "timeline": prev_tl})
+            hist = hist[:15]
+            new_ver = cur_ver + 1
+            conn.execute(
+                """
+                UPDATE studio_projects
+                SET title = ?, status = ?, timeline_json = ?, version = ?, history_json = ?, updated_at = ?
+                WHERE id = ? AND owner_id = ?
+                """,
+                (clean_title, status, tl_raw, new_ver, json.dumps(hist, ensure_ascii=False), now, pid, owner_id),
+            )
+            conn.commit()
+        else:
+            new_ver = 1
+            conn.execute(
+                """
+                INSERT INTO studio_projects (id, owner_id, title, status, timeline_json, version, history_json, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, '[]', ?, ?)
+                """,
+                (pid, owner_id, clean_title, status, tl_raw, new_ver, now, now),
+            )
+            conn.commit()
+        row = conn.execute("SELECT * FROM studio_projects WHERE id = ? AND owner_id = ?", (pid, owner_id)).fetchone()
+        return _project_row_to_dict(row, include_history=False), None
+    finally:
+        conn.close()
+
+
+def _project_row_to_dict(row: sqlite3.Row, include_history: bool = False) -> Dict[str, Any]:
+    tl = _json_loads(row["timeline_json"], {})
+    hist = _json_loads(row["history_json"], []) if include_history else []
+    scenes = tl.get("scenes") or []
+    dur = round(sum(float(s.get("duration") or 0) for s in scenes if isinstance(s, dict)), 1)
+    out: Dict[str, Any] = {
+        "id": row["id"],
+        "project_id": row["id"],
+        "owner_id": row["owner_id"],
+        "title": row["title"],
+        "status": row["status"],
+        "version": int(row["version"] or 1),
+        "scene_count": len(scenes),
+        "duration": dur,
+        "timeline": tl,
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+    }
+    if include_history:
+        out["history"] = hist
+    return out
+
+
+def list_studio_projects(owner_id: str, limit: int = 30) -> List[Dict[str, Any]]:
+    init_db()
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            "SELECT * FROM studio_projects WHERE owner_id = ? ORDER BY updated_at DESC LIMIT ?",
+            (owner_id, max(1, min(100, int(limit)))),
+        ).fetchall()
+        out = []
+        for r in rows:
+            d = _project_row_to_dict(r, include_history=False)
+            d.pop("timeline", None)  # lightweight summary list
+            out.append(d)
+        return out
+    finally:
+        conn.close()
+
+
+def get_studio_project(owner_id: str, project_id: str, include_history: bool = True) -> Optional[Dict[str, Any]]:
+    init_db()
+    conn = _connect()
+    try:
+        row = conn.execute(
+            "SELECT * FROM studio_projects WHERE id = ? AND owner_id = ?",
+            (str(project_id or ""), owner_id),
+        ).fetchone()
+        return _project_row_to_dict(row, include_history=include_history) if row else None
+    finally:
+        conn.close()
+
+
+def get_latest_studio_project(owner_id: str) -> Optional[Dict[str, Any]]:
+    init_db()
+    conn = _connect()
+    try:
+        row = conn.execute(
+            "SELECT * FROM studio_projects WHERE owner_id = ? ORDER BY updated_at DESC LIMIT 1",
+            (owner_id,),
+        ).fetchone()
+        return _project_row_to_dict(row, include_history=False) if row else None
+    finally:
+        conn.close()
+
+
+def rename_studio_project(owner_id: str, project_id: str, new_title: str) -> Optional[Dict[str, Any]]:
+    clean = str(new_title or "").strip()[:160]
+    if not clean:
+        return None
+    proj = get_studio_project(owner_id, project_id, include_history=False)
+    if not proj:
+        return None
+    tl = proj["timeline"]
+    tl["project_title"] = clean
+    saved, _ = save_studio_project(owner_id, tl, project_id=project_id, title=clean)
+    return saved
+
+
+def duplicate_studio_project(owner_id: str, project_id: str) -> Optional[Dict[str, Any]]:
+    proj = get_studio_project(owner_id, project_id, include_history=False)
+    if not proj:
+        return None
+    tl = json.loads(json.dumps(proj["timeline"]))
+    tl.pop("project_id", None)
+    new_title = f"{proj['title']} (Copy)"[:160]
+    saved, _ = save_studio_project(owner_id, tl, project_id=None, title=new_title)
+    return saved
+
+
+def delete_studio_project(owner_id: str, project_id: str) -> bool:
+    init_db()
+    conn = _connect()
+    try:
+        cur = conn.execute("DELETE FROM studio_projects WHERE id = ? AND owner_id = ?", (project_id, owner_id))
+        conn.commit()
+        return cur.rowcount > 0
+    finally:
+        conn.close()
+
+
+def record_studio_asset(
+    owner_id: str,
+    kind: str,
+    stored_name: str,
+    orig_name: str,
+    rel_path: str,
+    size_bytes: int = 0,
+    duration: float = 0.0,
+    width: int = 1080,
+    height: int = 1920,
+    meta: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    init_db()
+    now = utc_now_iso()
+    aid = "ast_" + secrets.token_hex(6)
+    conn = _connect()
+    try:
+        conn.execute(
+            """
+            INSERT INTO studio_assets (id, owner_id, kind, stored_name, orig_name, rel_path, size_bytes, duration, width, height, meta_json, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (aid, owner_id, kind, stored_name, orig_name[:180], rel_path, int(size_bytes), float(duration), int(width), int(height), json.dumps(meta or {}), now),
+        )
+        conn.commit()
+        return {
+            "id": aid, "owner_id": owner_id, "kind": kind, "stored_name": stored_name,
+            "filename": orig_name, "original_name": orig_name, "rel_path": rel_path,
+            "size_bytes": int(size_bytes), "duration": round(float(duration), 2),
+            "width": int(width), "height": int(height), "meta": meta or {}, "created_at": now,
+        }
+    finally:
+        conn.close()
+
+
+def list_studio_assets(owner_id: str, kind: Optional[str] = None, limit: int = 60) -> List[Dict[str, Any]]:
+    init_db()
+    conn = _connect()
+    try:
+        if kind:
+            rows = conn.execute(
+                "SELECT * FROM studio_assets WHERE owner_id = ? AND kind = ? ORDER BY created_at DESC LIMIT ?",
+                (owner_id, kind, max(1, min(100, int(limit)))),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM studio_assets WHERE owner_id = ? ORDER BY created_at DESC LIMIT ?",
+                (owner_id, max(1, min(100, int(limit)))),
+            ).fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["meta"] = _json_loads(d.pop("meta_json", "{}"), {})
+            d["filename"] = d["orig_name"]
+            d["original_name"] = d["orig_name"]
+            out.append(d)
+        return out
+    finally:
+        conn.close()
+
+
+def delete_studio_asset(owner_id: str, asset_id: str) -> Optional[Dict[str, Any]]:
+    init_db()
+    conn = _connect()
+    try:
+        row = conn.execute("SELECT * FROM studio_assets WHERE id = ? AND owner_id = ?", (asset_id, owner_id)).fetchone()
+        if not row:
+            return None
+        conn.execute("DELETE FROM studio_assets WHERE id = ? AND owner_id = ?", (asset_id, owner_id))
+        conn.commit()
+        return dict(row)
+    finally:
+        conn.close()
+
+
+def record_studio_export(
+    owner_id: str,
+    job_id: str,
+    mp4_path: str,
+    mp4_url: str,
+    project_id: str = "",
+    title: str = "",
+    duration: float = 0.0,
+    size_bytes: int = 0,
+    quality: str = "1080p",
+    timeline: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    init_db()
+    now = utc_now_iso()
+    eid = "exp_" + secrets.token_hex(6)
+    conn = _connect()
+    try:
+        conn.execute(
+            """
+            INSERT INTO studio_exports (id, owner_id, project_id, job_id, title, mp4_path, mp4_url, duration, size_bytes, quality, timeline_json, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (eid, owner_id, project_id, job_id, title[:160], mp4_path, mp4_url, float(duration), int(size_bytes), quality, json.dumps(timeline or {}, ensure_ascii=False), now),
+        )
+        conn.commit()
+        return {
+            "id": eid, "owner_id": owner_id, "project_id": project_id, "job_id": job_id,
+            "title": title, "mp4_path": mp4_path, "mp4_url": mp4_url,
+            "duration": round(float(duration), 2), "size_bytes": int(size_bytes),
+            "quality": quality, "created_at": now,
+        }
+    finally:
+        conn.close()
+
+
+def list_studio_exports(owner_id: str, limit: int = 30) -> List[Dict[str, Any]]:
+    init_db()
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            "SELECT id, owner_id, project_id, job_id, title, mp4_path, mp4_url, duration, size_bytes, quality, created_at FROM studio_exports WHERE owner_id = ? ORDER BY created_at DESC LIMIT ?",
+            (owner_id, max(1, min(100, int(limit)))),
+        ).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def get_owner_quota_usage(owner_id: str) -> Dict[str, Any]:
+    init_db()
+    conn = _connect()
+    try:
+        proj_cnt = conn.execute("SELECT COUNT(*) FROM studio_projects WHERE owner_id = ?", (owner_id,)).fetchone()[0]
+        asset_row = conn.execute("SELECT COUNT(*), COALESCE(SUM(size_bytes), 0) FROM studio_assets WHERE owner_id = ?", (owner_id,)).fetchone()
+        exp_row = conn.execute("SELECT COUNT(*), COALESCE(SUM(size_bytes), 0) FROM studio_exports WHERE owner_id = ?", (owner_id,)).fetchone()
+        today_pfx = utc_now_iso()[:10]
+        ai_today = conn.execute(
+            "SELECT COUNT(*) FROM generation_history WHERE user_id = ? AND created_at LIKE ?",
+            (owner_id, f"{today_pfx}%"),
+        ).fetchone()[0]
+        renders_today = conn.execute(
+            "SELECT COUNT(*) FROM studio_exports WHERE owner_id = ? AND created_at LIKE ?",
+            (owner_id, f"{today_pfx}%"),
+        ).fetchone()[0]
+        total_bytes = int(asset_row[1] or 0) + int(exp_row[1] or 0)
+        return {
+            "owner_id": owner_id,
+            "projects_count": int(proj_cnt or 0),
+            "assets_count": int(asset_row[0] or 0),
+            "exports_count": int(exp_row[0] or 0),
+            "storage_bytes": total_bytes,
+            "storage_mb": round(total_bytes / (1024 * 1024), 2),
+            "storage_limit_mb": 1536,
+            "ai_calls_today": int(ai_today or 0),
+            "renders_today": int(renders_today or 0),
+            "daily_render_limit": 25,
+        }
+    finally:
+        conn.close()
+
+
+def delete_owner_workspace_data(owner_id: str) -> Dict[str, int]:
+    """Delete all user-owned SQLite records safely during account deletion."""
+    init_db()
+    conn = _connect()
+    try:
+        counts = {}
+        for tbl in ("studio_projects", "studio_assets", "studio_exports", "account_profiles", "content_calendars", "saved_items", "video_analyses"):
+            col = "owner_id" if tbl.startswith("studio_") else "user_id"
+            cur = conn.execute(f"DELETE FROM {tbl} WHERE {col} = ?", (owner_id,))
+            counts[tbl] = cur.rowcount
+        conn.commit()
+        return counts
     finally:
         conn.close()
